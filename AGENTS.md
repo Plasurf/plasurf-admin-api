@@ -19,7 +19,7 @@ Plasurf 관리자 API(`admin.plasurf.com/api/v1`)다. 관리자 인증·역할, 
 | 요청·응답 스키마 | `plasurf-docs/design/api/openapi/admin.yaml`과 `admin/*.yaml` |
 | 관리자 세션·초대·재설정 | `plasurf-docs/design/authentication.md`의 관리자 절과 비밀번호·로그인 실패 제한 절 |
 | 역할·감사·보관 정책 | `plasurf-docs/policies/product-policy.md`의 관리자·신고·보관 절 |
-| 테이블과 제약 | `plasurf-docs/design/data-model.md` (2·5·7·8절이 관리자 범위) |
+| 테이블과 제약 | `plasurf-docs/design/data-model.md` (2·5·7·8절이 관리자 범위), 실제 SQL은 `plasurf-infra/migrations/sql/` (설명: `plasurf-infra/migrations/README.md`) |
 | 이미지·감사 전송·파기 | `plasurf-docs/design/data-lifecycle.md` |
 | 배치·쿠키·Origin·DB 권한 | `plasurf-docs/infrastructure/deployment.md`, `plasurf-docs/infrastructure/postgresql.md` |
 | 아직 정하지 않은 항목 | `plasurf-docs/design/decisions.md` |
@@ -38,6 +38,7 @@ docker build -t plasurf-admin-api:local .     # 컨테이너 이미지
 ./gradlew bootRun                             # 로컬 실행 (환경 변수는 README.md)
 git submodule update --init                   # clone 직후 서브모듈 받기
 git submodule update --remote plasurf-docs    # 계약 최신화 (커밋으로 고정 버전을 갱신)
+git submodule update --remote plasurf-infra   # 스키마 최신화 (같은 방식)
 ```
 
 ## 반드시 지킬 규칙
@@ -45,7 +46,7 @@ git submodule update --remote plasurf-docs    # 계약 최신화 (커밋으로 �
 - 헥사고날 의존 규칙을 지킨다. `domain`과 `application`에 Spring Web, Exposed, Jackson 타입을 넣지 않고, 어댑터는 포트를 통해서만 안쪽을 호출한다. [아키텍처](docs/architecture.md#의존-규칙)
 - 코드를 바꾸면 `./gradlew check`(ktlint 포함)를 통과시킨다.
 - OpenAPI 명세로 코드를 생성하지 않는다. 명세를 읽고 DTO와 핸들러를 직접 작성한다. [ADR 0001](docs/decisions/0001-no-openapi-codegen.md)
-- 이 애플리케이션은 스키마를 만들거나 바꾸지 않는다. 마이그레이션은 `plasurf-infra/migrations`에서 관리한다.
+- 이 애플리케이션은 스키마를 만들거나 바꾸지 않는다. 마이그레이션은 `plasurf-infra` 저장소에서 관리하고, 이 저장소에서는 서브모듈 `plasurf-infra/migrations/sql`을 읽기만 한다. 서브모듈 안의 파일을 수정하지 않는다. [ADR 0006](docs/decisions/0006-infra-submodule.md)
 - 서브모듈(`plasurf-docs/`) 안의 파일을 이 저장소 작업 중에 수정하지 않는다.
 - 관리자 세션, 현재 역할, 계정 상태는 요청마다 쓰기 DB에서 확인한다. 캐시하지 않는다.
 - 감사 대상 변경과 `audit_outbox` 기록은 같은 트랜잭션에서 커밋한다.

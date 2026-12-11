@@ -2,3 +2,7 @@
 	path = plasurf-docs
 	url = git@github.com:Plasurf/plasurf-docs.git
 	branch = main
+[submodule "plasurf-infra"]
+	path = plasurf-infra
+	url = git@github.com:Plasurf/plasurf-infra.git
+	branch = main

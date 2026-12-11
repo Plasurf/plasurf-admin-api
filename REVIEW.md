@@ -51,6 +51,7 @@
 - `auth`, `security`, `config`: 관리자 인증과 보안 설정
 - `account`, `moderation`: 관리자 역할 관리, 노출 제한·해제
 - `plasurf-docs`: 계약 기준 커밋
+- `plasurf-infra`: 스키마(마이그레이션) 기준 커밋
 - `workflows`, `codeowners`, `pr-review-lite`, `review`(REVIEW.md, `pr-review` 스킬): CI와 리뷰 설정
 - `gradle`, `dockerfile`: 빌드 재료
 - 원본 키트에 있던 `payments`, `permissions`, `migrations`, `deploy`, `secrets` 등

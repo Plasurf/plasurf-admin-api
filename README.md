@@ -13,7 +13,7 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 
 ## 로컬 실행
 
-JDK 21과 PostgreSQL 18이 필요하다. clone한 뒤 `git submodule update --init`으로 `plasurf-docs`를 받는다. IntelliJ에서는 Gradle JVM을 JDK 21로 지정한다. 별도로 준비한 PostgreSQL의 데이터베이스와 관리자 계정 정보를 환경 변수로 전달한다.
+JDK 21과 PostgreSQL 18이 필요하다. clone한 뒤 `git submodule update --init`으로 `plasurf-docs`(계약)와 `plasurf-infra`(마이그레이션)를 받는다. 두 저장소 모두 비공개라 접근 권한이 필요하다. IntelliJ에서는 Gradle JVM을 JDK 21로 지정한다. 별도로 준비한 PostgreSQL의 데이터베이스와 관리자 계정 정보를 환경 변수로 전달한다.
 
 ```sh
 export DB_R2DBC_URL='r2dbc:postgresql://localhost:5432/plasurf'
@@ -28,7 +28,7 @@ export DB_PASSWORD='로컬 비밀번호'
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
 
-스키마 마이그레이션은 `plasurf-infra` 저장소의 `migrations/`에서 별도 작업으로 관리할 예정이다. 아직 첫 마이그레이션과 실행 도구가 준비되지 않았으며, 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. Exposed의 R2DBC `suspendTransaction`으로 업무 트랜잭션을 구성하고 Spring 트랜잭션과의 결합은 검증 후 결정한다.
+스키마 마이그레이션은 `plasurf-infra` 저장소에서 Flyway로 관리하며, 서브모듈 `plasurf-infra/migrations/sql`에 초안(V1~V8)이 있다. 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. 로컬 DB를 마이그레이션으로 준비하는 방법은 아직 정하지 않았다. Exposed의 R2DBC `suspendTransaction`으로 업무 트랜잭션을 구성하고 Spring 트랜잭션과의 결합은 검증 후 결정한다.
 
 ## 검증
 

@@ -30,11 +30,12 @@
 - [ ] 인증, 보안 (`auth/`, `config/`, 세션, 쿠키, Origin)
 - [ ] 관리자 역할, 노출 조치 (`account/`, `moderation/`)
 - [ ] 빌드 재료 (`build.gradle.kts`, Gradle wrapper, `Dockerfile`)
-- [ ] plasurf-docs 기준 커밋 변경
+- [ ] plasurf-docs, plasurf-infra 기준 커밋 변경
 - [ ] CI, 리뷰 설정 (`.github/`, `REVIEW.md`, `.claude/`)
 
 ## 확인
 - 기준 plasurf-docs 커밋:
+- 기준 plasurf-infra 커밋:
 - 확인한 것:
 - 확인하지 못한 것:
 

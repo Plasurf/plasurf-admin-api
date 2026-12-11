@@ -107,8 +107,8 @@ def score(files):
         r"(?:^|[/.\-_])(?:payments?|billing|checkout|refunds?|settlement|auth|"
         r"permissions?|migrations?|deploy|secrets?|workflows|"
         # plasurf-admin-api: 관리자 인증·계정 역할·노출 조치 도메인, 보안 설정, 계약 기준 커밋, 리뷰·에이전트 설정, 빌드 재료
-        # (REVIEW.md "위험 경로"). plasurf-api의 entity는 admin-api 구조에 없어 뺐다.
-        r"security|config|account|moderation|plasurf-docs|review|codeowners|pr-review-lite|gradle|dockerfile)(?:$|[/.\-_])"
+        # 스키마 기준 커밋(plasurf-infra) (REVIEW.md "위험 경로"). plasurf-api의 entity는 admin-api 구조에 없어 뺐다.
+        r"security|config|account|moderation|plasurf-docs|plasurf-infra|review|codeowners|pr-review-lite|gradle|dockerfile)(?:$|[/.\-_])"
     )
 
     def presentation_or_tests(path):
@@ -120,7 +120,8 @@ def score(files):
         )
 
     # plasurf-api: 서브모듈 포인터 plasurf-docs(계약 기준)와 REVIEW.md(리뷰 규칙)는 문서 확장자나 이름이어도 동작 변경으로 본다.
-    behavior = [path for path in paths if path in ("plasurf-docs", "review.md") or not presentation_or_tests(path)]
+    # plasurf-admin-api: 스키마 기준인 plasurf-infra 서브모듈 포인터도 같은 이유로 넣었다.
+    behavior = [path for path in paths if path in ("plasurf-docs", "plasurf-infra", "review.md") or not presentation_or_tests(path)]
     reasons = []
     if any(sensitive.search(path) for path in behavior):
         reasons.append((72, "민감한 동작 경로 변경 / sensitive behavior path"))
