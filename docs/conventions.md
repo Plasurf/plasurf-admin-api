@@ -68,9 +68,18 @@
 
 ## 입력 검증
 
-- 텍스트는 계약에 따라 앞뒤 공백을 지우고 NFC 정규화한 뒤 코드 포인트 수로 길이를 검사한다. `String.length`(UTF-16 단위)를 쓰지 않는다.
-- 비밀번호는 앞뒤 공백을 보존하고 NFC 정규화한 뒤 코드 포인트 수를 검사한다.
-- 이메일은 앞뒤 공백을 지우고 소문자로 바꾼 정규화 값으로 조회·집계한다.
+계약의 공통 입력 기준은 `shared/domain/InputNormalization`으로만 처리한다. 기능마다 직접 `trim()`, `lowercase()`, `length`를 쓰지 않는다.
+
+| 입력 | 함수 | 처리 |
+|---|---|---|
+| 일반 텍스트(필수) | `InputNormalization.text` | 앞뒤 공백(탭·줄바꿈 포함) 제거 → NFC. 내부 공백과 줄바꿈 보존 |
+| 일반 텍스트(선택) | `InputNormalization.optionalText` | `text`와 같고, 결과가 비면 `null`(미입력) |
+| 비밀번호 | `InputNormalization.password` | 앞뒤 공백 보존, NFC만 |
+| 이메일 | `InputNormalization.email` | 앞뒤 공백 제거, `Locale.ROOT` 소문자. NFC 없음 |
+| 길이 | `InputNormalization.codePointLength` | 코드 포인트 수. `String.length`(UTF-16 단위)를 쓰지 않는다 |
+
+- 공백 판정은 plasurf-api(Java `String.strip()`)와 같은 `Character.isWhitespace` 기준이다. Kotlin `trim()`은 줄바꿈 없는 공백(U+00A0)까지 지워 결과가 달라진다.
+- 정규화한 값을 저장하고, 정규화한 값으로 길이를 검사한다. 필드별 한도와 오류 코드(`TOO_LONG`, `REQUIRED` 등)는 각 기능이 계약 값으로 정한다.
 - 필수 값 누락과 타입 오류는 `400 VALIDATION_FAILED`, 업무 규칙 위반은 API별 오류 코드(예: `MODERATION_INVALID`)를 쓴다.
 
 ## 오류 응답
