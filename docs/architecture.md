@@ -72,6 +72,7 @@ flowchart LR
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 상태 확인 경로만 허용하고 나머지 요청은 모두 거부. 기본 로그인·로그아웃·HTTP Basic 끔. 인증 실패와 접근 거절(CSRF 포함)을 공통 오류 본문으로 응답 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
+| `shared/application/port/outbound/TransactionPort.kt`, `shared/adapter/outbound/persistence/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
 | `shared/domain/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
 | `shared/domain/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
 | `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
@@ -99,7 +100,8 @@ flowchart LR
 ## 데이터베이스
 
 - 스키마는 `plasurf-infra` 저장소의 Flyway 마이그레이션이 관리한다. 이 저장소는 서브모듈 `plasurf-infra/migrations/sql`을 읽어 테이블 정의와 DB 테스트의 기준으로 삼고, 테이블을 만들거나 바꾸지 않는다. [ADR 0006](decisions/0006-infra-submodule.md)
-- Exposed 테이블 정의는 각 도메인의 `adapter/outbound/persistence`에 두고 마이그레이션 결과와 일치시킨다. 검증 방법은 첫 마이그레이션이 준비되면 정한다.
+- Exposed 테이블 정의는 각 도메인의 `adapter/outbound/persistence`에 두고 마이그레이션 결과와 일치시킨다. 테이블을 쓰는 어댑터 테스트가 `PostgresTestDatabase`(마이그레이션을 적용한 실제 DB)로 돌기 때문에 정의가 어긋나면 그 테스트가 실패한다.
+- 트랜잭션은 `TransactionPort`(포트)와 `ExposedTransactionAdapter`(구현)로 관리한다. Spring 트랜잭션은 쓰지 않는다.
 - admin-api 전용 DB 계정의 쓰기 범위는 [PostgreSQL 접근과 권한](../plasurf-docs/infrastructure/postgresql.md#접근과-권한)을 따른다.
 
 ## 외부 연동

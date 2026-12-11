@@ -107,7 +107,10 @@
 
 ## 트랜잭션과 동시성
 
-- 트랜잭션 경계는 유스케이스(서비스) 함수에 둔다. 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.
+- 트랜잭션 경계는 유스케이스(서비스) 함수에 둔다. 서비스는 `shared/application/port/outbound/TransactionPort`의 `inTransaction { ... }`으로만 경계를 연다. 블록이 정상으로 끝나면 커밋, 예외면 롤백한다. 이미 열린 트랜잭션 안에서 부르면 바깥 트랜잭션에 합류한다.
+- 구현은 `ExposedTransactionAdapter`(Exposed `suspendTransaction`) 하나다. Spring `@Transactional`은 쓰지 않는다. 경계가 두 곳에 생기기 때문이다.
+- 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 PostgreSQL 기본값(READ COMMITTED)이고, 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
+- 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.
 - 상태를 확인한 뒤 바꾸는 흐름(초대 수락, 링크 소비, 역할 변경)은 대상 행을 잠그고 같은 트랜잭션에서 다시 확인한다.
 - 감사 대상 변경은 `audit_outbox` 기록과 함께 커밋한다.
 
@@ -129,7 +132,10 @@
 
 - 계약을 검증하는 테스트는 계약의 상태 코드·오류 코드·처리 조건을 기대값으로 삼고, 테스트 위에 근거 문서를 주석으로 적는다(예: `// plasurf-docs design/api/admin.md#관리자-로그인`).
 - 도메인과 유스케이스는 아웃바운드 포트를 가짜 구현으로 바꿔 DB 없이 테스트한다.
-- DB가 필요한 테스트는 Testcontainers PostgreSQL을 쓴다. 동시성·롤백이 중요한 흐름은 실제 DB로 검증한다.
+- DB가 필요한 테스트는 `src/test/.../support/PostgresTestDatabase`를 쓴다. `@SpringBootTest` 클래스의 `@DynamicPropertySource`에서 `PostgresTestDatabase.registerR2dbc(registry)`를 부르면, 테스트 JVM에서 한 번 띄운 PostgreSQL 18.7(plasurf-infra 마이그레이션 적용)에 연결된다. 동시성·롤백이 중요한 흐름은 실제 DB로 검증한다.
+- DB 테스트는 컨테이너를 함께 쓰므로 서로의 데이터에 기대지 않는다. 고유한 ID·코드로 데이터를 만들고 그 값으로만 확인한다.
+- 관리자 계정은 테스트 픽스처로 DB에 직접 넣는다. 운영의 최초 OWNER 발급 절차는 계약이 정해지면 따로 만든다.
+- 테스트의 Exposed 테이블 정의는 확인에 필요한 열만 테스트 안에 둘 수 있다. 실제 테이블 정의는 각 도메인의 persistence 어댑터에 둔다.
 
 ## 결정 필요
 
