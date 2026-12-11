@@ -1,0 +1,97 @@
+plugins {
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.spring") version "2.4.21"
+    id("org.springframework.boot") version "4.2.0"
+    id("io.spring.dependency-management") version "1.1.7"
+}
+
+group = "com.plasurf"
+version = "0.0.1-SNAPSHOT"
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories { mavenCentral() }
+
+val exposedVersion = "1.6.1"
+
+dependencies {
+    // Kotlin
+    implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
+
+    // Web
+    implementation("org.springframework.boot:spring-boot-starter-webflux")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("tools.jackson.module:jackson-module-kotlin")
+
+    // Security
+    implementation("org.springframework.boot:spring-boot-starter-security")
+
+    // Database
+    implementation("org.springframework.boot:spring-boot-starter-r2dbc")
+    implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-r2dbc:$exposedVersion")
+    implementation("org.jetbrains.exposed:exposed-java-time:$exposedVersion")
+    runtimeOnly("org.postgresql:r2dbc-postgresql")
+    runtimeOnly("io.r2dbc:r2dbc-pool")
+
+    // Observability
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+
+    // Test: Spring
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webflux-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+
+    // Test: Kotlin
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // Test: Architecture
+    testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
+
+    // Test: Database
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+}
+
+kotlin { compilerOptions { freeCompilerArgs.addAll("-Xjsr305=strict") } }
+tasks.withType<Test> { useJUnitPlatform() }
+
+// ktlint: CLI를 별도 JVM에서 실행한다.
+// Gradle 플러그인은 Kotlin 2.4 빌드 클래스패스와 충돌하고, 일반 configuration은 Spring 의존성 관리가
+// ktlint 내부 Kotlin 컴파일러 버전을 올려버리므로 관리 대상이 아닌 detached configuration으로 받는다.
+val ktlint =
+    configurations.detachedConfiguration(dependencies.create("com.pinterest.ktlint:ktlint-cli:1.8.0")).apply {
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+        }
+    }
+
+val ktlintSources = listOf("src/**/*.kt", "*.kts")
+
+val ktlintCheck by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "ktlint로 Kotlin 코드 스타일을 검사한다."
+    classpath = ktlint
+    mainClass = "com.pinterest.ktlint.Main"
+    args = ktlintSources
+}
+
+val ktlintFormat by tasks.registering(JavaExec::class) {
+    group = "formatting"
+    description = "ktlint로 Kotlin 코드 스타일을 자동 수정한다."
+    classpath = ktlint
+    mainClass = "com.pinterest.ktlint.Main"
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args = listOf("-F") + ktlintSources
+}
+
+tasks.check { dependsOn(ktlintCheck) }

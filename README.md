@@ -1,0 +1,53 @@
+# Plasurf 관리자 API
+
+Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자 API의 초기 프로젝트다. 관리자 API 계약과 제품 정책은 git 서브모듈 `plasurf-docs/`가 기준이다. 코드 구조와 규칙은 [`docs/`](docs/architecture.md), 에이전트 작업 규칙은 [`AGENTS.md`](AGENTS.md)에 있다.
+
+## 현재 구현 범위
+
+- WebFlux, 입력 검증, Spring Security, Actuator 및 R2DBC 연결 풀 설정
+- Spring의 `ConnectionFactory`를 사용하는 Exposed R2DBC 데이터베이스 빈
+- 응답마다 서버에서 생성한 `X-Request-Id` 반환
+- 상태 확인 경로를 제외한 모든 요청 기본 차단
+
+관리자 세션·역할 확인, 로그인, 오류 응답 계약, Origin 검증, 비밀번호 해시, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. Spring Security의 기본 CSRF 보호를 유지하며 관리자 인증을 구현할 때 문서의 Origin 규칙에 맞춰 함께 구성해야 한다. 공개 상태 확인 외에는 서비스할 수 없는 초기 골격이다.
+
+## 로컬 실행
+
+JDK 21과 PostgreSQL 18이 필요하다. clone한 뒤 `git submodule update --init`으로 `plasurf-docs`를 받는다. IntelliJ에서는 Gradle JVM을 JDK 21로 지정한다. 별도로 준비한 PostgreSQL의 데이터베이스와 관리자 계정 정보를 환경 변수로 전달한다.
+
+```sh
+export DB_R2DBC_URL='r2dbc:postgresql://localhost:5432/plasurf'
+export DB_USERNAME='plasurf_admin'
+export DB_PASSWORD='로컬 비밀번호'
+./gradlew bootRun
+```
+
+- `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
+- `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
+- `ADMIN_ALLOWED_ORIGIN`: 운영 허용 출처의 예정 설정값. **아직 검증에 사용되지 않는다.** Origin 검증 구현 시 적용한다.
+- `GET /actuator/health/liveness`: 프로세스 상태 확인.
+- `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
+
+스키마 마이그레이션은 `plasurf-infra` 저장소의 `migrations/`에서 별도 작업으로 관리할 예정이다. 아직 첫 마이그레이션과 실행 도구가 준비되지 않았으며, 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. Exposed의 R2DBC `suspendTransaction`으로 업무 트랜잭션을 구성하고 Spring 트랜잭션과의 결합은 검증 후 결정한다.
+
+## 검증
+
+```sh
+./gradlew check          # ktlint 검사와 테스트
+./gradlew ktlintFormat   # 코드 스타일 자동 수정
+```
+
+## 작업 흐름과 리뷰
+
+브랜치·커밋·PR 규칙과 계약 차이 처리는 [작업 흐름](docs/workflow.md), 리뷰 규칙은 [REVIEW.md](REVIEW.md)에 있다. PR마다 CI(빌드와 테스트, Co-Authored-By 검사)와 PR Review Lite 자동 리뷰가 실행된다. 자동 리뷰에는 시크릿 `PR_REVIEW_OPENAI_API_KEY`가 필요하다.
+
+## 컨테이너 이미지
+
+```sh
+docker build -t plasurf-admin-api:local .
+docker run --rm -p 8080:8080 -e DB_R2DBC_URL=... -e DB_USERNAME=... -e DB_PASSWORD=... plasurf-admin-api:local
+```
+
+이미지 빌드에서는 테스트와 ktlint를 실행하지 않는다. 구성은 [아키텍처](docs/architecture.md#컨테이너-이미지)에 있다.
+
+현재 테스트는 기동, 상태 확인, 기본 접근 차단과 요청 ID를 확인한다. 실제 PostgreSQL 통합 테스트와 동시성·롤백 테스트는 스키마와 관리자 인증 구현 시 추가한다. 운영 비밀값은 저장소에 넣지 않는다.

@@ -1,0 +1,36 @@
+# 머지 전 필수 검사. PR Review Lite의 요약 표도 이 결과를 CI 상태로 읽는다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  co-author:
+    name: Co-Authored-By 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      # Co-Authored-By에 Claude 이름이나 Anthropic 주소가 있으면 실패한다 (docs/workflow.md "커밋 메시지").
+      - run: .github/scripts/check-co-author.sh
+
+  build:
+    name: 빌드와 테스트
+    runs-on: ubuntu-latest
+    steps:
+      # 빌드와 테스트에는 plasurf-docs(비공개 서브모듈)가 필요 없어서 받지 않는다.
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # gradle-wrapper.jar 체크섬 검증도 이 단계가 함께 한다.
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      # ktlint 검사와 테스트 (Testcontainers는 러너의 Docker를 쓴다)
+      - run: ./gradlew check

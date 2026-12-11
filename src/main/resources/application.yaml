@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: admin-api
+  r2dbc:
+    url: ${DB_R2DBC_URL:r2dbc:postgresql://localhost:5432/plasurf}
+    username: ${DB_USERNAME:plasurf_admin}
+    password: ${DB_PASSWORD:}
+    pool:
+      enabled: true
+      initial-size: 0
+      max-size: ${DB_POOL_MAX_SIZE:5}
+      max-acquire-time: 5s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+plasurf:
+  security:
+    allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}

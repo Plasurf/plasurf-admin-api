@@ -1,0 +1,28 @@
+package com.plasurf.adminapi.shared.adapter.inbound.web
+
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
+import org.springframework.stereotype.Component
+import org.springframework.web.server.ServerWebExchange
+import org.springframework.web.server.WebFilter
+import org.springframework.web.server.WebFilterChain
+import reactor.core.publisher.Mono
+import java.util.UUID
+
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class RequestIdFilter : WebFilter {
+    override fun filter(
+        exchange: ServerWebExchange,
+        chain: WebFilterChain,
+    ): Mono<Void> {
+        val requestId = UUID.randomUUID().toString()
+        exchange.attributes[REQUEST_ID_ATTRIBUTE] = requestId
+        exchange.response.headers.set("X-Request-Id", requestId)
+        return chain.filter(exchange)
+    }
+
+    companion object {
+        const val REQUEST_ID_ATTRIBUTE = "plasurf.requestId"
+    }
+}

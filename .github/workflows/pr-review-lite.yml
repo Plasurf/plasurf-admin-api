@@ -1,0 +1,47 @@
+# 원본: https://github.com/jha0313/skills_repo (pr-review-lite/kit/pr-review-lite.yml, 커밋 7047d5e, MIT). 자동 머지 끔.
+# plasurf-admin-api: plasurf-api(dev 451c14a)의 워크플로를 그대로 가져왔다. plasurf-api가 원본에서 바꾼 점도 유지한다.
+#   - pull_request_target 대신 pull_request를 쓴다. 같은 저장소 브랜치의 PR은 시크릿을 받는다.
+#   - 포크에서 온 PR은 리뷰하지 않는다.
+# 필요한 설정: 시크릿 PR_REVIEW_OPENAI_API_KEY, 변수 PR_REVIEW_MODEL(기본 gpt-5.3-codex), PR_REVIEW_LANGUAGE(기본 Korean)
+name: PR Review Lite
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: write
+  statuses: read
+
+concurrency:
+  group: pr-review-lite-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: pr-review-lite
+    if: >-
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 리뷰 스크립트는 PR 쪽이 아니라 기준 브랜치 커밋에서 가져온다. PR이 스크립트를 고쳐 자기 리뷰를 바꾸지 못하게 한다.
+      # REVIEW.md도 스크립트가 기준 커밋에서 읽는다.
+      # 주의: pull_request에서는 이 워크플로 파일 자체는 PR 쪽 것이 돈다. `.github/` 변경은 위험 점수 HIGH라 사람이 리뷰한다(REVIEW.md "위험 경로").
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/pr-review-lite
+      - name: Classify and review the PR diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_REVIEW_OPENAI_API_KEY: ${{ secrets.PR_REVIEW_OPENAI_API_KEY }}
+          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL }}
+          PR_REVIEW_LANGUAGE: ${{ vars.PR_REVIEW_LANGUAGE }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 -I .github/pr-review-lite/review.py github "$GITHUB_REPOSITORY" "$PR_NUMBER" --head "$PR_HEAD" --post

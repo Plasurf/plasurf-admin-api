@@ -1,0 +1,23 @@
+package com.plasurf.adminapi.config
+
+import io.r2dbc.spi.ConnectionFactory
+import io.r2dbc.spi.ConnectionFactoryOptions
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabaseConfig
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration(proxyBeanMethods = false)
+class DatabaseConfig {
+    @Bean
+    fun exposedDatabase(connectionFactory: ConnectionFactory): R2dbcDatabase =
+        R2dbcDatabase.connect(
+            connectionFactory = connectionFactory,
+            databaseConfig =
+                R2dbcDatabaseConfig {
+                    defaultMaxAttempts = 1
+                    // 연결 풀로 감싼 ConnectionFactory에서는 Exposed가 드라이버를 알아낼 수 없어 직접 지정한다.
+                    connectionFactoryOptions { option(ConnectionFactoryOptions.DRIVER, "postgresql") }
+                },
+        )
+}

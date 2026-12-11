@@ -1,0 +1,13 @@
+# 이미지 빌드에는 gradle 래퍼, 빌드 스크립트, src만 필요하다.
+.git
+.gitmodules
+.gradle
+.idea
+.kotlin
+build
+out
+plasurf-docs
+docs
+*.md
+.env
+.env.*

@@ -1,0 +1,4 @@
+[submodule "plasurf-docs"]
+	path = plasurf-docs
+	url = git@github.com:Plasurf/plasurf-docs.git
+	branch = main
