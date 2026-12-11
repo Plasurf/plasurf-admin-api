@@ -93,7 +93,7 @@ flowchart LR
 
 ## 데이터베이스
 
-- 스키마는 `plasurf-infra/migrations`가 관리한다. 이 애플리케이션은 테이블을 만들거나 바꾸지 않는다.
+- 스키마는 `plasurf-infra` 저장소의 Flyway 마이그레이션이 관리한다. 이 저장소는 서브모듈 `plasurf-infra/migrations/sql`을 읽어 테이블 정의와 DB 테스트의 기준으로 삼고, 테이블을 만들거나 바꾸지 않는다. [ADR 0006](decisions/0006-infra-submodule.md)
 - Exposed 테이블 정의는 각 도메인의 `adapter/outbound/persistence`에 두고 마이그레이션 결과와 일치시킨다. 검증 방법은 첫 마이그레이션이 준비되면 정한다.
 - admin-api 전용 DB 계정의 쓰기 범위는 [PostgreSQL 접근과 권한](../plasurf-docs/infrastructure/postgresql.md#접근과-권한)을 따른다.
 

@@ -1,6 +1,6 @@
 # 0002. plasurf-docs를 git 서브모듈로 둔다
 
-- 상태: 채택
+- 상태: 채택 (`plasurf-infra` 보류 부분은 [ADR 0006](0006-infra-submodule.md)으로 대체)
 - 날짜: 2026-12-11
 
 ## 맥락
