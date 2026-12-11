@@ -53,7 +53,10 @@
 
 ## 시각
 
-- 현재 시각은 주입한 `java.time.Clock`에서 읽는다. `Instant.now()`를 직접 부르지 않는다. 만료 규칙을 테스트에서 경계값으로 검증하기 위해서다.
+- 현재 시각은 주입한 `java.time.Clock`에서 읽는다(`Instant.now(clock)` 등). `Instant.now()`, `LocalDateTime.now()` 같은 인자 없는 호출과 `System.currentTimeMillis()`를 쓰지 않는다. 만료 규칙을 테스트에서 경계값으로 검증하기 위해서다.
+- `Clock` 빈은 `config/ClockConfig.kt`의 `Clock.systemUTC()` 하나다. 다른 곳에서 시스템 시계를 만들지 않는다.
+- 테스트는 고정 시각 `Clock`(`Clock.fixed(...)`)을 생성자로 넘기거나 빈을 바꿔 쓴다.
+- 위 규칙은 `ArchitectureTest`가 검사한다.
 
 ## 입력 검증
 

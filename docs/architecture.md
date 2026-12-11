@@ -68,6 +68,7 @@ flowchart LR
 |---|---|
 | `AdminApiApplication.kt` | Spring Boot 진입점 |
 | `config/DatabaseConfig.kt` | Spring의 R2DBC `ConnectionFactory`(연결 풀)로 Exposed `R2dbcDatabase` 빈 생성. 트랜잭션 자동 재시도 끔. 풀로 감싼 연결에서는 Exposed가 드라이버를 알아내지 못해 `postgresql`을 직접 지정 |
+| `config/ClockConfig.kt` | 현재 시각의 유일한 출처인 `Clock.systemUTC()` 빈 |
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 상태 확인 경로만 허용하고 나머지 요청은 모두 거부. 기본 로그인·로그아웃·HTTP Basic 끔. 인증 실패와 접근 거절(CSRF 포함)을 공통 오류 본문으로 응답 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |

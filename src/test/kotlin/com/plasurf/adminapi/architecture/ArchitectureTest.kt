@@ -14,6 +14,13 @@ import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.web.server.ResponseStatusException
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
 
 /**
  * Enforces the hexagonal dependency rules in docs/architecture.md ("의존 규칙") and the DTO naming
@@ -148,6 +155,47 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .areAssignableTo(ResponseStatusException::class.java)
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // REVIEW.md R-09: read the current time from the injected Clock so expiry rules are testable at their boundaries.
+    // Overloads that take a Clock, e.g. Instant.now(clock), stay allowed. config.ClockConfig creates the only system clock.
+    @Test
+    @DisplayName("현재 시각은 주입한 Clock에서 읽고 Instant.now() 같은 직접 호출이나 시스템 시계 생성을 하지 않는다")
+    fun currentTimeComesFromInjectedClock() {
+        val noArgNow =
+            listOf(
+                Instant::class.java,
+                LocalDateTime::class.java,
+                LocalDate::class.java,
+                LocalTime::class.java,
+                OffsetDateTime::class.java,
+                ZonedDateTime::class.java,
+            )
+        val rule =
+            noArgNow
+                .drop(1)
+                .fold(
+                    noClasses()
+                        .that()
+                        .resideInAPackage("$ROOT..")
+                        .should()
+                        .callMethod(noArgNow.first(), "now"),
+                ) { conjunction, type -> conjunction.orShould().callMethod(type, "now") }
+                .orShould()
+                .callMethod(System::class.java, "currentTimeMillis")
+        rule.allowEmptyShould(true).check(classes)
+
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT..")
+            .and()
+            .doNotHaveFullyQualifiedName("$ROOT.config.ClockConfig")
+            .should()
+            .callMethod(Clock::class.java, "systemUTC")
+            .orShould()
+            .callMethod(Clock::class.java, "systemDefaultZone")
             .allowEmptyShould(true)
             .check(classes)
     }
