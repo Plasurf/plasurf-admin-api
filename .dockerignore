@@ -8,6 +8,7 @@ build
 out
 plasurf-docs
 plasurf-infra
+.context
 docs
 *.md
 .env
