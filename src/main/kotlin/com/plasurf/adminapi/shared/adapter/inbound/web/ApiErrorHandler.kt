@@ -15,11 +15,11 @@ import reactor.core.publisher.Mono
 import kotlin.math.ceil
 
 /**
- * Turns every exception that reaches the web layer into the contract error body.
+ * 웹 계층까지 올라온 모든 예외를 계약의 오류 본문으로 바꾼다.
  *
- * Runs before Spring Boot's default error handler (order -1) so controller exceptions, routing errors
- * (404, 405, 415) and request decoding errors all use [ErrorResponse]. Security filter failures are written by
- * [SessionUnavailableEntryPoint] and [ForbiddenAccessDeniedHandler] through the same [ErrorResponseWriter].
+ * Spring Boot 기본 오류 처리기(order -1)보다 먼저 돌아서, 컨트롤러 예외, 라우팅 오류(404, 405, 415), 요청 해석 오류가
+ * 모두 [ErrorResponse]를 쓴다. `@RestControllerAdvice`는 컨트롤러 밖의 오류를 잡지 못해 쓰지 않았다.
+ * 보안 필터의 실패는 [SessionUnavailableEntryPoint]와 [ForbiddenAccessDeniedHandler]가 같은 [ErrorResponseWriter]로 쓴다.
  */
 @Component
 @Order(-2)
@@ -75,12 +75,12 @@ class ApiErrorHandler(
         return writer.write(exchange, error.status, error.code, error.message, extraHeaders = headers)
     }
 
-    /** Logs only the request id and the exception; never request bodies or headers (REVIEW.md R-08). */
+    /** 요청 ID와 예외만 남긴다. 요청 본문과 헤더는 남기지 않는다 (REVIEW.md R-08). */
     private fun logServerError(
         exchange: ServerWebExchange,
         ex: Throwable,
     ) {
-        log.error("Request {} failed", exchange.getAttribute<String>(RequestIdFilter.REQUEST_ID_ATTRIBUTE), ex)
+        log.error("요청 {} 처리 중 서버 오류", exchange.getAttribute<String>(RequestIdFilter.REQUEST_ID_ATTRIBUTE), ex)
     }
 
     private companion object {

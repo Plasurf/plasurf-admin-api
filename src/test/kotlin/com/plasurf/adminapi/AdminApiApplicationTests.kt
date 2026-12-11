@@ -54,9 +54,9 @@ class AdminApiApplicationTests {
         assertThat(String(result.responseBodyContent!!)).contains("\"requestId\":\"$requestId\"")
     }
 
-    // Spring Security's default CSRF filter runs before the session check, so a state change without a session is
-    // rejected with 403 instead of the contract's 401 SESSION_UNAVAILABLE. Admin authentication replaces CSRF with the
-    // Origin check (plasurf-docs infrastructure/deployment.md "쿠키와 요청 출처 검증"); update this test then.
+    // Spring Security 기본 CSRF 필터가 세션 확인보다 먼저 돌아서, 세션 없는 상태 변경 요청은 계약의 401
+    // SESSION_UNAVAILABLE 대신 403을 받는다. 관리자 인증에서 CSRF를 Origin 검증으로 바꿀 때
+    // (plasurf-docs infrastructure/deployment.md "쿠키와 요청 출처 검증") 이 테스트도 고친다.
     @Test
     @DisplayName("세션 없이 상태 변경을 요청하면 지금은 CSRF 필터가 먼저 거절해 403 FORBIDDEN 오류 본문을 반환한다")
     fun stateChangeWithoutSessionIsRejectedByCsrfFirst() {
