@@ -26,6 +26,7 @@
 
 ## API 계층 (inbound web 어댑터)
 
+- 컨트롤러는 `@RestController`로 만들고 매핑에 `/api/v1`을 적지 않는다. `config/WebConfig.kt`가 모든 `@RestController`에 붙인다. 계약 문서의 경로(예: `GET /admins`)를 그대로 쓴다.
 - DTO는 OpenAPI를 보고 직접 작성한다. [ADR 0001](decisions/0001-no-openapi-codegen.md) 이름은 OpenAPI 스키마 이름이 아니라 아래 규칙을 따른다. OpenAPI는 최상위 응답에 `...View`(예: `AdminSessionView`)를, 중첩 객체에 접미사 없는 이름(예: `AdminAccountRef`)을 쓰므로 코드와 이름이 다르다.
 - 대응하는 OpenAPI 스키마를 KDoc에 적는다(예: `/** OpenAPI: AdminSessionView */`). OpenAPI에 이름 없이 인라인으로 정의된 객체는 위치를 적는다(예: `CurrentAdminView`에 `/** OpenAPI: AdminSessionView.admin */`).
 
@@ -52,7 +53,10 @@
 
 ## 시각
 
-- 현재 시각은 주입한 `java.time.Clock`에서 읽는다. `Instant.now()`를 직접 부르지 않는다. 만료 규칙을 테스트에서 경계값으로 검증하기 위해서다.
+- 현재 시각은 주입한 `java.time.Clock`에서 읽는다(`Instant.now(clock)` 등). `Instant.now()`, `LocalDateTime.now()` 같은 인자 없는 호출과 `System.currentTimeMillis()`를 쓰지 않는다. 만료 규칙을 테스트에서 경계값으로 검증하기 위해서다.
+- `Clock` 빈은 `config/ClockConfig.kt`의 `Clock.systemUTC()` 하나다. 다른 곳에서 시스템 시계를 만들지 않는다.
+- 테스트는 고정 시각 `Clock`(`Clock.fixed(...)`)을 생성자로 넘기거나 빈을 바꿔 쓴다.
+- 위 규칙은 `ArchitectureTest`가 검사한다.
 
 ## 입력 검증
 
