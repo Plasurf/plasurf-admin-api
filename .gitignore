@@ -47,3 +47,6 @@ out/
 ### Python ###
 __pycache__/
 *.pyc
+
+### 개인 작업 컨텍스트 (AGENTS.md "개인 컨텍스트") ###
+.context/

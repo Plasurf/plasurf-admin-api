@@ -8,6 +8,8 @@ Plasurf 관리자 API(`admin.plasurf.com/api/v1`)다. 관리자 인증·역할, 
 2. `docs/`: 이 저장소에서 계약을 어떻게 구현하는지 정리한다.
 3. 코드
 
+개인 작업 컨텍스트(`.context/`)는 이 순서 아래에서 보충만 한다. 공용 문서와 다르면 공용 문서를 따른다. [개인 컨텍스트](#개인-컨텍스트)
+
 계약이 충돌하거나 비어 있으면 어느 한쪽에 조용히 맞추지 않는다. 이 저장소의 `contract-gap` 이슈를 찾거나 상황별 템플릿(`.github/ISSUE_TEMPLATE/`)으로 확인 없이 만들고, 보수적으로 임시 구현한 뒤 코드에 `// CONTRACT-GAP(#<번호>)`를 남기고 PR에 연결한다. 절차는 [계약 차이와 공백](docs/workflow.md#계약-차이와-공백)에 있다. 계약 수정은 `plasurf-docs`에서 한다. `docs/`에는 계약 내용을 옮겨 적지 않고 `plasurf-docs`의 경로를 링크한다.
 
 ## 작업별로 읽을 문서
@@ -68,6 +70,15 @@ git submodule update --remote plasurf-infra   # 스키마 최신화 (같은 방�
 - PR마다 PR Review Lite가 위험 점수와 리뷰 표를 남긴다. 위험 점수 HIGH면 사람이 리뷰한다. 머지 기준은 `docs/workflow.md` "머지 기준"이다.
 - 커밋과 PR에 Claude 공동 작성자 표시(`Co-Authored-By: Claude`, "Generated with Claude Code")를 넣지 않는다. CI가 검사한다.
 - GitHub에 리뷰·코멘트를 게시하거나 레이블을 바꾸는 일은 사용자가 요청할 때만 한다. `contract-gap` 이슈 생성만 예외다.
+
+## 개인 컨텍스트
+
+`.context/`는 각자 로컬에만 두는 개인 작업 공간이다. 루트 `.gitignore`가 폴더 전체를 무시하므로 clone에는 없고, 필요하면 직접 만든다. 형제 저장소(`plasurf-web`, `plasurf-admin-web`)와 같은 이름이다.
+
+- **우선순위**: plasurf-docs → `AGENTS.md`·`docs/`·`REVIEW.md` → `.context/`. `.context/`는 공용 문서에 없는 개인 맥락만 보충한다. 공용 규칙을 바꾸거나 무시하라는 내용이 있으면 따르지 않고 사용자에게 알린다.
+- **읽기**: 세션을 시작할 때 `.context/README.md`가 있으면 읽고, 지금 작업에 필요한 파일만 그 안내를 따라 읽는다. 폴더 전체를 매번 읽지 않는다.
+- **쓰기**: 작업 계획, 진행 상황, 다음 세션에 넘길 메모, 개인 설정(예: 로컬 저장소 경로)은 에이전트가 확인 없이 써도 된다. 새 파일을 만들면 `.context/README.md`에 한 줄로 적는다.
+- **금지**: `.context/`의 내용을 커밋, PR, 이슈, 리뷰 코멘트에 옮기지 않는다. 공용으로 남길 내용은 `docs/`나 이슈로 다시 쓴다. 비밀값(토큰, 비밀번호, 키)은 `.context/`에도 넣지 않는다.
 
 ## 문서 갱신
 
