@@ -13,6 +13,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.springframework.web.server.ResponseStatusException
 
 /**
  * Enforces the hexagonal dependency rules in docs/architecture.md ("의존 규칙") and the DTO naming
@@ -130,6 +131,23 @@ class ArchitectureTest {
             .haveSimpleNameEndingWith("Result")
             .should()
             .resideInAPackage("$ROOT.*.application.port.inbound..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // The shared error handler maps ResponseStatusException by status only, so a feature throwing it would lose its
+    // contract error code. Features throw DomainException instead (docs/conventions.md "오류 응답").
+    @Test
+    @DisplayName("shared 밖의 코드는 ResponseStatusException을 쓰지 않고 DomainException으로 오류를 던진다")
+    fun featuresDoNotUseResponseStatusException() {
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT..")
+            .and()
+            .resideOutsideOfPackage("$ROOT.shared..")
+            .should()
+            .dependOnClassesThat()
+            .areAssignableTo(ResponseStatusException::class.java)
             .allowEmptyShould(true)
             .check(classes)
     }

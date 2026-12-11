@@ -65,6 +65,7 @@
 
 - 오류 본문은 `{ code, message, fieldErrors?, details?, requestId }`다. `requestId`는 `X-Request-Id` 헤더와 같은 값이다.
 - 오류는 도메인 예외로 던지고 공통 핸들러 한 곳에서 HTTP 응답으로 바꾼다. 컨트롤러에서 `ResponseEntity`로 오류를 직접 만들지 않는다.
+- 기능 코드는 `ResponseStatusException`을 던지지 않는다. 공통 처리기가 상태만 보고 공통 코드로 바꾸므로 계약의 오류 코드가 사라진다. 이 규칙은 `ArchitectureTest`가 `shared` 밖에서 검사한다.
 - 업무 오류는 `shared/domain`의 `DomainException`(또는 그 하위 클래스)으로 던진다. 담는 것은 종류(`ErrorKind`), 계약의 오류 코드, 고정 문구, 계약에 정해진 `fieldErrors`·`details`, 시도 제한이면 `retryAfter`다. HTTP 상태는 담지 않는다.
 
   | `ErrorKind` | 상태 |
