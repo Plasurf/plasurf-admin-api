@@ -16,11 +16,11 @@ class SecurityConfig {
         accessDeniedHandler: ForbiddenAccessDeniedHandler,
     ): SecurityWebFilterChain =
         http
-            // Security failures use the same error body as the rest of the API (docs/conventions.md "오류 응답").
+            // 보안 필터의 실패도 다른 API 오류와 같은 본문으로 응답한다 (docs/conventions.md "오류 응답").
             .exceptionHandling { handling ->
                 handling.authenticationEntryPoint(entryPoint).accessDeniedHandler(accessDeniedHandler)
             }.csrf { csrf -> csrf.accessDeniedHandler(accessDeniedHandler) }
-            // No API endpoint is exposed until the database-backed administrator session is implemented.
+            // DB에 저장하는 관리자 세션을 구현하기 전까지는 어떤 API도 열지 않는다.
             .authorizeExchange { exchanges ->
                 exchanges
                     .pathMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness")

@@ -3,10 +3,10 @@ package com.plasurf.adminapi.shared.adapter.inbound.web
 import org.springframework.http.HttpStatus
 
 /**
- * Error codes the shared handler sends when no feature-specific [com.plasurf.adminapi.shared.domain.DomainException] applies.
+ * 기능별 [com.plasurf.adminapi.shared.domain.DomainException]이 없을 때 공통 처리기가 보내는 오류 코드.
  *
- * Messages are display text chosen by the server (plasurf-docs design/api/README.md "오류와 재시도") and never
- * describe internal causes. They end with "~습니다" like plasurf-api.
+ * 문구는 서버가 정하는 표시 문구이고(plasurf-docs design/api/README.md "오류와 재시도") 내부 원인을 설명하지 않는다.
+ * plasurf-api와 같이 "~습니다"로 쓴다.
  */
 enum class CommonError(
     val status: HttpStatus,
@@ -14,13 +14,13 @@ enum class CommonError(
     val message: String,
 ) {
     // plasurf-docs design/api/README.md "오류와 재시도", openapi/common.yaml InvalidRequest.
-    // Framework-level input errors carry no fieldErrors, as in plasurf-api; field codes come from feature validation.
+    // 프레임워크 단계의 입력 오류에는 plasurf-api처럼 fieldErrors를 붙이지 않는다. 필드 코드는 기능 검증에서만 보낸다.
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "입력값을 확인해 주세요."),
 
     // plasurf-docs design/api/admin.md "관리자 세션 응답 형식", openapi/admin/components.yaml AdminSessionUnavailable.
     SESSION_UNAVAILABLE(HttpStatus.UNAUTHORIZED, "SESSION_UNAVAILABLE", "관리자 로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요."),
 
-    // CONTRACT-GAP(#3): the contract defines no code for these statuses. Named after the HTTP status as in plasurf-api.
+    // CONTRACT-GAP(#3): 계약에 이 상태들의 코드가 없다. plasurf-api처럼 HTTP 상태 이름으로 정했다.
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "요청을 처리할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 대상을 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "지원하지 않는 요청 방식입니다."),
@@ -31,7 +31,7 @@ enum class CommonError(
     ;
 
     companion object {
-        /** The shared error for a framework-reported status. Unknown 4xx fall back to [VALIDATION_FAILED], 5xx to [INTERNAL_ERROR]. */
+        /** 프레임워크가 알린 상태에 맞는 공통 오류. 모르는 4xx는 [VALIDATION_FAILED], 5xx는 [INTERNAL_ERROR]로 보낸다. */
         fun forStatus(status: Int): CommonError =
             entries.firstOrNull { it.status.value() == status }
                 ?: if (status in 400..499) VALIDATION_FAILED else INTERNAL_ERROR

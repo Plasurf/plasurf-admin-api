@@ -11,8 +11,8 @@ import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
 /**
- * Writes [ErrorResponse] bodies. Every error path (exception handler, security entry point, access denied handler)
- * goes through here so the body, `X-Request-Id` and `Cache-Control` stay the same (REVIEW.md R-07).
+ * [ErrorResponse] 본문을 쓴다. 모든 오류 경로(예외 처리기, 보안 entry point, 접근 거절 처리기)가 여기를 거쳐서
+ * 본문, `X-Request-Id`, `Cache-Control`이 항상 같다 (REVIEW.md R-07).
  */
 @Component
 class ErrorResponseWriter(
@@ -49,7 +49,7 @@ class ErrorResponseWriter(
         return response.writeWith(Mono.just(response.bufferFactory().wrap(body)))
     }
 
-    /** The id issued by [RequestIdFilter]; a new one if the filter did not run, so header and body still match. */
+    /** [RequestIdFilter]가 발급한 ID. 필터가 돌지 않았으면 새로 발급해 헤더와 본문의 값을 맞춘다. */
     private fun requestIdOf(exchange: ServerWebExchange): String =
         exchange.getAttribute<String>(RequestIdFilter.REQUEST_ID_ATTRIBUTE)
             ?: UUID.randomUUID().toString().also { exchange.attributes[RequestIdFilter.REQUEST_ID_ATTRIBUTE] = it }

@@ -23,10 +23,9 @@ import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 
 /**
- * Enforces the hexagonal dependency rules in docs/architecture.md ("의존 규칙") and the DTO naming
- * rules in docs/conventions.md (REVIEW.md R-03).
+ * docs/architecture.md "의존 규칙"의 헥사고날 의존 규칙과 docs/conventions.md의 DTO 이름 규칙을 검사한다 (REVIEW.md R-03).
  *
- * Rules allow empty matches so they already apply while some layers or domains have no classes yet.
+ * 아직 클래스가 없는 계층이나 도메인이 있어도 규칙이 지금부터 적용되도록, 검사 대상이 비어도 통과하게 했다.
  */
 class ArchitectureTest {
     private val classes: JavaClasses =
@@ -61,7 +60,7 @@ class ArchitectureTest {
             .dependOnClassesThat(
                 DescribedPredicate.or(
                     JavaClass.Predicates.resideInAnyPackage("$ROOT.*.adapter..", "$ROOT.config.."),
-                    // Spring stereotypes such as @Service are the only Spring types allowed here.
+                    // 여기서 허용하는 Spring 타입은 @Service 같은 stereotype뿐이다.
                     JavaClass.Predicates
                         .resideInAPackage("org.springframework..")
                         .and(DescribedPredicate.not(JavaClass.Predicates.resideInAPackage("org.springframework.stereotype.."))),
@@ -142,8 +141,8 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // The shared error handler maps ResponseStatusException by status only, so a feature throwing it would lose its
-    // contract error code. Features throw DomainException instead (docs/conventions.md "오류 응답").
+    // 공통 오류 처리기는 ResponseStatusException을 상태만 보고 바꾸므로, 기능 코드가 던지면 계약 오류 코드가 사라진다.
+    // 기능 코드는 대신 DomainException을 던진다 (docs/conventions.md "오류 응답").
     @Test
     @DisplayName("shared 밖의 코드는 ResponseStatusException을 쓰지 않고 DomainException으로 오류를 던진다")
     fun featuresDoNotUseResponseStatusException() {
@@ -159,8 +158,8 @@ class ArchitectureTest {
             .check(classes)
     }
 
-    // REVIEW.md R-09: read the current time from the injected Clock so expiry rules are testable at their boundaries.
-    // Overloads that take a Clock, e.g. Instant.now(clock), stay allowed. config.ClockConfig creates the only system clock.
+    // REVIEW.md R-09: 만료 규칙을 경계값까지 테스트할 수 있도록 현재 시각은 주입한 Clock에서 읽는다.
+    // Instant.now(clock)처럼 Clock을 받는 호출은 허용한다. 시스템 시계는 config.ClockConfig만 만든다.
     @Test
     @DisplayName("현재 시각은 주입한 Clock에서 읽고 Instant.now() 같은 직접 호출이나 시스템 시계 생성을 하지 않는다")
     fun currentTimeComesFromInjectedClock() {
@@ -214,7 +213,7 @@ class ArchitectureTest {
     private companion object {
         const val ROOT = "com.plasurf.adminapi"
 
-        /** Top-level packages that are not domains. */
+        /** 도메인이 아닌 최상위 패키지. */
         val NON_DOMAIN_PACKAGES = setOf("shared", "config")
 
         val NON_SPRING_FRAMEWORK_PACKAGES =
@@ -229,7 +228,7 @@ class ArchitectureTest {
 
         val FRAMEWORK_PACKAGES = arrayOf("org.springframework..", *NON_SPRING_FRAMEWORK_PACKAGES)
 
-        /** Returns the top-level package under ROOT (e.g. "auth"), or null for ROOT itself or classes outside it. */
+        /** ROOT 바로 아래 최상위 패키지 이름(예: "auth"). ROOT 자체나 ROOT 밖의 클래스면 null. */
         fun topLevelPackage(javaClass: JavaClass): String? =
             javaClass.packageName
                 .removePrefix("$ROOT.")
@@ -244,7 +243,7 @@ class ArchitectureTest {
                     item: JavaClass,
                     events: ConditionEvents,
                 ) {
-                    // shared has its own rule; config wires beans and may reference any domain.
+                    // shared는 따로 검사하고, config는 빈을 조립하므로 어느 도메인이든 참조할 수 있다.
                     val source = domainOf(item) ?: return
                     item.directDependenciesFromSelf
                         .filter { dependency ->

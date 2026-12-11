@@ -31,6 +31,7 @@
 - **R-11** · 테스트 · 정상 흐름과 계약에 적힌 오류 분기를 테스트한다. 동시성·롤백이 중요한 흐름은 Testcontainers PostgreSQL로, 도메인과 유스케이스는 가짜 포트로 DB 없이 검증한다. 만료 규칙은 `Clock`으로 경계값을 테스트한다. 테스트 함수 이름은 영어 camelCase, `@DisplayName`은 한국어로 무엇을 확인하는지 쓴다. · 확인: `docs/conventions.md` "테스트"
 - **R-12** · 커밋 · 커밋 메시지와 PR 제목은 `type(scope): 요약` 형식이다. `Co-Authored-By`에 Claude 이름이나 Anthropic 주소를 넣지 않고, PR 본문에 "Generated with Claude Code"를 넣지 않는다. · 확인: `docs/workflow.md` "커밋 메시지", CI "Co-Authored-By 검사"
 - **R-13** · 문서와 설정 · 구조나 규칙을 바꾸면 같은 PR에서 `docs/`를 고친다. 새 환경 변수나 설정값은 `README.md`에 기본값과 함께 적는다. · 확인: `AGENTS.md` "문서 갱신"
+- **R-14** · 주석과 로그 · 주석, KDoc, 로그 메시지는 한국어로 쓴다. 식별자는 영어로 둔다. 주석은 무엇보다 왜를 적고, 근거 문서가 있으면 경로와 절을 단다. · 확인: `docs/conventions.md` "주석", "로그"
 
 ### 알려진 예외 / Known exceptions
 
