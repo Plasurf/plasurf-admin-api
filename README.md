@@ -13,12 +13,29 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 
 ## 로컬 실행
 
-JDK 21과 PostgreSQL 18이 필요하다. clone한 뒤 `git submodule update --init`으로 `plasurf-docs`(계약)와 `plasurf-infra`(마이그레이션)를 받는다. 두 저장소 모두 비공개라 접근 권한이 필요하다. IntelliJ에서는 Gradle JVM을 JDK 21로 지정한다. 별도로 준비한 PostgreSQL의 데이터베이스와 관리자 계정 정보를 환경 변수로 전달한다.
+JDK 21과 Docker가 필요하다. clone한 뒤 `git submodule update --init`으로 `plasurf-docs`(계약)와 `plasurf-infra`(마이그레이션)를 받는다. 두 저장소 모두 비공개라 접근 권한이 필요하다. IntelliJ에서는 Gradle JVM을 JDK 21로 지정한다.
+
+### 로컬 DB
+
+로컬 DB와 마이그레이션은 `plasurf-infra`의 공용 Compose(`local/compose.yaml`)로 준비한다. 이 Compose는 형제 폴더 배치(`../plasurf-infra`, `../plasurf-api` 등)를 가정하므로 이 저장소의 서브모듈이 아니라 같은 상위 폴더에 따로 clone한 `plasurf-infra`에서 실행한다. DB 계정을 만드는 스크립트를 `plasurf-api`에서 읽어 DB만 띄울 때도 `plasurf-api` 저장소가 필요하다. 자세한 사용법은 `plasurf-infra` README "로컬 Compose"에 있다.
 
 ```sh
-export DB_R2DBC_URL='r2dbc:postgresql://localhost:5432/plasurf'
-export DB_USERNAME='plasurf_admin'
-export DB_PASSWORD='로컬 비밀번호'
+cd ../plasurf-infra/local
+cp .env.example .env                       # 처음 한 번
+docker compose run --rm migrate            # DB를 띄우고 migrations/sql 적용
+docker compose --profile admin up --build  # 관리자 API까지 컨테이너로 실행 (127.0.0.1:8081)
+```
+
+관리자 API용 DB 권한이 아직 정의되지 않아, 이 Compose는 관리자 API를 **로컬 전용** PostgreSQL 관리자 계정(`postgres`)으로 연결한다. 그래서 로컬에서는 운영 계정의 권한 부족이 드러나지 않는다. 운영에는 별도 제한 계정을 쓴다.
+
+### IDE나 Gradle로 실행
+
+DB만 Compose로 띄우고 앱은 직접 실행할 때는 같은 계정 정보를 환경 변수로 전달한다. 비밀번호는 `plasurf-infra/local/.env`의 `POSTGRES_PASSWORD`다.
+
+```sh
+export DB_R2DBC_URL='r2dbc:postgresql://127.0.0.1:5432/plasurf'
+export DB_USERNAME='postgres'
+export DB_PASSWORD='<plasurf-infra/local/.env의 POSTGRES_PASSWORD>'
 ./gradlew bootRun
 ```
 
@@ -28,7 +45,7 @@ export DB_PASSWORD='로컬 비밀번호'
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
 
-스키마 마이그레이션은 `plasurf-infra` 저장소에서 Flyway로 관리하며, 서브모듈 `plasurf-infra/migrations/sql`에 초안(V1~V8)이 있다. 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. 로컬 DB를 마이그레이션으로 준비하는 방법은 아직 정하지 않았다. Exposed의 R2DBC `suspendTransaction`으로 업무 트랜잭션을 구성하고 Spring 트랜잭션과의 결합은 검증 후 결정한다.
+스키마 마이그레이션은 `plasurf-infra` 저장소에서 Flyway로 관리하며, 서브모듈 `plasurf-infra/migrations/sql`에 초안(V1~V8)이 있다. 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. 로컬 DB는 위 "로컬 DB"처럼 `plasurf-infra` Compose의 `migrate`로 준비한다. Exposed의 R2DBC `suspendTransaction`으로 업무 트랜잭션을 구성하고 Spring 트랜잭션과의 결합은 검증 후 결정한다.
 
 ## 검증
 
