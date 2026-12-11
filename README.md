@@ -24,12 +24,15 @@ cd plasurf-infra/local
 cp .env.example .env                       # 처음 한 번. .env는 plasurf-infra에서 Git이 무시한다
 ```
 
-`.env`의 저장소 경로를 서브모듈 위치에 맞게 고친다. 상대 경로는 `plasurf-infra/local`이 기준이다.
+`.env`의 저장소 경로를 서브모듈 위치에 맞게 고친다. 폴더 배치와 관계없이 동작하도록 `plasurf-api`는 절대 경로로 지정하는 것을 권한다. 상대 경로를 쓰면 `plasurf-infra/local`이 기준이라 배치가 다르면 경로가 틀어진다.
 
 ```sh
-PLASURF_ADMIN_API_PATH=../..               # 이 저장소
-PLASURF_API_PATH=../../../plasurf-api      # plasurf-api를 같은 상위 폴더에 받았을 때. 다른 위치면 절대 경로
+PLASURF_ADMIN_API_PATH=../..                          # 이 저장소 (서브모듈 기준 위치라 항상 같다)
+PLASURF_API_PATH=/절대/경로/plasurf-api                # 권장: plasurf-api를 받은 위치의 절대 경로
+# PLASURF_API_PATH=../../../plasurf-api               # plasurf-api를 이 저장소와 같은 상위 폴더에 받았을 때만
 ```
+
+경로가 틀리면 `db`나 `migrate`가 바인드할 폴더를 찾지 못해 바로 실패한다. `docker compose config`로 실제로 풀린 경로를 확인할 수 있다.
 
 ```sh
 docker compose run --rm migrate            # DB를 띄우고 plasurf-infra/migrations/sql 적용
