@@ -1,7 +1,8 @@
 # 원본: https://github.com/jha0313/skills_repo (pr-review-lite/kit/review.py, 커밋 7047d5e, MIT, LICENSE 참고)
 # plasurf-admin-api: plasurf-api(dev 451c14a)의 사본을 가져왔다. 아래 "plasurf-api에서 바꾼 것"은 plasurf-api의 변경이고,
-#   admin-api에서 바꾼 것은 score()의 민감 경로(admin-api 도메인으로 교체), 지적 등급 문구(필수/권장/사소),
-#   모델 지시의 질문 표기다. 각 위치에 "plasurf-admin-api:" 주석을 단다.
+#   admin-api에서 바꾼 것은 score()의 민감 경로(HIGH를 CI·리뷰 실행과 인증·보안 설정으로 좁힘), 변경 규모 점수 제거,
+#   위험 점수만 HIGH일 때의 표 머리 문구("사람 리뷰 필요"), 지적 등급 문구(필수/권장/사소), 모델 지시의 질문 표기다.
+#   각 위치에 "plasurf-admin-api:" 주석을 단다.
 # plasurf-api에서 바꾼 것: score()의 민감 경로에 우리 경로 추가, plasurf-docs 서브모듈과 REVIEW.md를 동작 변경으로 분류, incomplete_patch()에서 삭제된 파일은 patch가 없어도 완전한 것으로 봄, codex()에서 입력 상한을 넘으면 테스트 patch를 빼고 다시 시도, Codex 실패 이유를 로그에 남김.
 """PR Review Lite. Python 3.11+, Git for local diffs, gh for GitHub."""
 import argparse
@@ -103,13 +104,17 @@ def score(files):
         for path in (file["filename"], file.get("previous_filename"))
         if path
     ]
+    # plasurf-admin-api: HIGH는 사람 리뷰가 꼭 필요한 경로로 좁혔다 (REVIEW.md "위험 경로").
+    #   CI·리뷰 실행(PR 쪽 워크플로가 시크릿을 쓰며 돈다)과 인증·보안 설정(config, security, auth), 원본 키트 항목만 남겼다.
+    #   계정 역할·노출 조치 도메인, 기준 커밋(plasurf-docs, plasurf-infra), REVIEW.md·.claude, 빌드 재료(gradle, dockerfile)는
+    #   일반 동작 변경(MEDIUM, 변경 담당자 확인)으로 본다. plasurf-api의 entity는 admin-api 구조에 없다.
     sensitive = re.compile(
         r"(?:^|[/.\-_])(?:payments?|billing|checkout|refunds?|settlement|auth|"
         r"permissions?|migrations?|deploy|secrets?|workflows|"
-        # plasurf-admin-api: 관리자 인증·계정 역할·노출 조치 도메인, 보안 설정, 계약 기준 커밋, 리뷰·에이전트 설정, 빌드 재료
-        # 스키마 기준 커밋(plasurf-infra) (REVIEW.md "위험 경로"). plasurf-api의 entity는 admin-api 구조에 없어 뺐다.
-        r"security|config|account|moderation|plasurf-docs|plasurf-infra|review|codeowners|pr-review-lite|gradle|dockerfile)(?:$|[/.\-_])"
+        r"security|config|codeowners|pr-review-lite)(?:$|[/.\-_])"
     )
+    # plasurf-admin-api: CI가 실행하는 스크립트는 이름과 관계없이 워크플로와 같이 본다.
+    ci_executed = (".github/workflows/", ".github/scripts/", ".github/pr-review-lite/")
 
     def presentation_or_tests(path):
         parts = re.split(r"[/._-]+", path)
@@ -120,20 +125,20 @@ def score(files):
         )
 
     # plasurf-api: 서브모듈 포인터 plasurf-docs(계약 기준)와 REVIEW.md(리뷰 규칙)는 문서 확장자나 이름이어도 동작 변경으로 본다.
-    # plasurf-admin-api: 스키마 기준인 plasurf-infra 서브모듈 포인터도 같은 이유로 넣었다.
-    behavior = [path for path in paths if path in ("plasurf-docs", "plasurf-infra", "review.md") or not presentation_or_tests(path)]
+    # plasurf-admin-api: 스키마 기준인 plasurf-infra 포인터와 에이전트 스킬(.claude/)도 같은 이유로 넣었다.
+    behavior = [
+        path for path in paths
+        if path in ("plasurf-docs", "plasurf-infra", "review.md") or path.startswith(".claude/")
+        or not presentation_or_tests(path)
+    ]
     reasons = []
-    if any(sensitive.search(path) for path in behavior):
+    if any(sensitive.search(path) or path.startswith(ci_executed) for path in behavior):
         reasons.append((72, "민감한 동작 경로 변경 / sensitive behavior path"))
     elif behavior:
         reasons.append((32, "동작 코드 또는 설정 변경 / behavior or configuration"))
     elif files:
         reasons.append((8, "표시·문서·테스트 범위 / presentation, docs or tests"))
-    churn = sum(file["additions"] + file["deletions"] for file in files)
-    if churn > 200:
-        reasons.append((12, "변경 200줄 초과 / more than 200 changed lines"))
-    if len(files) > 10:
-        reasons.append((10, "파일 10개 초과 / more than 10 files"))
+    # plasurf-admin-api: 변경 줄 수(+12)와 파일 수(+10) 점수는 뺐다. 크기만으로 등급이 바뀌지 않게 하고, 크기는 리뷰어가 diff로 판단한다.
     if any(incomplete_patch(file) for file in files):
         reasons.append((24, "텍스트 diff 확인 범위 제한 / incomplete text patch"))
     value = min(100, sum(points for points, _ in reasons))
@@ -389,6 +394,11 @@ def review_summary(risk, review, ci, *, awaiting_review=False):
             label = "필수가 아닌" if suggestions else "사소한"
             ko += f"({label} 지적 {len(comments)}개는 코멘트로 남김)"
             en += f" ({len(comments)} non-blocking)"
+    elif overall == "red" and risk_signal == "red" and not (
+        blockers or unanchored or any(item["grade"] == "red" for item in assessments.values())
+    ):
+        # plasurf-admin-api: 위험 점수만 HIGH면 머지를 막는 문제가 아니라 사람 리뷰가 필요하다는 뜻이다 (docs/workflow.md "머지 기준").
+        ko, en = "사람 리뷰 필요", "Human review required"
     elif overall == "red":
         ko, en = "머지 보류", "Hold merge"
     elif awaiting_review:
