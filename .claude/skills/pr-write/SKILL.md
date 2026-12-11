@@ -12,7 +12,7 @@ PR 본문은 리뷰의 입력이다. 자동 리뷰(PR Review Lite)와 사람 리
 1. **범위 확인.** 기준은 `origin/main`이다. `git fetch origin` 뒤 `git log --oneline origin/main..HEAD`, `git diff --stat origin/main...HEAD`, `git diff origin/main...HEAD`를 읽는다. 관련 이슈가 있으면 `gh issue view`로 읽는다.
 2. **의도.** 이 PR이 푸는 문제와 왜 지금 바꾸는지 한두 문장으로 쓴다. 커밋, 이슈, 대화에서 근거를 찾지 못하면 지어내지 말고 멈춰서 사용자에게 묻는다. 의도가 둘 이상으로 갈라지면 PR을 나누자고 제안한다.
 3. **작업 내용.** 변경마다 근거 문서를 단다: `plasurf-docs 경로#절`. 서브모듈(`plasurf-docs/`)에서 그 절이 실제로 있는지 확인한다. 근거가 없는 변경은 "근거 없음"으로 표시하고 사용자에게 묻는다. "이번에 하지 않은 것"도 적는다.
-4. **계약 차이·공백.** diff에서 `CONTRACT-GAP(#번호)` 표시를 찾아 이슈를 연결한다. 번호가 없는 표시가 있으면 `docs/workflow.md` "계약 차이와 공백" 절차로 이슈를 먼저 만든다.
+4. **계약 차이·공백.** diff에서 `CONTRACT-GAP(#번호)` 표시를 찾아 이슈를 `#번호`로 적는다. 이 이슈에는 `closes`를 쓰지 않는다. "관련 이슈"에는 이 PR로 끝나는 이슈만 `closes #번호`로 적는다. 번호가 없는 표시가 있으면 `docs/workflow.md` "계약 차이와 공백" 절차로 이슈를 먼저 만든다.
 5. **테스트 계획.** `./gradlew check`를 실제로 실행하고 결과(통과 여부, 테스트 수)를 적는다. 추가하거나 바꾼 테스트를 적는다. 실행하지 않은 것을 실행했다고 쓰지 않는다.
 6. **위험.** 바뀐 경로로 템플릿의 체크박스를 표시한다. 위험 점수는 직접 매기지 않고 스크립트로 계산한다:
    `python3 -I .github/pr-review-lite/review.py local . --base origin/main --head HEAD`
