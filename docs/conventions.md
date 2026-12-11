@@ -26,6 +26,7 @@
 
 ## API 계층 (inbound web 어댑터)
 
+- 컨트롤러는 `@RestController`로 만들고 매핑에 `/api/v1`을 적지 않는다. `config/WebConfig.kt`가 모든 `@RestController`에 붙인다. 계약 문서의 경로(예: `GET /admins`)를 그대로 쓴다.
 - DTO는 OpenAPI를 보고 직접 작성한다. [ADR 0001](decisions/0001-no-openapi-codegen.md) 이름은 OpenAPI 스키마 이름이 아니라 아래 규칙을 따른다. OpenAPI는 최상위 응답에 `...View`(예: `AdminSessionView`)를, 중첩 객체에 접미사 없는 이름(예: `AdminAccountRef`)을 쓰므로 코드와 이름이 다르다.
 - 대응하는 OpenAPI 스키마를 KDoc에 적는다(예: `/** OpenAPI: AdminSessionView */`). OpenAPI에 이름 없이 인라인으로 정의된 객체는 위치를 적는다(예: `CurrentAdminView`에 `/** OpenAPI: AdminSessionView.admin */`).
 

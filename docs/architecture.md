@@ -68,13 +68,14 @@ flowchart LR
 |---|---|
 | `AdminApiApplication.kt` | Spring Boot 진입점 |
 | `config/DatabaseConfig.kt` | Spring의 R2DBC `ConnectionFactory`(연결 풀)로 Exposed `R2dbcDatabase` 빈 생성. 트랜잭션 자동 재시도 끔. 풀로 감싼 연결에서는 Exposed가 드라이버를 알아내지 못해 `postgresql`을 직접 지정 |
+| `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 상태 확인 경로만 허용하고 나머지 요청은 모두 거부. 기본 로그인·로그아웃·HTTP Basic 끔. 인증 실패와 접근 거절(CSRF 포함)을 공통 오류 본문으로 응답 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
 | `shared/domain/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
 | `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`, 아직 미사용) 설정 |
 
-도메인 패키지, 업무 API, 관리자 세션, Origin 검증, 감사 이벤트는 아직 없다. Spring Security 기본 CSRF 필터가 세션 확인보다 먼저 돌아, 세션 없는 상태 변경 요청은 계약의 401 대신 403 `FORBIDDEN`을 받는다. 관리자 인증에서 Origin 검증으로 바꿀 때 함께 고친다. `/api/v1` 기본 경로도 아직 설정하지 않았다.
+도메인 패키지, 업무 API, 관리자 세션, Origin 검증, 감사 이벤트는 아직 없다. Spring Security 기본 CSRF 필터가 세션 확인보다 먼저 돌아, 세션 없는 상태 변경 요청은 계약의 401 대신 403 `FORBIDDEN`을 받는다. 관리자 인증에서 Origin 검증으로 바꿀 때 함께 고친다.
 
 ## 요청 처리 흐름
 
