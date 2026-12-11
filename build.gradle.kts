@@ -54,12 +54,23 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 
     // Test: Database
+    // 테스트 DB에 plasurf-infra 마이그레이션을 Flyway(JDBC)로 적용한다. 운영 마이그레이션은 migrate Job이 하므로 앱에는 넣지 않는다.
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.flywaydb:flyway-core")
+    testImplementation("org.flywaydb:flyway-database-postgresql")
+    testRuntimeOnly("org.postgresql:postgresql")
 }
 
 kotlin { compilerOptions { freeCompilerArgs.addAll("-Xjsr305=strict") } }
-tasks.withType<Test> { useJUnitPlatform() }
+val migrationsDir = layout.projectDirectory.dir("plasurf-infra/migrations/sql")
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+    // DB 테스트(PostgresTestDatabase)가 적용할 마이그레이션 경로. 마이그레이션이 바뀌면 테스트를 다시 돌린다.
+    systemProperty("plasurf.migrations.dir", migrationsDir.asFile.absolutePath)
+    inputs.dir(migrationsDir).withPathSensitivity(PathSensitivity.RELATIVE).optional()
+}
 
 // ktlint: CLI를 별도 JVM에서 실행한다.
 // Gradle 플러그인은 Kotlin 2.4 빌드 클래스패스와 충돌하고, 일반 configuration은 Spring 의존성 관리가

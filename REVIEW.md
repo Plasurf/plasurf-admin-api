@@ -38,6 +38,7 @@
 이미 정한 임시 결정이다. 아래 범위 안의 변경은 🔴 필수로 지적하지 않는다. 범위를 넘거나 "지울 때"가 된 경우만 지적한다. 형식: `- **E-01** · 경로 · 내용 · 지울 때 · 근거`
 
 - **E-01** · `.github/workflows/ci.yml` · 포크에서 온 PR은 시크릿 `PLASURF_INFRA_DEPLOY_KEY`를 받지 못해 "빌드와 테스트"의 plasurf-infra 서브모듈 받기 단계에서 실패한다. 쓰기 권한이 있는 사람만 기여하는 동안 알려진 한계로 둔다. 시크릿을 포크 PR에 넘기는 변경(`pull_request_target` 등)은 계속 지적한다. · 지울 때: 외부 기여를 받을 때 (서브모듈이 필요 없는 검사를 나누거나, 포크 PR에서는 DB 검증을 별도 경로로 돌린다) · 근거: PR #1 자동 리뷰 지적, `docs/decisions/0006-infra-submodule.md`
+- **E-02** · `src/test/kotlin/com/plasurf/adminapi/support/PostgresTestDatabase.kt`와 로컬 실행 안내(README "로컬 DB") · 관리자 API용 DB 계정·권한이 plasurf-infra에 아직 없어 테스트와 로컬은 PostgreSQL 관리자 계정으로 접속한다. 운영 계정의 권한 부족은 여기서 드러나지 않는다. 운영 권한을 전제로 하는 코드(예: 다른 백엔드 테이블 쓰기)는 계속 지적한다. · 지울 때: plasurf-infra에 관리자 백엔드 역할과 권한이 정의되면 그 계정으로 테스트한다 · 근거: #15, plasurf-docs `infrastructure/postgresql.md` "접근과 권한"
 
 ## 검사 / Checks
 
