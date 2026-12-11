@@ -46,15 +46,17 @@
 
 ## 위험 경로 / Risky paths
 
-아래 경로의 동작 변경은 위험 점수 72점(HIGH)에서 시작한다. 정의는 `.github/pr-review-lite/review.py`의 `score()`에 있다.
+위험 점수는 바뀐 경로로만 정한다. 변경 규모(줄 수, 파일 수)는 점수에 넣지 않는다. 정의는 `.github/pr-review-lite/review.py`의 `score()`에 있다.
 
-- `auth`, `security`, `config`: 관리자 인증과 보안 설정
-- `account`, `moderation`: 관리자 역할 관리, 노출 제한·해제
-- `plasurf-docs`: 계약 기준 커밋
-- `plasurf-infra`: 스키마(마이그레이션) 기준 커밋
-- `workflows`, `codeowners`, `pr-review-lite`, `review`(REVIEW.md, `pr-review` 스킬): CI와 리뷰 설정
-- `gradle`, `dockerfile`: 빌드 재료
-- 원본 키트에 있던 `payments`, `permissions`, `migrations`, `deploy`, `secrets` 등
+| 등급 | 점수 | 경로 | 뜻 |
+|---|---|---|---|
+| HIGH | 72 | CI·리뷰 실행: `.github/workflows/`, `.github/scripts/`, `.github/pr-review-lite/`, `CODEOWNERS` | 사람 리뷰 필요 |
+| HIGH | 72 | 인증·보안 설정: 이름에 `auth`, `security`, `config`가 들어간 경로(`auth/`, `config/` 등) | 사람 리뷰 필요 |
+| HIGH | 72 | 원본 키트 항목: `payments`, `permissions`, `migrations`, `deploy`, `secrets` 등 | 사람 리뷰 필요 |
+| MEDIUM | 32 | 그 밖의 동작 코드와 설정, 기준 커밋(`plasurf-docs`, `plasurf-infra`), `REVIEW.md`, `.claude/`, 빌드 재료(`build.gradle.kts`, `Dockerfile`) | 변경 담당자 확인 |
+| LOW | 8 | 문서, 테스트만 바뀐 경우 | 일반 리뷰 |
+
+HIGH는 사람이 한 번 봐야 한다는 신호이고 머지를 막지 않는다. 다른 신호가 🔴가 아니면 표 머리는 "사람 리뷰 필요"로 나오고, 🔴 필수 지적이 있거나 평가가 🔴일 때만 "머지 보류"로 나온다. 계정 역할·노출 조치(`account`, `moderation`)처럼 MEDIUM이어도 보안 영향이 큰 변경은 PR 본문 "위험"에 표시해 사람 리뷰를 요청한다.
 
 ## 있었던 일 / History
 
