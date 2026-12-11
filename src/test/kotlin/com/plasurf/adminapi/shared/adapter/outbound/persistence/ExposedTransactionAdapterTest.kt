@@ -2,13 +2,18 @@ package com.plasurf.adminapi.shared.adapter.outbound.persistence
 
 import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import io.r2dbc.spi.IsolationLevel
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabaseConfig
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
+import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -77,6 +82,30 @@ class ExposedTransactionAdapterTest {
             }
 
             assertThat(roleCount(code)).isZero()
+        }
+
+    // Exposed는 트랜잭션마다 자기 기본 격리 수준을 지정한다. 그 기본값을 SERIALIZABLE로 둔 데이터베이스에서도
+    // 어댑터가 READ COMMITTED로 여는지 확인해, 어댑터가 격리 수준을 직접 지정하는지 검사한다.
+    @Test
+    @DisplayName("데이터베이스 설정의 기본 격리 수준과 관계없이 트랜잭션은 READ COMMITTED로 열린다")
+    fun opensTransactionsWithReadCommitted() =
+        runTest {
+            val serializableByDefault =
+                R2dbcDatabase.connect(
+                    url = PostgresTestDatabase.unpooledR2dbcUrl(),
+                    databaseConfig = R2dbcDatabaseConfig { defaultR2dbcIsolationLevel = IsolationLevel.SERIALIZABLE },
+                )
+            val adapter = ExposedTransactionAdapter(serializableByDefault)
+
+            val level =
+                adapter.inTransaction {
+                    TransactionManager
+                        .current()
+                        .exec("SHOW transaction_isolation") { row -> row.get(0, String::class.java) }
+                        ?.single()
+                }
+
+            assertThat(level).isEqualTo("read committed")
         }
 
     private suspend fun insertRole(code: String) {

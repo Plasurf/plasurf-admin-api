@@ -109,7 +109,7 @@
 
 - 트랜잭션 경계는 유스케이스(서비스) 함수에 둔다. 서비스는 `shared/application/port/outbound/TransactionPort`의 `inTransaction { ... }`으로만 경계를 연다. 블록이 정상으로 끝나면 커밋, 예외면 롤백한다. 이미 열린 트랜잭션 안에서 부르면 바깥 트랜잭션에 합류한다.
 - 구현은 `ExposedTransactionAdapter`(Exposed `suspendTransaction`) 하나다. Spring `@Transactional`은 쓰지 않는다. 경계가 두 곳에 생기기 때문이다.
-- 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 PostgreSQL 기본값(READ COMMITTED)이고, 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
+- 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 어댑터가 READ COMMITTED로 명시한다(PostgreSQL 기본값과 같지만 설정에 기대지 않음). 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
 - 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.
 - 상태를 확인한 뒤 바꾸는 흐름(초대 수락, 링크 소비, 역할 변경)은 대상 행을 잠그고 같은 트랜잭션에서 다시 확인한다.
 - 감사 대상 변경은 `audit_outbox` 기록과 함께 커밋한다.

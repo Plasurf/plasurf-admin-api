@@ -27,6 +27,10 @@ object PostgresTestDatabase {
             .also(::migrate)
     }
 
+    /** 연결 풀 없이 연결마다 새로 여는 R2DBC 주소. Spring 빈과 다른 설정의 데이터베이스로 확인할 때 쓴다. */
+    fun unpooledR2dbcUrl(): String =
+        "r2dbc:postgresql://${container.username}:${container.password}@${container.host}:${container.firstMappedPort}/$DATABASE"
+
     fun registerR2dbc(registry: DynamicPropertyRegistry) {
         registry.add("spring.r2dbc.url") { "r2dbc:postgresql://${container.host}:${container.firstMappedPort}/$DATABASE" }
         registry.add("spring.r2dbc.username") { container.username }
