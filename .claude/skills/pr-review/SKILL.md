@@ -27,7 +27,7 @@ description: plasurf-admin-api의 PR이나 로컬 브랜치를 REVIEW.md 규칙�
 9. **표 만들기.** 리뷰를 JSON으로 `build/pr-review/review.json`에 쓴다. 모양은 `intent`, `architecture`(문자열), `assessments.intent|architecture|tests`(`grade`: green, orange, red와 `reason_ko`, `reason_en`), `comments`(`path`, `line`, `severity`: blocking, suggestion, minor, `body`)다. 그다음 스크립트로 위험 점수와 표를 만든다. 점수는 직접 매기지 않는다:
    `python3 -I .github/pr-review-lite/review.py local . --base origin/main --head HEAD --review-json build/pr-review/review.json --markdown`
    PR 번호를 볼 때는 `--head pr-N`을 쓴다.
-10. **보고.** 표 전체, 🔴 필수와 🟠 권장·⚪ 사소, 네 칸 점검을 보여 준다. 위험 점수가 HIGH이거나 PR 본문 "위험"에 표시가 있으면 "사람 리뷰 필요"라고 적는다. 이슈가 없는 계약 차이·공백은 맞는 이슈 템플릿(`.github/ISSUE_TEMPLATE/`)과 함께 적는다.
+10. **보고.** 표 전체, 🔴 필수와 🟠 권장·⚪ 사소, 네 칸 점검을 보여 준다. 위험 점수가 HIGH이거나 PR 본문 "위험"의 "사람 리뷰 필요" 항목에 표시가 있으면 "사람 리뷰 필요"라고 적는다. 이슈가 없는 계약 차이·공백은 맞는 이슈 템플릿(`.github/ISSUE_TEMPLATE/`)과 함께 적는다.
 
 ## 완료 기준
 

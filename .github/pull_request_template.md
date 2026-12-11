@@ -26,12 +26,16 @@
 - 직접 실행한 확인 (명령과 결과):
 
 ## 위험
-<!-- 해당하는 곳에 표시한다. 하나라도 있으면 사람이 리뷰한다. 규칙은 REVIEW.md -->
-- [ ] 인증, 보안 (`auth/`, `config/`, 세션, 쿠키, Origin)
+<!-- 해당하는 곳에 표시한다. 규칙은 REVIEW.md "위험 경로" -->
+사람 리뷰 필요 (위험 점수 HIGH):
+- [ ] 인증, 보안 설정 (`auth/`, `config/`, 세션, 쿠키, Origin)
+- [ ] CI, 리뷰 실행 (`.github/workflows/`, `.github/scripts/`, `.github/pr-review-lite/`, `CODEOWNERS`)
+
+변경 담당자 확인 (MEDIUM). 보안 영향이 크면 사람 리뷰를 요청한다:
 - [ ] 관리자 역할, 노출 조치 (`account/`, `moderation/`)
-- [ ] 빌드 재료 (`build.gradle.kts`, Gradle wrapper, `Dockerfile`)
 - [ ] plasurf-docs, plasurf-infra 기준 커밋 변경
-- [ ] CI, 리뷰 설정 (`.github/`, `REVIEW.md`, `.claude/`)
+- [ ] 리뷰 규칙, 에이전트 설정 (`REVIEW.md`, `.claude/`)
+- [ ] 빌드 재료 (`build.gradle.kts`, Gradle wrapper, `Dockerfile`)
 
 ## 확인
 - 기준 plasurf-docs 커밋:
