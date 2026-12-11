@@ -72,6 +72,7 @@ flowchart LR
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 상태 확인 경로만 허용하고 나머지 요청은 모두 거부. 기본 로그인·로그아웃·HTTP Basic 끔. 인증 실패와 접근 거절(CSRF 포함)을 공통 오류 본문으로 응답 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
+| `shared/domain/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
 | `shared/domain/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
 | `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`, 아직 미사용) 설정 |

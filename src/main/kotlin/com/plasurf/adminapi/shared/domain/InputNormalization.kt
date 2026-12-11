@@ -1,0 +1,38 @@
+package com.plasurf.adminapi.shared.domain
+
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * 계약의 공통 입력 기준을 한 곳에서 구현한다 (plasurf-docs policies/product-policy.md "공통 입력 기준", REVIEW.md R-10).
+ *
+ * 길이는 [codePointLength]로 센다. `String.length`는 UTF-16 단위라 이모지 같은 보충 문자를 두 글자로 세므로 쓰지 않는다.
+ * 필드별 길이 한도와 오류 코드는 각 기능이 계약 값으로 검사한다.
+ */
+object InputNormalization {
+    /**
+     * 닉네임, 소개, 판단 근거 같은 일반 텍스트를 앞뒤 공백 제거 → NFC 정규화 순서로 정리한다. 내부 공백과 줄바꿈은 보존한다.
+     *
+     * 공백 판정은 plasurf-api(Java `String.strip()`)와 같은 [Character.isWhitespace] 기준이다. Kotlin `trim()`은
+     * 줄바꿈 없는 공백(U+00A0)까지 지워 두 백엔드의 결과가 달라지므로 쓰지 않았다.
+     */
+    fun text(raw: String): String = Normalizer.normalize(stripWhitespace(raw), Normalizer.Form.NFC)
+
+    /** 선택 입력용 [text]. 정리한 결과가 비면 미입력(null)으로 본다 (계약: "처리 후 선택 입력이 비면 미입력으로 저장"). */
+    fun optionalText(raw: String?): String? = raw?.let(::text)?.takeIf { it.isNotEmpty() }
+
+    /** 비밀번호는 앞뒤 공백을 보존하고 NFC 정규화만 한다 (plasurf-docs policies/product-policy.md "비밀번호와 로그인 실패"). */
+    fun password(raw: String): String = Normalizer.normalize(raw, Normalizer.Form.NFC)
+
+    /**
+     * 조회·집계·중복 확인에 쓰는 정규화 이메일. 앞뒤 공백을 지우고 전체를 소문자로 바꾼다
+     * (plasurf-docs design/authentication.md "이메일 확인과 발송"). 계약에 없어 NFC는 적용하지 않는다.
+     * 서버 언어 설정에 따라 결과가 달라지지 않도록 [Locale.ROOT]로 바꾼다(예: 터키어 로케일의 `I` → `ı`).
+     */
+    fun email(raw: String): String = stripWhitespace(raw).lowercase(Locale.ROOT)
+
+    /** 유니코드 코드 포인트 수. 조합 이모지는 여러 코드 포인트로 센다 (계약 그대로). */
+    fun codePointLength(value: String): Int = value.codePointCount(0, value.length)
+
+    private fun stripWhitespace(raw: String): String = raw.trim { Character.isWhitespace(it) }
+}
