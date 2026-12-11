@@ -65,6 +65,22 @@
 
 - 오류 본문은 `{ code, message, fieldErrors?, details?, requestId }`다. `requestId`는 `X-Request-Id` 헤더와 같은 값이다.
 - 오류는 도메인 예외로 던지고 공통 핸들러 한 곳에서 HTTP 응답으로 바꾼다. 컨트롤러에서 `ResponseEntity`로 오류를 직접 만들지 않는다.
+- 업무 오류는 `shared/domain`의 `DomainException`(또는 그 하위 클래스)으로 던진다. 담는 것은 종류(`ErrorKind`), 계약의 오류 코드, 고정 문구, 계약에 정해진 `fieldErrors`·`details`, 시도 제한이면 `retryAfter`다. HTTP 상태는 담지 않는다.
+
+  | `ErrorKind` | 상태 |
+  |---|---|
+  | `INVALID` | 400 |
+  | `UNAUTHENTICATED` | 401 |
+  | `FORBIDDEN` | 403 |
+  | `NOT_FOUND` | 404 |
+  | `CONFLICT` | 409 |
+  | `RATE_LIMITED` | 429 (`Retry-After`는 초 단위 올림) |
+  | `UNAVAILABLE` | 503 |
+
+- `shared/adapter/inbound/web`의 `ApiErrorHandler`가 업무 예외, 라우팅·입력 오류(404·405·406·415, 본문 해석 실패), 예상하지 못한 예외를 바꾸고, 보안 필터의 인증 실패와 접근 거절은 `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`가 맡는다. 셋 다 `ErrorResponseWriter`로 쓰므로 본문, `X-Request-Id`, `Cache-Control: private, no-store`가 같다.
+- 기능별 오류가 없을 때 쓰는 공통 코드는 `CommonError`에 모은다. 계약에 정해진 것은 `VALIDATION_FAILED`, `SESSION_UNAVAILABLE`이고, 나머지(`FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`)는 계약에 코드가 없어 plasurf-api처럼 HTTP 상태 이름으로 정했다(`CONTRACT-GAP(#3)`).
+- 프레임워크 단계의 입력 오류(본문 해석 실패, 필수 값 누락, 타입 불일치)는 `fieldErrors` 없이 `400 VALIDATION_FAILED`로 응답한다. 필드별 코드는 계약에 정해진 업무 검증에서만 보낸다.
+- 문구(`message`)는 서버가 정하는 표시 문구이고 "~습니다"로 쓴다. 웹은 `code`로 분기한다.
 - `message`와 로그에 내부 원인(SQL, 스택, 외부 서비스 응답)을 노출하지 않는다.
 
 ## 트랜잭션과 동시성
