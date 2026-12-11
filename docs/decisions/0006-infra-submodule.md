@@ -12,7 +12,7 @@
 
 `plasurf-infra`를 `plasurf-infra/` 경로에 `main` 브랜치를 추적하는 서브모듈로 둔다. CI "빌드와 테스트"는 `plasurf-infra` 읽기 전용 deploy key(시크릿 `PLASURF_INFRA_DEPLOY_KEY`)로 이 서브모듈만 받는다. `plasurf-docs`는 빌드와 테스트에 필요 없어 CI에서 받지 않는다.
 
-로컬 DB 환경은 `plasurf-infra`의 공용 Compose(`local/compose.yaml`, `69a1e3e`부터)를 쓴다. `admin` 프로필이 이 저장소의 `Dockerfile`로 관리자 API를 띄운다. 이 Compose는 형제 폴더 배치를 가정하므로 서브모듈이 아니라 따로 clone한 `plasurf-infra`에서 실행한다. 관리자 API용 DB 계정·권한은 아직 정의되지 않아 로컬에서는 PostgreSQL 관리자 계정을 쓰며, 정의되면 그 계정으로 바꾼다.
+로컬 DB 환경은 `plasurf-infra`의 공용 Compose(`local/compose.yaml`)를 쓴다. `admin` 프로필이 이 저장소의 `Dockerfile`로 관리자 API를 띄운다. `5d17ed8`부터 저장소 경로를 `local/.env`로 지정할 수 있어, 이 저장소의 서브모듈에서 그대로 실행한다. DB 계정 생성 스크립트와 권한 콜백은 아직 `plasurf-api` 저장소에서 읽는다. 관리자 API용 DB 계정·권한은 아직 정의되지 않아 로컬에서는 PostgreSQL 관리자 계정을 쓰며, 정의되면 그 계정으로 바꾼다.
 
 ## 결과
 

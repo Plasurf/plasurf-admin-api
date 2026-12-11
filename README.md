@@ -17,13 +17,24 @@ JDK 21과 Docker가 필요하다. clone한 뒤 `git submodule update --init`으�
 
 ### 로컬 DB
 
-로컬 DB와 마이그레이션은 `plasurf-infra`의 공용 Compose(`local/compose.yaml`)로 준비한다. 이 Compose는 형제 폴더 배치(`../plasurf-infra`, `../plasurf-api` 등)를 가정하므로 이 저장소의 서브모듈이 아니라 같은 상위 폴더에 따로 clone한 `plasurf-infra`에서 실행한다. DB 계정을 만드는 스크립트를 `plasurf-api`에서 읽어 DB만 띄울 때도 `plasurf-api` 저장소가 필요하다. 자세한 사용법은 `plasurf-infra` README "로컬 Compose"에 있다.
+로컬 DB와 마이그레이션은 `plasurf-infra`의 공용 Compose(`plasurf-infra/local/compose.yaml`)로 준비한다. 이 저장소의 `plasurf-infra` 서브모듈에서 그대로 실행한다. DB 계정을 만드는 스크립트와 권한 콜백을 회원 API 저장소(`plasurf-api`)에서 읽으므로 그 저장소도 받아 둔다. 자세한 사용법은 `plasurf-infra/README.md` "로컬 Compose"에 있다.
 
 ```sh
-cd ../plasurf-infra/local
-cp .env.example .env                       # 처음 한 번
-docker compose run --rm migrate            # DB를 띄우고 migrations/sql 적용
+cd plasurf-infra/local
+cp .env.example .env                       # 처음 한 번. .env는 plasurf-infra에서 Git이 무시한다
+```
+
+`.env`의 저장소 경로를 서브모듈 위치에 맞게 고친다. 상대 경로는 `plasurf-infra/local`이 기준이다.
+
+```sh
+PLASURF_ADMIN_API_PATH=../..               # 이 저장소
+PLASURF_API_PATH=../../../plasurf-api      # plasurf-api를 같은 상위 폴더에 받았을 때. 다른 위치면 절대 경로
+```
+
+```sh
+docker compose run --rm migrate            # DB를 띄우고 plasurf-infra/migrations/sql 적용
 docker compose --profile admin up --build  # 관리자 API까지 컨테이너로 실행 (127.0.0.1:8081)
+docker compose --profile admin down        # 중지 (데이터 유지). 데이터까지 지우려면 down -v
 ```
 
 관리자 API용 DB 권한이 아직 정의되지 않아, 이 Compose는 관리자 API를 **로컬 전용** PostgreSQL 관리자 계정(`postgres`)으로 연결한다. 그래서 로컬에서는 운영 계정의 권한 부족이 드러나지 않는다. 운영에는 별도 제한 계정을 쓴다.
