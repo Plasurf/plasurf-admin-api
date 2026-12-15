@@ -55,6 +55,14 @@
 - 식별자는 UUID, 시각은 `Instant`로 다루고 응답에서는 UTC ISO-8601 문자열로 내보낸다. 날짜만 있는 값은 `LocalDate`다.
 - 목록은 `{ items, nextCursor }`를 반환한다. 커서는 불투명한 문자열로 만들고 정렬 값과 조회 조건을 함께 담아 검증한다. [페이지 조회](../plasurf-docs/design/api/README.md#페이지-조회)
 
+## 인증과 요청 출처
+
+- 모든 경로는 기본으로 관리자 세션이 필요하다. 세션 없이 여는 경로를 추가하면 `config/SecurityConfig.kt`의 경로 목록에 넣는다. 쿠키로 인증하지 않는 일회용 링크 경로만 `Origin` 검사에서 뺀다.
+- 컨트롤러는 현재 관리자를 `@AuthenticationPrincipal admin: AuthenticatedAdmin`으로 받고, 유스케이스에 그대로 넘긴다. 세션 확인이 요청마다 계정 상태와 현재 역할을 새로 읽었으므로 다시 조회하지 않는다.
+- 역할 판정은 유스케이스가 `AuthenticatedAdmin.roles`로 하고 거절은 `DomainException(ErrorKind.FORBIDDEN, ...)`으로 던진다. Spring Security 권한(`hasRole`)은 쓰지 않는다.
+- 보안 체인에 넣는 `WebFilter`는 빈(`@Component`)으로 만들지 않는다. WebFlux가 `WebFilter` 빈을 보안 체인 밖에도 등록해 두 번 돈다.
+- 세션 토큰, 쿠키 값, 이메일이 든 객체는 `toString`에서 그 값을 뺀다(예: `AuthenticatedAdmin`). 보안 컨텍스트나 예외 메시지로 로그에 찍힐 수 있다.
+
 ## 계약 공백 표시
 
 계약이 충돌하거나 비어 있어 임시로 구현한 코드에는 `// CONTRACT-GAP(#<번호>): <임시로 택한 동작>`을 남긴다. 번호는 이 저장소의 `contract-gap` 이슈다. 이슈 번호 없이 남기지 않는다. 절차는 [계약 차이와 공백](workflow.md#계약-차이와-공백)에 있다.

@@ -3,8 +3,11 @@ package com.plasurf.adminapi
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.HttpHeaders
 import org.springframework.test.web.reactive.server.WebTestClient
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -54,25 +57,110 @@ class AdminApiApplicationTests {
         assertThat(String(result.responseBodyContent!!)).contains("\"requestId\":\"$requestId\"")
     }
 
-    // Spring Security 기본 CSRF 필터가 세션 확인보다 먼저 돌아서, 세션 없는 상태 변경 요청은 계약의 401
-    // SESSION_UNAVAILABLE 대신 403을 받는다. 관리자 인증에서 CSRF를 Origin 검증으로 바꿀 때
-    // (plasurf-docs infrastructure/deployment.md "쿠키와 요청 출처 검증") 이 테스트도 고친다.
-    @Test
-    @DisplayName("세션 없이 상태 변경을 요청하면 지금은 CSRF 필터가 먼저 거절해 403 FORBIDDEN 오류 본문을 반환한다")
-    fun stateChangeWithoutSessionIsRejectedByCsrfFirst() {
+    // 아래는 DB 없이 확인할 수 있는 요청 출처·세션 규칙이다. 유효한 세션과 함께 확인하는 것은 AdminSessionApiTest에 있다.
+    // plasurf-docs infrastructure/deployment.md "쿠키와 요청 출처 검증"
+    @ParameterizedTest(name = "Origin: {0}")
+    @DisplayName("상태 변경 요청의 Origin이 없거나 허용 출처와 스킴·호스트·포트·형식 중 하나라도 다르면 403 FORBIDDEN이다")
+    @ValueSource(
+        strings = [
+            "",
+            "https://evil.example",
+            "http://admin.plasurf.com",
+            "https://admin.plasurf.com:8443",
+            "https://admin.plasurf.com/",
+            "https://ADMIN.plasurf.com",
+            "null",
+        ],
+    )
+    fun stateChangeFromOtherOriginIsForbidden(origin: String) {
         client()
-            .post()
-            .uri("/api/v1/admin-invitations")
-            .bodyValue(mapOf("email" to "a@example.com"))
+            .delete()
+            .uri("/api/v1/auth/session")
+            .headers { headers -> if (origin.isNotEmpty()) headers.set(HttpHeaders.ORIGIN, origin) }
             .exchange()
             .expectStatus()
             .isForbidden
             .expectHeader()
-            .exists("X-Request-Id")
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store, private")
             .expectBody()
             .jsonPath("$.code")
             .isEqualTo("FORBIDDEN")
             .jsonPath("$.requestId")
             .exists()
+    }
+
+    @Test
+    @DisplayName("Origin 헤더가 두 개면 하나가 허용 출처여도 403 FORBIDDEN이다")
+    fun duplicatedOriginHeaderIsForbidden() {
+        client()
+            .delete()
+            .uri("/api/v1/auth/session")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN, "https://evil.example")
+            .exchange()
+            .expectStatus()
+            .isForbidden
+    }
+
+    // plasurf-docs design/api/admin.md "관리자 세션 응답 형식"
+    @Test
+    @DisplayName("Origin이 맞아도 세션이 없거나 형식이 틀린 쿠키면 상태 변경 요청은 401 SESSION_UNAVAILABLE이다")
+    fun stateChangeWithAllowedOriginButNoSessionIsUnauthorized() {
+        client()
+            .post()
+            .uri("/api/v1/admin-invitations")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .bodyValue(mapOf("email" to "a@example.com"))
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+            .expectBody()
+            .jsonPath("$.code")
+            .isEqualTo("SESSION_UNAVAILABLE")
+
+        client()
+            .delete()
+            .uri("/api/v1/auth/session")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .cookie("plasurf_admin_session", "not-a-session-token")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+    }
+
+    // 로그인은 세션 없이 열지만 Origin은 확인한다. 일회용 링크 경로는 쿠키를 쓰지 않아 Origin을 확인하지 않는다.
+    // 아직 이 경로들의 핸들러가 없어 405·404가 되지만, 보안 필터가 401·403으로 막지 않는지만 본다.
+    @Test
+    @DisplayName("로그인은 Origin만 확인하고, 일회용 링크 경로는 세션과 Origin 없이 보안 필터를 통과한다")
+    fun sessionlessEndpointsPassSecurityFilters() {
+        client()
+            .post()
+            .uri("/api/v1/auth/session")
+            .bodyValue(mapOf("email" to "a@example.com"))
+            .exchange()
+            .expectStatus()
+            .isForbidden
+
+        client()
+            .post()
+            .uri("/api/v1/auth/session")
+            .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .bodyValue(mapOf("email" to "a@example.com"))
+            .exchange()
+            .expectStatus()
+            .value { status -> assertThat(status).isNotIn(401, 403) }
+
+        listOf("link-validations", "invitation-acceptances", "password-reset-requests", "password-resets").forEach { path ->
+            client()
+                .post()
+                .uri("/api/v1/auth/$path")
+                .bodyValue(mapOf("token" to "t"))
+                .exchange()
+                .expectStatus()
+                .value { status -> assertThat(status).isNotIn(401, 403) }
+        }
+    }
+
+    private companion object {
+        const val ALLOWED_ORIGIN = "https://admin.plasurf.com"
     }
 }

@@ -36,7 +36,8 @@ class ExposedTransactionAdapterTest {
         runTest {
             val count = transactions.inTransaction { AdminAccounts.selectAll().count() }
 
-            assertThat(count).isZero()
+            // 다른 DB 테스트가 같은 컨테이너에 계정을 넣으므로 행 수는 정하지 않고 조회가 되는지만 본다.
+            assertThat(count).isNotNegative()
         }
 
     @Test
@@ -82,6 +83,20 @@ class ExposedTransactionAdapterTest {
             }
 
             assertThat(roleCount(code)).isZero()
+        }
+
+    // 롤백 결과만 보면 안쪽이 따로 열렸다가 함께 실패한 경우와 구분되지 않아, 같은 트랜잭션 객체인지도 확인한다.
+    @Test
+    @DisplayName("열린 트랜잭션 안에서 다시 부르면 새 트랜잭션을 열지 않고 같은 트랜잭션을 쓴다")
+    fun nestedCallUsesSameTransaction() =
+        runTest {
+            val (outer, inner) =
+                transactions.inTransaction {
+                    val outer = TransactionManager.current()
+                    outer to transactions.inTransaction { TransactionManager.current() }
+                }
+
+            assertThat(inner).isSameAs(outer)
         }
 
     // Exposed는 트랜잭션마다 자기 기본 격리 수준을 지정한다. 그 기본값을 SERIALIZABLE로 둔 데이터베이스에서도
