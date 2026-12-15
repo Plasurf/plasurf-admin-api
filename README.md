@@ -62,14 +62,18 @@ export ADMIN_LOGIN_THROTTLE_HMAC_KEY="$(openssl rand -base64 32)"
 
 ### 로컬 메일 (Mailpit)
 
-초대·비밀번호 재설정 메일은 로컬에서 Mailpit으로 받는다. `plasurf-infra` Compose의 Mailpit은 회원 API 프로필 전용이고 SMTP 포트를 열지 않아, 직접 실행할 때는 따로 띄운다. 이미지는 `plasurf-infra/local/compose.yaml`과 같다.
+초대·비밀번호 재설정 메일은 로컬에서 `plasurf-infra` Compose의 Mailpit으로 받는다. 받은 메일은 `http://127.0.0.1:8025`에서 본다.
+
+- Compose로 실행(`--profile admin up`)하면 관리자 API가 Mailpit으로 보내도록 이미 설정돼 있다. 허용 출처는 로컬 관리자 웹 주소 `http://127.0.0.1:5173`이다.
+- 앱을 IDE·Gradle로 직접 실행할 때는 Mailpit만 띄우고 SMTP `127.0.0.1:1025`로 보낸다.
 
 ```sh
-docker run --rm -d --name admin-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
-  axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+cd plasurf-infra/local && docker compose up -d mailpit && cd ../..
 export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADMIN_SMTP_STARTTLS=false
-./gradlew bootRun                          # 받은 메일은 http://127.0.0.1:8025 에서 본다
+./gradlew bootRun
 ```
+
+`plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 다른 키와 다른 32바이트 이상 값으로 더한다.
 
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
