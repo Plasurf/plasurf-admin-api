@@ -16,6 +16,11 @@ data class AuthenticatedAdmin(
     val roles: Set<AdminRole>,
     val expiresAt: Instant,
 ) {
+    /** 유스케이스 첫머리에서 부른다. 권한이 없으면 [AdminPermissionDeniedException](`403 FORBIDDEN`)이다. */
+    fun requirePermission(permission: AdminPermission) {
+        if (!permission.isGrantedTo(roles)) throw AdminPermissionDeniedException()
+    }
+
     // 보안 컨텍스트의 principal이라 프레임워크 로그에 찍힐 수 있다. 이메일은 뺀다 (docs/conventions.md "로그").
     override fun toString(): String = "AuthenticatedAdmin(sessionId=$sessionId, adminId=$adminId, roles=$roles)"
 }
