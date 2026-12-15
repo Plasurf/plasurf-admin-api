@@ -1,6 +1,5 @@
 package com.plasurf.adminapi.config
 
-import com.plasurf.adminapi.shared.mail.InMemoryMailTransport
 import com.plasurf.adminapi.shared.mail.MailTransport
 import com.plasurf.adminapi.shared.mail.SendMailPort
 import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
@@ -15,8 +14,11 @@ import java.time.Clock
 import java.time.Duration
 
 /**
- * 메일 발송기 고르기. `plasurf.mail.sender`가 `smtp`면 `spring.mail` 서버(로컬 Mailpit)로 보내고, `memory`면 보내지 않고
- * 메모리에 둔다(테스트). 비어 있으면 앱은 뜨고 발송은 늘 실패로 기록한다. 운영 발송(Amazon SES)은 인증 방식을 정한 뒤 더한다.
+ * 메일 발송기 고르기. `plasurf.mail.sender`가 `smtp`면 `spring.mail` 서버(로컬 Mailpit)로 보낸다. 비어 있으면 앱은 뜨고 발송은
+ * 늘 실패로 기록한다. 운영 발송(Amazon SES)은 인증 방식을 정한 뒤 더한다.
+ *
+ * 메일 없이 접수로 답하는 발송기(메모리 등)는 운영 코드에 두지 않는다. 설정을 잘못 넣으면 메일이 나가지 않았는데 초대 링크가
+ * 활성화된다. 테스트는 테스트 소스의 설정으로 [SendMailPort]를 바꿔 끼운다(PR #46 리뷰).
  */
 @Configuration(proxyBeanMethods = false)
 class MailConfig {
@@ -45,11 +47,7 @@ class MailConfig {
         return SmtpMailTransport(smtp, from, clock)
     }
 
-    @Bean
-    @ConditionalOnProperty(name = ["plasurf.mail.sender"], havingValue = "memory")
-    fun inMemoryMailTransport(): InMemoryMailTransport = InMemoryMailTransport()
-
     private companion object {
-        val SENDERS = setOf("", "smtp", "memory")
+        val SENDERS = setOf("", "smtp")
     }
 }

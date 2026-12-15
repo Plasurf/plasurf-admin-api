@@ -3,6 +3,3 @@
 plasurf:
   login-throttle:
     hmac-key: test-only-login-throttle-hmac-key-0123456789
-  # 메일은 보내지 않고 메모리에 둔다. 테스트가 받은 메일의 링크를 꺼내 다음 단계를 잇는다.
-  mail:
-    sender: memory

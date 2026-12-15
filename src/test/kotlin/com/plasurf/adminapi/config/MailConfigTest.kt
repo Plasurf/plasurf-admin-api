@@ -1,6 +1,5 @@
 package com.plasurf.adminapi.config
 
-import com.plasurf.adminapi.shared.mail.InMemoryMailTransport
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
 import com.plasurf.adminapi.shared.mail.SendMailPort
@@ -27,17 +26,6 @@ class MailConfigTest {
     private val message = MailMessage("user@example.com", "제목", "본문")
 
     @Test
-    @DisplayName("memory를 고르면 보내지 않고 메모리에 둔 뒤 접수로 답한다")
-    fun memorySender() {
-        runner.withPropertyValues("plasurf.mail.sender=memory").run { context ->
-            val status = runBlocking { context.getBean(SendMailPort::class.java).send(message) }
-
-            assertThat(status).isEqualTo(MailDeliveryStatus.ACCEPTED)
-            assertThat(context.getBean(InMemoryMailTransport::class.java).sentTo("user@example.com")).containsExactly(message)
-        }
-    }
-
-    @Test
     @DisplayName("발송기를 정하지 않으면 앱은 뜨고 발송은 늘 실패로 기록된다")
     fun noSenderFails() {
         runner.run { context ->
@@ -47,9 +35,15 @@ class MailConfigTest {
     }
 
     @Test
-    @DisplayName("발송기 이름을 잘못 적거나 대기 시간이 0이면 앱이 시작하지 않는다")
+    @DisplayName("발송기 이름이 smtp가 아니거나(memory 포함) 대기 시간이 0이면 앱이 시작하지 않는다")
     fun rejectsInvalidSettings() {
-        listOf("plasurf.mail.sender=ses", "plasurf.mail.sender=SMTP", "plasurf.mail.send-timeout=0s").forEach { property ->
+        listOf(
+            "plasurf.mail.sender=ses",
+            "plasurf.mail.sender=SMTP",
+            // 메일 없이 접수로 답하는 발송기는 운영 코드에서 뺐다. 예전 값을 넣어도 조용히 통과하지 않는다.
+            "plasurf.mail.sender=memory",
+            "plasurf.mail.send-timeout=0s",
+        ).forEach { property ->
             runner.withPropertyValues(property).run { context -> assertThat(context).`as`(property).hasFailed() }
         }
     }

@@ -60,7 +60,7 @@ management:
 
 plasurf:
   mail:
-    # 메일 발송기. smtp면 spring.mail 서버로 보내고, memory면 보내지 않고 메모리에 둔다(테스트). 비우면 발송이 늘 실패로 기록된다.
+    # 메일 발송기. smtp면 spring.mail 서버로 보낸다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
     sender: ${ADMIN_MAIL_SENDER:}
     # 발송 접수를 기다리는 시간. CONTRACT-GAP(#44): 계약에 값이 없어 회원 API와 같은 5초로 둔다.
     send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
