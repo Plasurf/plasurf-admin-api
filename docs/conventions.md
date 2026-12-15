@@ -129,6 +129,7 @@
 - 구현은 `ExposedTransactionAdapter`(Exposed `suspendTransaction`) 하나다. Spring `@Transactional`은 쓰지 않는다. 경계가 두 곳에 생기기 때문이다.
 - 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 어댑터가 READ COMMITTED로 명시한다(PostgreSQL 기본값과 같지만 설정에 기대지 않음). 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
 - 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.
+  - 메일은 `shared/mail/SendMailPort`로 보낸다. 늘 제한 시간(`plasurf.mail.send-timeout`, 5초) 안에 `ACCEPTED`·`FAILED`·`UNKNOWN` 중 하나로 돌아오고 예외를 던지지 않는다. `UNKNOWN`은 실제로 접수됐을 수 있으므로 자동으로 다시 보내지 않는다. 문구와 링크는 메일을 보내는 도메인이 만든다.
 - 상태를 확인한 뒤 바꾸는 흐름(초대 수락, 링크 소비, 역할 변경)은 대상 행을 잠그고 같은 트랜잭션에서 다시 확인한다.
   - 권한 판정이 행위자 자신의 역할에 기대는 변경(역할 변경 등)은 행위자 계정 행도 함께 잠그고 역할을 다시 읽는다. 세션 확인은 잠금 전에 끝나므로, 그 사이 역할을 잃은 관리자를 막으려면 잠근 뒤 판정해야 한다. 여러 계정 행은 ID 오름차순으로 잠가 교착을 막는다.
 - 감사 대상 변경은 `audit` 도메인의 `RecordAuditEventUseCase`를 같은 트랜잭션 안에서 불러 함께 커밋한다. 실제로 상태가 바뀐 경우에만 부르고, 이메일·비밀번호·토큰·IP·증빙 원문·조치 근거 원문은 담지 않는다(종류별 details 타입에 자리가 없다).

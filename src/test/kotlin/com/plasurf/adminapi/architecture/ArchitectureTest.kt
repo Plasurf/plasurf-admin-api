@@ -132,7 +132,7 @@ class ArchitectureTest {
 
     // shared는 헥사고날 계층 대신 기능 모듈로 나누고, 프레임워크 코드는 기술 이름 패키지에만 둔다 (docs/architecture.md "shared", ADR 0007).
     @Test
-    @DisplayName("shared의 프레임워크 사용은 기술 이름 패키지(web, exposed) 안에서만 한다")
+    @DisplayName("shared의 프레임워크 사용은 기술 이름 패키지(web, exposed, smtp) 안에서만 한다")
     fun sharedUsesFrameworksOnlyInTechnologyPackages() {
         noClasses()
             .that()
@@ -314,12 +314,14 @@ class ArchitectureTest {
                 "io.r2dbc..",
                 "reactor..",
                 "jakarta.servlet..",
+                "jakarta.mail..",
+                "org.eclipse.angus..",
             )
 
         val FRAMEWORK_PACKAGES = arrayOf("org.springframework..", *NON_SPRING_FRAMEWORK_PACKAGES)
 
         /** shared에서 프레임워크를 쓸 수 있는 기술 이름 패키지. 새 기술을 shared에 들이면 여기에 더한다. */
-        val SHARED_TECH_PACKAGES = arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..")
+        val SHARED_TECH_PACKAGES = arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..", "$ROOT.shared..smtp..")
 
         fun implementAPort() =
             object : ArchCondition<JavaClass>("implement an interface whose name ends with Port") {

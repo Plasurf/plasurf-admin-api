@@ -5,15 +5,21 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.ApplicationContext
 import org.springframework.http.HttpHeaders
+import org.springframework.mail.javamail.JavaMailSenderImpl
 import org.springframework.test.web.reactive.server.WebTestClient
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminApiApplicationTests {
     @LocalServerPort
     private var port: Int = 0
+
+    @Autowired
+    private lateinit var context: ApplicationContext
 
     private fun client() = WebTestClient.bindToServer().baseUrl("http://localhost:$port").build()
 
@@ -31,6 +37,15 @@ class AdminApiApplicationTests {
             .exists("X-Request-Id")
             .expectHeader()
             .valueMatches("X-Request-Id", "[0-9a-f-]{36}")
+    }
+
+    // 메일 서버 장애는 발송 결과(FAILED·UNKNOWN)로 다루고 앱 상태에 넣지 않는다. 메일 상태 검사가 켜져 있으면 SMTP 서버에 닿지 못할 때
+    // 전체 상태가 DOWN이 된다. SMTP 서버 주소가 비어 있어도(테스트 설정) Spring Boot는 메일 클라이언트를 만들어 검사가 켜질 수 있다.
+    @Test
+    @DisplayName("메일 클라이언트가 있어도 메일 서버 상태 검사는 앱 상태에 넣지 않는다")
+    fun mailServerIsNotPartOfHealth() {
+        assertThat(context.getBeanNamesForType(JavaMailSenderImpl::class.java)).isNotEmpty()
+        assertThat(context.containsBean("mailHealthContributor")).isFalse()
     }
 
     // Contract: plasurf-docs design/api/admin.md "관리자 세션 응답 형식"

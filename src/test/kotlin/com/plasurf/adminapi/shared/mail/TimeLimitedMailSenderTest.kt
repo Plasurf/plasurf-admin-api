@@ -1,0 +1,83 @@
+package com.plasurf.adminapi.shared.mail
+
+import kotlinx.coroutines.runBlocking
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.time.measureTimedValue
+
+// 발송 대기 제한. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3, CONTRACT-GAP(#44)
+class TimeLimitedMailSenderTest {
+    private val message = MailMessage("user@example.com", "제목", "본문")
+
+    @Test
+    @DisplayName("발송기의 결과를 그대로 돌려준다")
+    fun passesThroughStatus() {
+        MailDeliveryStatus.entries.forEach { expected ->
+            val status = runBlocking { TimeLimitedMailSender({ expected }, Duration.ofSeconds(1)).send(message) }
+            assertThat(status).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    @DisplayName("발송기가 예외를 던지면 실패다")
+    fun exceptionIsFailed() {
+        val status = runBlocking { TimeLimitedMailSender({ error("연결 실패") }, Duration.ofSeconds(1)).send(message) }
+
+        assertThat(status).isEqualTo(MailDeliveryStatus.FAILED)
+    }
+
+    @Test
+    @DisplayName("발송기를 고르지 않았으면 메일 없이 성공하지 않고 실패다")
+    fun missingTransportIsFailed() {
+        assertThat(runBlocking { TimeLimitedMailSender(null, Duration.ofSeconds(1)).send(message) }).isEqualTo(MailDeliveryStatus.FAILED)
+    }
+
+    // 소켓 읽기처럼 인터럽트로 풀리지 않는 대기도 끝까지 기다리지 않아야 제한 시간이 지켜진다.
+    @Test
+    @DisplayName("인터럽트를 무시하고 오래 걸리는 발송기도 제한 시간에 끊고 접수 미확인이다")
+    fun timesOutEvenIfTransportIgnoresInterrupt() {
+        val release = CountDownLatch(1)
+        val stuck =
+            MailTransport {
+                while (!release.await(10, TimeUnit.SECONDS)) {
+                    // 인터럽트가 와도 계속 기다린다.
+                }
+                MailDeliveryStatus.ACCEPTED
+            }
+        val uninterruptible =
+            MailTransport {
+                var interrupted = false
+                while (true) {
+                    try {
+                        if (release.await(10, TimeUnit.SECONDS)) break
+                    } catch (e: InterruptedException) {
+                        interrupted = true
+                    }
+                }
+                if (interrupted) Thread.currentThread().interrupt()
+                MailDeliveryStatus.ACCEPTED
+            }
+
+        try {
+            listOf(stuck, uninterruptible).forEach { transport ->
+                val (status, took) =
+                    measureTimedValue {
+                        runBlocking {
+                            TimeLimitedMailSender(
+                                transport,
+                                Duration.ofMillis(300),
+                            ).send(message)
+                        }
+                    }
+                assertThat(status).isEqualTo(MailDeliveryStatus.UNKNOWN)
+                assertThat(took.inWholeMilliseconds).isLessThan(2_000)
+            }
+        } finally {
+            release.countDown()
+        }
+    }
+}

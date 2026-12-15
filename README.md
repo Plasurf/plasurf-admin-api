@@ -11,8 +11,11 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 관리자 세션 쿠키 확인(요청마다 DB에서 세션·계정 상태·현재 역할 확인), `GET /me`, 로그아웃(`DELETE /auth/session`)
 - 상태 변경 요청의 `Origin` 검증(Spring Security CSRF 토큰 대신)
 - 관리자 로그인(`POST /auth/session`, Argon2id 비밀번호 확인)과 로그인 실패 제한·동시 로그인 수 제한
+- 역할 권한 검사와 감사 이벤트 기록(`audit_outbox`, 업무 변경과 같은 트랜잭션)
+- 관리자 목록·상세·역할 이력 조회(`GET /admins`, `GET /admins/{adminId}`, `GET /admins/{adminId}/role-assignments`)와 역할 부여·해제(`PUT`·`DELETE /admins/{adminId}/roles/{roleCode}`)
+- 메일 발송 기반(SMTP·Mailpit, 발송 대기 제한). 운영 발송(Amazon SES)은 아직 없다
 
-초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
+초대·비밀번호 재설정, 감사 이벤트 외부 전송, 업무 API(장소·분류·신고·홈 요약)는 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
 
 ## 로컬 실행
 
@@ -57,10 +60,26 @@ export ADMIN_LOGIN_THROTTLE_HMAC_KEY="$(openssl rand -base64 32)"
 ./gradlew bootRun
 ```
 
+### 로컬 메일 (Mailpit)
+
+초대·비밀번호 재설정 메일은 로컬에서 Mailpit으로 받는다. `plasurf-infra` Compose의 Mailpit은 회원 API 프로필 전용이고 SMTP 포트를 열지 않아, 직접 실행할 때는 따로 띄운다. 이미지는 `plasurf-infra/local/compose.yaml`과 같다.
+
+```sh
+docker run --rm -d --name admin-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
+  axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADMIN_SMTP_STARTTLS=false
+./gradlew bootRun                          # 받은 메일은 http://127.0.0.1:8025 에서 본다
+```
+
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
 - `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
 - 로그인 실패 제한 수치(`plasurf.login-throttle.*`): 관리자 기준이 계약에서 미결정이라(#23) 제안값을 기본으로 둔다. 같은 이메일은 15분 안에 5번 실패하면 5분부터 두 배씩 최대 1시간, 같은 출처는 15분 안에 20번 실패하면 15분부터 두 배씩 최대 2시간 막힌다. 바꿀 때는 `PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD`처럼 Spring 환경 변수로 넣는다. 동시 로그인은 인스턴스당 2개다.
+- `ADMIN_MAIL_SENDER`: 메일 발송기. `smtp`면 `ADMIN_SMTP_*`의 서버로 보내고, `memory`면 보내지 않는다(테스트). 비우면 앱은 뜨지만 초대·재설정 메일은 늘 실패로 기록된다. 다른 값이거나 `smtp`인데 `ADMIN_SMTP_HOST`가 없으면 앱이 시작하지 않는다. 운영 발송(Amazon SES)은 아직 없다.
+- `ADMIN_SMTP_HOST`, `ADMIN_SMTP_PORT`(기본 `587`), `ADMIN_SMTP_USERNAME`, `ADMIN_SMTP_PASSWORD`: SMTP 서버. 사용자명이 비어 있으면 인증하지 않는다. 비밀번호는 비밀값이다.
+- `ADMIN_SMTP_STARTTLS`: 기본 `true`(켜고 필수). TLS가 없는 Mailpit을 쓰는 로컬에서만 `false`로 둔다.
+- `ADMIN_MAIL_SEND_TIMEOUT`(기본 `5s`), `ADMIN_SMTP_TIMEOUT_MILLIS`(기본 `5000`): 발송 접수를 기다리는 시간과 SMTP 연결·읽기·쓰기 시간 제한. 계약에 값이 없어 회원 API와 같게 둔다(#44). 시간 안에 답이 없으면 접수 미확인이다.
+- `ADMIN_MAIL_FROM`: 발신 주소. 기본 `no-reply@plasurf.com`.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`. 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
