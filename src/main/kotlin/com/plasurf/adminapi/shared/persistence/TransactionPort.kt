@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.application.port.outbound
+package com.plasurf.adminapi.shared.persistence
 
 /**
  * 유스케이스가 트랜잭션 경계를 여는 포트.

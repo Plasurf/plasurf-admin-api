@@ -1,5 +1,6 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.error.web
 
+import com.plasurf.adminapi.shared.web.RequestIdFilter
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatusCode

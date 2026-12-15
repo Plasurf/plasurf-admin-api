@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.domain
+package com.plasurf.adminapi.shared.error
 
 import java.time.Duration
 

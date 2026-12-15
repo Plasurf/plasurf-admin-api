@@ -1,6 +1,6 @@
-package com.plasurf.adminapi.shared.adapter.outbound.persistence
+package com.plasurf.adminapi.shared.persistence.exposed
 
-import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import io.r2dbc.spi.IsolationLevel
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction

@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.domain
 
-import com.plasurf.adminapi.shared.domain.DomainException
-import com.plasurf.adminapi.shared.domain.ErrorKind
+import com.plasurf.adminapi.shared.error.DomainException
+import com.plasurf.adminapi.shared.error.ErrorKind
 
 /**
  * 로그인 실패. 틀린 비밀번호, 등록되지 않은 이메일, `ACTIVE`가 아닌 계정을 구분하지 않는다.

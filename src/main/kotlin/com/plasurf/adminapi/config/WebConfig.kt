@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.config
 
-import com.plasurf.adminapi.shared.adapter.inbound.web.ApiPaths
+import com.plasurf.adminapi.shared.web.ApiPaths
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.HandlerTypePredicate

@@ -1,8 +1,9 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.error.web
 
-import com.plasurf.adminapi.shared.domain.DomainException
-import com.plasurf.adminapi.shared.domain.ErrorKind
-import com.plasurf.adminapi.shared.domain.FieldError
+import com.plasurf.adminapi.shared.error.DomainException
+import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.FieldError
+import com.plasurf.adminapi.shared.web.RequestIdFilter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

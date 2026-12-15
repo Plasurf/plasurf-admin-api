@@ -113,7 +113,7 @@ class ArchitectureTest {
     }
 
     @Test
-    @DisplayName("Request·Response·View는 adapter.inbound.web에 있다")
+    @DisplayName("Request·Response·View는 도메인의 adapter.inbound.web이나 shared의 web 패키지에 있다")
     fun webDtosLiveInInboundWebAdapters() {
         classes()
             .that()
@@ -125,7 +125,75 @@ class ArchitectureTest {
             .or()
             .haveSimpleNameEndingWith("View")
             .should()
-            .resideInAPackage("$ROOT.*.adapter.inbound.web..")
+            .resideInAnyPackage("$ROOT.*.adapter.inbound.web..", "$ROOT.shared..web..")
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // shared는 헥사고날 계층 대신 기능 모듈로 나누고, 프레임워크 코드는 기술 이름 패키지에만 둔다 (docs/architecture.md "shared", ADR 0007).
+    @Test
+    @DisplayName("shared의 프레임워크 사용은 기술 이름 패키지(web, exposed) 안에서만 한다")
+    fun sharedUsesFrameworksOnlyInTechnologyPackages() {
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT.shared..")
+            .and()
+            .resideOutsideOfPackages(*SHARED_TECH_PACKAGES)
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(*FRAMEWORK_PACKAGES)
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    @Test
+    @DisplayName("도메인의 domain·application은 shared의 기술 이름 패키지를 쓰지 않는다")
+    fun domainAndApplicationDoNotUseSharedTechnologyPackages() {
+        noClasses()
+            .that()
+            .resideInAnyPackage("$ROOT.*.domain..", "$ROOT.*.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(*SHARED_TECH_PACKAGES)
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    // 업무 도메인 서비스 입장에서 shared의 포트도 바깥에 닿는 의존이라 같은 이름을 쓴다 (docs/conventions.md "헥사고날 계층").
+    @Test
+    @DisplayName("shared의 Port는 순수 패키지의 인터페이스이고, Adapter는 기술 이름 패키지에서 Port를 구현한다")
+    fun sharedPortsAndAdaptersAreWhereTheirNamesSay() {
+        classes()
+            .that()
+            .resideInAPackage("$ROOT.shared..")
+            .and()
+            .haveSimpleNameEndingWith("Port")
+            .should()
+            .beInterfaces()
+            .andShould()
+            .resideOutsideOfPackages(*SHARED_TECH_PACKAGES)
+            .allowEmptyShould(true)
+            .check(classes)
+
+        classes()
+            .that()
+            .resideInAPackage("$ROOT.shared..")
+            .and()
+            .haveSimpleNameEndingWith("Adapter")
+            .should()
+            .resideInAnyPackage(*SHARED_TECH_PACKAGES)
+            .andShould(implementAPort())
+            .allowEmptyShould(true)
+            .check(classes)
+    }
+
+    @Test
+    @DisplayName("shared의 기능 모듈 사이에 순환 의존이 없다")
+    fun sharedModulesHaveNoCycles() {
+        slices()
+            .matching("$ROOT.shared.(*)..")
+            .should()
+            .beFreeOfCycles()
             .allowEmptyShould(true)
             .check(classes)
     }
@@ -249,6 +317,21 @@ class ArchitectureTest {
             )
 
         val FRAMEWORK_PACKAGES = arrayOf("org.springframework..", *NON_SPRING_FRAMEWORK_PACKAGES)
+
+        /** shared에서 프레임워크를 쓸 수 있는 기술 이름 패키지. 새 기술을 shared에 들이면 여기에 더한다. */
+        val SHARED_TECH_PACKAGES = arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..")
+
+        fun implementAPort() =
+            object : ArchCondition<JavaClass>("implement an interface whose name ends with Port") {
+                override fun check(
+                    item: JavaClass,
+                    events: ConditionEvents,
+                ) {
+                    if (item.allRawInterfaces.none { it.simpleName.endsWith("Port") }) {
+                        events.add(SimpleConditionEvent.violated(item, "${item.name} does not implement a Port"))
+                    }
+                }
+            }
 
         /** ROOT 바로 아래 최상위 패키지 이름(예: "auth"). ROOT 자체나 ROOT 밖의 클래스면 null. */
         fun topLevelPackage(javaClass: JavaClass): String? =
