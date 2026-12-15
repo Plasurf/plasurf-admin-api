@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -157,6 +158,32 @@ class AdminSessionApiTest {
             .isEqualTo("SESSION_UNAVAILABLE")
 
         assertThat(runBlocking { fixtures.loadSession(session.id) }.lastSeenAt).isEqualTo(before.lastSeenAt)
+    }
+
+    // plasurf-docs design/api/README.md "오류와 재시도": 405는 METHOD_NOT_ALLOWED와 필수 Allow 헤더.
+    @Test
+    @DisplayName("세션이 있는 요청이 지원하지 않는 메서드로 오면 보안 필터를 지나 405 METHOD_NOT_ALLOWED와 Allow 헤더를 받는다")
+    fun unsupportedMethodReturnsAllowHeader() {
+        val admin = runBlocking { fixtures.createAdmin() }
+        val session = activeSession(admin.id)
+
+        val result =
+            client()
+                .put()
+                .uri("/api/v1/me")
+                .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+                .cookie(AdminSessionCookie.NAME, session.token)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(405)
+                .expectHeader()
+                .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store, private")
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("METHOD_NOT_ALLOWED")
+                .returnResult()
+
+        assertThat(result.responseHeaders.allow).contains(HttpMethod.GET)
     }
 
     @Test

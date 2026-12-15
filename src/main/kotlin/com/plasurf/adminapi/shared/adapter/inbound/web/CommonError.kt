@@ -14,13 +14,14 @@ enum class CommonError(
     val message: String,
 ) {
     // plasurf-docs design/api/README.md "오류와 재시도", openapi/common.yaml InvalidRequest.
-    // 프레임워크 단계의 입력 오류에는 plasurf-api처럼 fieldErrors를 붙이지 않는다. 필드 코드는 기능 검증에서만 보낸다.
+    // JSON 해석 실패·필수 값 누락·타입 불일치는 fieldErrors를 생략한다(같은 절). 필드 코드는 기능 검증에서만 보낸다.
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "입력값을 확인해 주세요."),
 
     // plasurf-docs design/api/admin.md "관리자 세션 응답 형식", openapi/admin/components.yaml AdminSessionUnavailable.
     SESSION_UNAVAILABLE(HttpStatus.UNAUTHORIZED, "SESSION_UNAVAILABLE", "관리자 로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요."),
 
-    // CONTRACT-GAP(#3): 계약에 이 상태들의 코드가 없다. plasurf-api처럼 HTTP 상태 이름으로 정했다.
+    // 상태별 공통 코드: plasurf-docs design/api/README.md "오류와 재시도", openapi/common.yaml Forbidden·NotFound·ApiError.
+    // 기능별 코드가 정해진 상태(예: 404 LINK_INVALID)는 DomainException으로 그 값을 쓴다. 405는 Allow 헤더가 필수다.
     FORBIDDEN(HttpStatus.FORBIDDEN, "FORBIDDEN", "요청을 처리할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 대상을 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "지원하지 않는 요청 방식입니다."),
