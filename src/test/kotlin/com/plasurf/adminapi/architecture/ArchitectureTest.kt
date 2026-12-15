@@ -9,10 +9,12 @@ import com.tngtech.archunit.lang.ArchCondition
 import com.tngtech.archunit.lang.ConditionEvents
 import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
 import org.springframework.web.server.ResponseStatusException
 import java.time.Clock
 import java.time.Instant
@@ -31,6 +33,11 @@ class ArchitectureTest {
     private val classes: JavaClasses =
         ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages(ROOT)
+
+    private val testClasses: JavaClasses =
+        ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.ONLY_INCLUDE_TESTS)
             .importPackages(ROOT)
 
     @Test
@@ -197,6 +204,21 @@ class ArchitectureTest {
             .callMethod(Clock::class.java, "systemDefaultZone")
             .allowEmptyShould(true)
             .check(classes)
+    }
+
+    // Kotlin 식 본문 테스트(fun x() = runBlocking { ... })는 마지막 식에 따라 반환 타입이 Unit이 아니게 되고,
+    // JUnit은 반환값이 있는 메서드를 테스트로 보지 않아 아무 표시 없이 건너뛴다 (docs/conventions.md "테스트").
+    @Test
+    @DisplayName("테스트 메서드는 반환 타입이 void여서 JUnit이 건너뛰지 않는다")
+    fun testMethodsReturnVoid() {
+        methods()
+            .that()
+            .areAnnotatedWith(Test::class.java)
+            .or()
+            .areAnnotatedWith(ParameterizedTest::class.java)
+            .should()
+            .haveRawReturnType(Void.TYPE)
+            .check(testClasses)
     }
 
     @Test
