@@ -124,6 +124,8 @@ class ModerationQueryController(
         // 기본 조회는 targetType과 targetId를 함께 보낸다. targetId에는 targetType이 필요하다(admin.md "노출 제한·해제 이력 조회").
         if (targetId != null && type == null) throw invalid()
         if (!onlyActive && targetId == null) throw invalid()
+        // CONTRACT-GAP(#56): activeOnly=true에 targetId를 함께 보내는 조합은 계약에 나열되지 않아 400으로 거절한다.
+        if (onlyActive && targetId != null) throw invalid()
         val pageLimit = PageLimit.parse(limit)
         val scope =
             CursorScope(

@@ -487,6 +487,8 @@ class ModerationQueryApiTest {
             "/api/v1/moderation-actions",
             "/api/v1/moderation-actions?targetType=post",
             "/api/v1/moderation-actions?activeOnly=true&targetId=${UUID.randomUUID()}",
+            // CONTRACT-GAP(#56): 활성 제한 목록은 targetType으로만 좁힌다.
+            "/api/v1/moderation-actions?activeOnly=true&targetType=post&targetId=${UUID.randomUUID()}",
             "/api/v1/moderation-actions?activeOnly=maybe",
         ).forEach { uri -> assertThat(errorCode(uri, 400)).`as`(uri).isEqualTo("VALIDATION_FAILED") }
 
