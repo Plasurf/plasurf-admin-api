@@ -33,10 +33,13 @@ import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.IssuedOneTimeToken
 import com.plasurf.adminapi.shared.token.OneTimeToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
@@ -155,7 +158,25 @@ class AdminInvitationService(
         issuerId: UUID,
     ): InvitationDelivery =
         withContext(NonCancellable) {
-            settle(adminId, attemptId, mail.send(email, token.value), issuerId)
+            settle(adminId, attemptId, send(email, token), issuerId)
+        }
+
+    /**
+     * 발송 포트는 예외를 던지지 않기로 했지만(`InvitationMailPort`), 구현(문구 조립, 이후의 운영 발송 어댑터)에 버그가 있어도
+     * 결과는 기록해야 한다. 접수됐는지 알 수 없으므로 `UNKNOWN`으로 보고 링크는 활성화하지 않는다(재발급으로 다시 보낸다).
+     */
+    private suspend fun send(
+        email: String,
+        token: IssuedOneTimeToken,
+    ): MailDeliveryStatus =
+        try {
+            mail.send(email, token.value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 예외 메시지에 받는 주소가 들어 있을 수 있어 종류만 남긴다.
+            log.error("초대 메일 발송기가 예외를 던져 접수 미확인으로 기록한다: cause={}", e.javaClass.name)
+            MailDeliveryStatus.UNKNOWN
         }
 
     private suspend fun settle(
@@ -184,4 +205,8 @@ class AdminInvitationService(
         }
 
     private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+
+    private companion object {
+        val log: Logger = LoggerFactory.getLogger(AdminInvitationService::class.java)
+    }
 }

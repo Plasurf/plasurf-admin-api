@@ -108,6 +108,7 @@ class AdminInvitationServiceTest {
                 at: Instant,
             ) {
                 writes += "delivery"
+                recorded += status
             }
         }
 
@@ -116,6 +117,8 @@ class AdminInvitationServiceTest {
     /** 메일 발송이 시작되면 완료되고, [releaseMail]이 완료될 때까지 발송을 붙잡는다. */
     private val mailStarted = CompletableDeferred<Unit>()
     private var releaseMail: CompletableDeferred<Unit>? = null
+    private var mailFailure: RuntimeException? = null
+    private val recorded = mutableListOf<InvitationDeliveryStatus>()
 
     private fun service(actorRoles: Set<AdminRole>) =
         AdminInvitationService(
@@ -130,6 +133,7 @@ class AdminInvitationServiceTest {
                         mailSent += email
                         mailStarted.complete(Unit)
                         releaseMail?.await()
+                        mailFailure?.let { throw it }
                         return MailDeliveryStatus.ACCEPTED
                     }
                 },
@@ -186,6 +190,20 @@ class AdminInvitationServiceTest {
         }
 
         assertThat(writes).containsSubsequence("attempt", "activate", "delivery")
+    }
+
+    // 발송 포트는 예외를 던지지 않기로 했지만, 구현 버그가 있어도 결과를 남겨야 한다(PR #61 리뷰).
+    @Test
+    @DisplayName("발송 포트가 예외를 던져도 UNKNOWN으로 기록하고 링크는 활성화하지 않은 채 정상으로 돌려준다")
+    fun recordsUnknownWhenMailPortThrows() {
+        mailFailure = IllegalStateException("메일 구현 버그")
+        val service = service(actorRoles = setOf(AdminRole.SUPERADMIN))
+
+        val delivery = runBlocking { service.reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
+        assertThat(recorded).containsExactly(InvitationDeliveryStatus.UNKNOWN)
+        assertThat(writes).contains("attempt", "delivery").doesNotContain("activate")
     }
 
     // 범위 규칙도 행위자 역할을 보지만 대상 확인 뒤에 돈다. 다시 읽은 역할로 먼저 막아야 없는 대상이 404로 드러나지 않는다.
