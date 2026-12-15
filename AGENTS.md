@@ -67,7 +67,7 @@ git submodule update --remote plasurf-infra   # 스키마 최신화 (같은 방�
 - PR은 유스케이스 단위이고 squash로 합친다. 본문은 `pr-write` 스킬로 `.github/pull_request_template.md`를 채우고, "작업 내용"마다 plasurf-docs 근거를 단다.
 - PR을 올리기 전에 `pr-review` 스킬로 현재 브랜치를 점검하고 🔴 필수 지적을 고친다. 리뷰 규칙은 `REVIEW.md`다.
 - push와 PR 생성은 사용자가 요청할 때만 한다. `main`에 커밋·push하거나, PR을 합치거나, force push하지 않는다.
-- PR마다 PR Review Lite가 위험 점수와 리뷰 표를 남긴다. 위험 점수 HIGH면 사람이 리뷰한다. 머지 기준은 `docs/workflow.md` "머지 기준"이다.
+- PR마다 PR Review Lite가 위험 등급과 리뷰 표를 남긴다. 위험 등급이 HIGH나 미평가면 사람이 리뷰한다. 머지 기준은 `docs/workflow.md` "머지 기준"이다.
 - 커밋과 PR에 Claude 공동 작성자 표시(`Co-Authored-By: Claude`, "Generated with Claude Code")를 넣지 않는다. CI가 검사한다.
 - GitHub에 리뷰·코멘트를 게시하거나 레이블을 바꾸는 일은 사용자가 요청할 때만 한다. `contract-gap` 이슈 생성만 예외다.
 
