@@ -18,6 +18,7 @@ com.plasurf.adminapi
 │   ├── persistence/             TransactionPort, exposed/에 구현
 │   ├── web/                     요청 ID·Origin 필터, API 기본 경로
 │   ├── page/                    커서 페이지, web/에 커서 만들기·읽기
+│   ├── token/                   이메일 일회용 링크 토큰 형식과 해시(발급 account, 확인 auth)
 │   ├── mail/                    메일 발송 포트·제한 시간 발송기, smtp/에 SMTP 발송
 │   └── auth/                    인증된 관리자·역할·권한 검사 (소유: auth)
 └── <도메인>/                    auth, audit, account, dashboard, moderation, place, taxonomy
@@ -77,6 +78,7 @@ flowchart LR
 | `input` | `InputNormalization` | 없음 |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+| `token` | `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
@@ -105,6 +107,7 @@ flowchart LR
 | `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
 | `account/` 조회 | 관리자 목록·상세·역할 이력(`ListAdminAccountsUseCase`, `GetAdminAccountUseCase`, `ListAdminRoleAssignmentsUseCase`). 모두 `MANAGE_ADMINS` 권한을 대상 확인보다 먼저 본다. 목록은 한 페이지를 읽은 뒤 역할·초대 링크·관리자 참조를 ID 묶음으로 한 번씩 읽는다. `admin_accounts` 등은 `account` 자기 Exposed 정의로 읽는다(auth와 공유하지 않음) |
 | `account/` 역할 부여·해제 | `GrantAdminRoleUseCase`, `RevokeAdminRoleUseCase`. 대상 범위 규칙은 `account/domain/AdminRoleChangeRules`(순수)에 둔다. 서비스는 행위자와 대상 계정 행을 ID 순서로 잠그고 둘의 역할을 다시 읽어 판정한 뒤, 역할 행·초대 링크 폐기·감사 이벤트를 한 트랜잭션에서 쓴다 |
+| `account/` 초대·재발급 | `InviteAdminUseCase`, `ReissueAdminInvitationUseCase`(`AdminInvitationService`). 첫 트랜잭션에서 행위자(와 대상) 행을 잠그고 계정·역할·미활성 링크·`PENDING`·감사 이벤트를 쓰고, 트랜잭션 밖에서 `InvitationMailPort`(→ `SendMailPort`)로 보낸 뒤, 두 번째 트랜잭션에서 대상·발급자 행을 잠그고 `AdminInvitationRules.settle`(최근 시도·계정 상태·발급자 권한·확인 시한)대로 링크 활성화와 발송 결과를 쓴다. 최초 비밀번호 해시는 auth의 `HashPasswordUseCase` |
 | `taxonomy/` 카테고리·레이블 | `List`·`Create`·`UpdatePlaceCategoryUseCase`, `List`·`Create`·`UpdatePlaceLabelUseCase`. 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 코드 형식·아이콘 허용 목록은 `taxonomy/domain`, 필드별 오류(`VALIDATION_FAILED`·`TAXONOMY_INVALID`) 판정은 `adapter/inbound/web/TaxonomyInput`. 등록은 `ON CONFLICT DO NOTHING`으로 동시 등록도 `409`, 카테고리 비활성화는 행을 잠그고 대표 연결을 다시 센다. 코드 정렬은 `COLLATE "C"`(코드 포인트 순). 커서 정렬 위치 규칙은 `adapter/inbound/web/TaxonomyCursorKeys` |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |

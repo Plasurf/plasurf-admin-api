@@ -14,11 +14,14 @@ import com.plasurf.adminapi.account.application.port.outbound.LoadAdminAccountsP
 import com.plasurf.adminapi.account.domain.AdminAccountNotFoundException
 import com.plasurf.adminapi.account.domain.AdminAccountRecord
 import com.plasurf.adminapi.account.domain.AdminAccountStatus
+import com.plasurf.adminapi.account.domain.AdminInvitationRules
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.page.PageSlice
 import com.plasurf.adminapi.shared.page.TimeIdPosition
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -32,6 +35,7 @@ import java.util.UUID
 class AdminAccountQueryService(
     private val accounts: LoadAdminAccountsPort,
     private val transactions: TransactionPort,
+    private val clock: Clock,
 ) : ListAdminAccountsUseCase,
     GetAdminAccountUseCase,
     ListAdminRoleAssignmentsUseCase {
@@ -88,6 +92,8 @@ class AdminAccountQueryService(
         val ids = records.map { it.id }
         val roles = accounts.activeRolesOf(ids)
         val invitations = accounts.displayedInvitationsOf(records.filter { it.status == AdminAccountStatus.INVITED }.map { it.id })
+        // CONTRACT-GAP(#44): 확인 시한(1분)이 지난 PENDING은 결과를 받지 못한 것이라 unknown으로 보여 준다.
+        val now = Instant.now(clock)
         return records.associate { account ->
             account.id to
                 AdminAccountSummaryResult(
@@ -97,7 +103,7 @@ class AdminAccountQueryService(
                     roles = roles[account.id].orEmpty(),
                     createdAt = account.createdAt,
                     invitation = invitations[account.id],
-                    invitationDelivery = account.invitationDelivery,
+                    invitationDelivery = account.invitationDelivery?.let { AdminInvitationRules.displayed(it, now) },
                 )
         }
     }

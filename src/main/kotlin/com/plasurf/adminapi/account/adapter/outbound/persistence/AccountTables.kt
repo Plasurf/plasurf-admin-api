@@ -10,9 +10,12 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 internal object AccountAdminsTable : Table("admin_accounts") {
     val id = javaUUID("id")
     val email = text("email")
+    val passwordHash = text("password_hash")
     val status = text("status")
     val createdAt = timestampWithTimeZone("created_at")
+    val updatedAt = timestampWithTimeZone("updated_at")
     val activatedAt = timestampWithTimeZone("activated_at").nullable()
+    val lastInvitationTokenId = javaUUID("last_invitation_token_id").nullable()
     val invitationDeliveryStatus = text("invitation_delivery_status").nullable()
     val invitationDeliveryUpdatedAt = timestampWithTimeZone("invitation_delivery_updated_at").nullable()
 
@@ -35,6 +38,7 @@ internal object AccountTokensTable : Table("admin_account_tokens") {
     val id = javaUUID("id")
     val adminAccountId = javaUUID("admin_account_id")
     val purpose = text("purpose")
+    val tokenHash = binary("token_hash")
     val issuedByAdminId = javaUUID("issued_by_admin_id").nullable()
     val issuedAt = timestampWithTimeZone("issued_at")
     val expiresAt = timestampWithTimeZone("expires_at").nullable()
