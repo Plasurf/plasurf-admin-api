@@ -1,5 +1,8 @@
 package com.plasurf.adminapi.shared.mail
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -76,6 +79,26 @@ class TimeLimitedMailSenderTest {
                 assertThat(status).isEqualTo(MailDeliveryStatus.UNKNOWN)
                 assertThat(took.inWholeMilliseconds).isLessThan(2_000)
             }
+        } finally {
+            release.countDown()
+        }
+    }
+
+    // 기다리는 동안 스레드를 막으면 공용 I/O 스레드 풀(기본 64개)이 차서, 동시 발송이 많을 때 뒤의 요청이 제한 시간보다 늦게 끝난다.
+    @Test
+    @DisplayName("기다리는 동안 스레드를 차지하지 않아 발송 300건이 동시에 걸려도 모두 제한 시간 무렵에 끝난다")
+    fun waitingDoesNotHoldThreads() {
+        val release = CountDownLatch(1)
+        val sender = TimeLimitedMailSender({ release.await().let { MailDeliveryStatus.ACCEPTED } }, Duration.ofMillis(500))
+
+        try {
+            val (statuses, took) =
+                measureTimedValue {
+                    runBlocking(Dispatchers.Default) { List(300) { async { sender.send(message) } }.awaitAll() }
+                }
+
+            assertThat(statuses).containsOnly(MailDeliveryStatus.UNKNOWN)
+            assertThat(took.inWholeMilliseconds).isLessThan(1_500)
         } finally {
             release.countDown()
         }
