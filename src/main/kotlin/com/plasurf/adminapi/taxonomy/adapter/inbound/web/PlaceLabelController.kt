@@ -4,8 +4,8 @@ import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.InvalidCursorException
 import com.plasurf.adminapi.shared.page.PageLimit
+import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import com.plasurf.adminapi.shared.page.web.SortKeyCursorCodec
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceLabelsQuery
@@ -37,7 +37,7 @@ class PlaceLabelController(
     private val listLabels: ListPlaceLabelsUseCase,
     private val createLabel: CreatePlaceLabelUseCase,
     private val updateLabel: UpdatePlaceLabelUseCase,
-    private val cursors: SortKeyCursorCodec,
+    private val cursors: CursorCodec,
 ) {
     @GetMapping("/place-labels")
     suspend fun list(
@@ -47,11 +47,11 @@ class PlaceLabelController(
     ): ResponseEntity<PageResponse<PlaceLabelResponse>> {
         val pageLimit = PageLimit.parse(limit)
         val scope = CursorScope(ROUTE, emptyMap(), admin.adminId.toString())
-        val after = cursors.decode(cursor, scope, KEY_FIELDS)?.let(::positionOf)
+        val after = cursors.decode(cursor, scope, PlaceLabelCursorKey)
         val page = listLabels.list(ListPlaceLabelsQuery(admin, after, pageLimit))
         return respond(
             HttpStatus.OK,
-            PageResponse(page.items.map(PlaceLabelResponse::from), page.next?.let { cursors.encode(scope, mapOf(CODE to it.code)) }),
+            PageResponse(page.items.map(PlaceLabelResponse::from), page.next?.let { cursors.encode(scope, PlaceLabelCursorKey, it) }),
         )
     }
 
@@ -84,10 +84,6 @@ class PlaceLabelController(
         return respond(HttpStatus.OK, PlaceLabelResponse.from(updateLabel.update(UpdatePlaceLabelCommand(admin, code, name, active))))
     }
 
-    // 서버가 만든 값이 아니면 잘못된 커서다.
-    private fun positionOf(key: Map<String, String>): PlaceLabelPosition =
-        PlaceLabelPosition(TaxonomyCode.parse(key.getValue(CODE))?.value ?: throw InvalidCursorException())
-
     private fun <T : Any> respond(
         status: HttpStatus,
         body: T,
@@ -95,7 +91,5 @@ class PlaceLabelController(
 
     private companion object {
         const val ROUTE = "place-labels"
-        const val CODE = "code"
-        val KEY_FIELDS = setOf(CODE)
     }
 }

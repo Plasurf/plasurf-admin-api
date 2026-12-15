@@ -56,7 +56,7 @@
 - 식별자는 UUID, 시각은 `Instant`로 다루고 응답에서는 UTC ISO-8601 문자열로 내보낸다. 날짜만 있는 값은 `LocalDate`다.
 - 목록은 `{ items, nextCursor }`를 반환한다. [페이지 조회](../plasurf-docs/design/api/README.md#페이지-조회)
   - `limit`는 문자열로 받아 `shared/page/PageLimit.parse`로 바꾼다(1~100, 기본 20, 그 밖은 `400 VALIDATION_FAILED`).
-  - 커서는 API 개념이라 inbound web 어댑터에서 `shared/page/web/CursorCodec`으로 만들고 읽는다. 유스케이스에는 정렬 위치(예: `TimeIdPosition`)만 넘기고, 유스케이스는 `limit + 1`건을 읽어 `PageSlice.of`로 다음 위치를 정한다.
+  - 커서는 API 개념이라 inbound web 어댑터에서 `shared/page/web/CursorCodec`으로 만들고 읽는다. 봉투 처리는 이 코덱 하나뿐이고, 목록마다 정렬 위치와 커서 `k`(문자열 필드) 사이의 변환 규칙 `CursorKey`만 둔다. 시각·ID는 `TimeIdCursorKey`, 시각·종류·ID는 `TimeKindIdCursorKey`이고, 도메인 타입의 정렬 위치는 그 도메인의 inbound web 어댑터에 둔다(예: `TaxonomyCursorKeys`). 코덱이 읽은 위치를 다시 필드로 만들어 같은지 보므로 규칙은 값을 읽기만 하면 된다. 유스케이스에는 정렬 위치(예: `TimeIdPosition`)만 넘기고, 유스케이스는 `limit + 1`건을 읽어 `PageSlice.of`로 다음 위치를 정한다.
   - 커서 범위(`CursorScope`)는 경로(경로 변수 값 포함), `limit`·`cursor`를 뺀 조회 조건(정리한 값), 현재 관리자 ID다. 하나라도 다르면 `400 INVALID_CURSOR`다.
   - 커서는 plasurf-api와 같은 base64url JSON `{ v, r, c, p, k }`이고 서명하지 않는다. 조작해도 자기 권한 밖을 읽을 수 없기 때문이다(페이지마다 권한을 다시 적용, 접근 주체 대조). 정렬 위치에 남에게 보이면 안 되는 값을 넣는 목록이 생기면 다시 판단한다. 커서 원문은 로그와 예외 메시지에 넣지 않는다.
   - 권한 검사는 대상 존재 확인보다 먼저 한다. 권한 없는 관리자에게 대상이 있는지가 `403`과 `404`의 차이로 드러나지 않게 한다.
