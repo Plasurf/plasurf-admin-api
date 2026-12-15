@@ -7,15 +7,11 @@ import com.plasurf.adminapi.account.application.port.inbound.ListAdminAccountsUs
 import com.plasurf.adminapi.account.application.port.inbound.ListAdminRoleAssignmentsQuery
 import com.plasurf.adminapi.account.application.port.inbound.ListAdminRoleAssignmentsUseCase
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
-import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.TimeIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import jakarta.validation.Validator
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -37,7 +33,7 @@ class AdminAccountQueryController(
     private val getAccount: GetAdminAccountUseCase,
     private val listRoleAssignments: ListAdminRoleAssignmentsUseCase,
     private val cursors: CursorCodec,
-    private val validator: Validator,
+    private val emails: AdminEmailInput,
 ) {
     @GetMapping("/admins")
     suspend fun list(
@@ -46,7 +42,8 @@ class AdminAccountQueryController(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) limit: String?,
     ): ResponseEntity<PageResponse<AdminAccountSummaryResponse>> {
-        val normalizedEmail = email?.let(::normalizeEmail)
+        // 계약: "정규화한 이메일과 정확히 일치". 정리와 형식 검사는 AdminEmailInput이 한다.
+        val normalizedEmail = email?.let(emails::normalize)
         val pageLimit = PageLimit.parse(limit)
         val scope = CursorScope(ADMINS_ROUTE, listOfNotNull(normalizedEmail?.let { "email" to it }).toMap(), admin.adminId.toString())
         val page =
@@ -84,19 +81,8 @@ class AdminAccountQueryController(
         )
     }
 
-    // 계약: "정규화한 이메일과 정확히 일치". 저장할 수 없는 문자는 바꾸지 않고 입력 오류이고(docs/conventions.md "입력 검증"),
-    // 정리한 값이 이메일 형식이 아니면 400 VALIDATION_FAILED다(OpenAPI format: email).
-    private fun normalizeEmail(raw: String): String {
-        if (InputNormalization.hasUnstorableCharacter(raw)) throw invalid()
-        val email = InputNormalization.email(raw)
-        if (email.isEmpty() || validator.validateValue(AdminEmailFilter::class.java, "email", email).isNotEmpty()) throw invalid()
-        return email
-    }
-
     private fun <T : Any> ok(body: T): ResponseEntity<T> =
         ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(body)
-
-    private fun invalid() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
 
     private companion object {
         const val ADMINS_ROUTE = "admins"
