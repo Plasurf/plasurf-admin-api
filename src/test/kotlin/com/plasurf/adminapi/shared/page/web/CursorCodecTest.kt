@@ -2,7 +2,10 @@ package com.plasurf.adminapi.shared.page.web
 
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.InvalidCursorException
+import com.plasurf.adminapi.shared.page.TimeIdCursorKey
 import com.plasurf.adminapi.shared.page.TimeIdPosition
+import com.plasurf.adminapi.shared.page.TimeKindIdCursorKey
+import com.plasurf.adminapi.shared.page.TimeKindIdPosition
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -30,17 +33,17 @@ class CursorCodecTest {
     @Test
     @DisplayName("만든 커서를 같은 범위로 읽으면 같은 위치가 되고, 커서가 없으면 첫 페이지다")
     fun roundTrips() {
-        val cursor = codec.encode(scope, position)
+        val cursor = codec.encode(scope, TimeIdCursorKey, position)
 
         assertThat(cursor).doesNotContain("=").doesNotContain("+").doesNotContain("/")
-        assertThat(codec.decode(cursor, scope)).isEqualTo(position)
-        assertThat(codec.decode(null, scope)).isNull()
+        assertThat(codec.decode(cursor, scope, TimeIdCursorKey)).isEqualTo(position)
+        assertThat(codec.decode(null, scope, TimeIdCursorKey)).isNull()
     }
 
     @Test
     @DisplayName("다른 경로, 다른 조회 조건, 다른 접근 주체로 읽으면 INVALID_CURSOR다")
     fun rejectsOtherScopes() {
-        val cursor = codec.encode(scope, position)
+        val cursor = codec.encode(scope, TimeIdCursorKey, position)
 
         listOf(
             scope.copy(route = "admins/x/role-assignments"),
@@ -48,7 +51,7 @@ class CursorCodecTest {
             scope.copy(conditions = mapOf("email" to "b@example.com")),
             scope.copy(viewer = UUID.randomUUID().toString()),
         ).forEach { other ->
-            assertThatThrownBy { codec.decode(cursor, other) }.isInstanceOf(InvalidCursorException::class.java)
+            assertThatThrownBy { codec.decode(cursor, other, TimeIdCursorKey) }.isInstanceOf(InvalidCursorException::class.java)
         }
     }
 
@@ -59,8 +62,8 @@ class CursorCodecTest {
             """{"k":{"id":"${position.id}","at":"${position.at}"},"p":"$viewer",""" +
                 """"c":{"email":"a@example.com"},"r":"admins","v":1}"""
 
-        assertThat(codec.decode(raw(valid()), scope)).isEqualTo(position)
-        assertThat(codec.decode(raw(reordered), scope)).isEqualTo(position)
+        assertThat(codec.decode(raw(valid()), scope, TimeIdCursorKey)).isEqualTo(position)
+        assertThat(codec.decode(raw(reordered), scope, TimeIdCursorKey)).isEqualTo(position)
     }
 
     @ParameterizedTest(name = "{0}")
@@ -74,7 +77,7 @@ class CursorCodecTest {
         ],
     )
     fun rejectsMalformedEncoding(cursor: String) {
-        assertThatThrownBy { codec.decode(cursor, scope) }.isInstanceOf(InvalidCursorException::class.java)
+        assertThatThrownBy { codec.decode(cursor, scope, TimeIdCursorKey) }.isInstanceOf(InvalidCursorException::class.java)
     }
 
     @Test
@@ -98,9 +101,28 @@ class CursorCodecTest {
             valid() + "{}",
             """{"v":1,"v":1,"r":"admins","c":{"email":"a@example.com"},"p":"$viewer","k":{"at":"$at","id":"$id"}}""",
         ).forEach { json ->
-            assertThatThrownBy { codec.decode(raw(json), scope) }
+            assertThatThrownBy { codec.decode(raw(json), scope, TimeIdCursorKey) }
                 .`as`(json)
                 .isInstanceOf(InvalidCursorException::class.java)
         }
+    }
+
+    // #57에서 코덱 세 벌을 하나로 합쳤다. 이미 발급한 커서가 계속 읽히고 같은 위치의 커서 문자열도 그대로인지 본다.
+    @Test
+    @DisplayName("정렬 위치마다 합치기 전 코덱과 같은 JSON을 만든다")
+    fun keepsPreviousFormat() {
+        fun json(cursor: String) = String(Base64.getUrlDecoder().decode(cursor))
+        val kindPosition = TimeKindIdPosition(position.at, "POST", position.id)
+        val kindScope = CursorScope("report-targets", mapOf("restricted" to "false"), viewer)
+
+        assertThat(json(codec.encode(scope, TimeIdCursorKey, position)))
+            .isEqualTo(
+                """{"v":1,"r":"admins","c":{"email":"a@example.com"},"p":"$viewer","k":{"at":"${position.at}","id":"${position.id}"}}""",
+            )
+        assertThat(json(codec.encode(kindScope, TimeKindIdCursorKey(setOf("POST")), kindPosition)))
+            .isEqualTo(
+                """{"v":1,"r":"report-targets","c":{"restricted":"false"},"p":"$viewer",""" +
+                    """"k":{"at":"${position.at}","kind":"POST","id":"${position.id}"}}""",
+            )
     }
 }

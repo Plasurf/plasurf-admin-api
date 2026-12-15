@@ -17,9 +17,10 @@ import com.plasurf.adminapi.shared.error.DomainException
 import com.plasurf.adminapi.shared.error.ErrorKind
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.PageLimit
+import com.plasurf.adminapi.shared.page.TimeIdCursorKey
+import com.plasurf.adminapi.shared.page.TimeKindIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import com.plasurf.adminapi.shared.page.web.TimeKindIdCursorCodec
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -44,7 +45,6 @@ class ModerationQueryController(
     private val getCounts: GetReportCountsUseCase,
     private val listActions: ListModerationActionsUseCase,
     private val cursors: CursorCodec,
-    private val targetCursors: TimeKindIdCursorCodec,
 ) {
     @GetMapping("/report-targets")
     suspend fun reportTargets(
@@ -63,9 +63,11 @@ class ModerationQueryController(
                 conditionsOf("targetType" to targetType, "restricted" to restrictedFilter?.toString()),
                 admin.adminId.toString(),
             )
-        val after = targetCursors.decode(cursor, scope, TARGET_KINDS)
+        val after = cursors.decode(cursor, scope, TARGET_KEY)
         val page = listTargets.list(ListReportTargetsQuery(admin, type, restrictedFilter, after, pageLimit))
-        return ok(PageResponse(page.items.map(AdminReportTargetSummaryResponse::from), page.next?.let { targetCursors.encode(scope, it) }))
+        return ok(
+            PageResponse(page.items.map(AdminReportTargetSummaryResponse::from), page.next?.let { cursors.encode(scope, TARGET_KEY, it) }),
+        )
     }
 
     @GetMapping("/reports")
@@ -89,8 +91,13 @@ class ModerationQueryController(
                 ),
                 admin.adminId.toString(),
             )
-        val page = listReports.list(ListReportsQuery(admin, type, targetId, ownerProfileId, cursors.decode(cursor, scope), pageLimit))
-        return ok(PageResponse(page.items.map(AdminReportSummaryResponse::from), page.next?.let { cursors.encode(scope, it) }))
+        val page =
+            listReports.list(
+                ListReportsQuery(admin, type, targetId, ownerProfileId, cursors.decode(cursor, scope, TimeIdCursorKey), pageLimit),
+            )
+        return ok(
+            PageResponse(page.items.map(AdminReportSummaryResponse::from), page.next?.let { cursors.encode(scope, TimeIdCursorKey, it) }),
+        )
     }
 
     @GetMapping("/reports/summary")
@@ -134,14 +141,16 @@ class ModerationQueryController(
                 admin.adminId.toString(),
             )
         val page =
-            listActions.list(ListModerationActionsQuery(admin, onlyActive, type, targetId, cursors.decode(cursor, scope), pageLimit))
+            listActions.list(
+                ListModerationActionsQuery(admin, onlyActive, type, targetId, cursors.decode(cursor, scope, TimeIdCursorKey), pageLimit),
+            )
         val items: List<Any> =
             if (onlyActive) {
                 page.items.map(ActiveModerationActionResponse::from)
             } else {
                 page.items.map { ModerationActionResponse.from(it.action) }
             }
-        return ok(PageResponse(items, page.next?.let { cursors.encode(scope, it) }))
+        return ok(PageResponse(items, page.next?.let { cursors.encode(scope, TimeIdCursorKey, it) }))
     }
 
     private fun targetTypeOf(value: String): ReportTargetType = ModerationApiValues.targetTypeOf(value) ?: throw invalid()
@@ -165,6 +174,6 @@ class ModerationQueryController(
         const val REPORT_TARGETS_ROUTE = "report-targets"
         const val REPORTS_ROUTE = "reports"
         const val MODERATION_ACTIONS_ROUTE = "moderation-actions"
-        val TARGET_KINDS = ReportTargetType.entries.map { it.name }.toSet()
+        val TARGET_KEY = TimeKindIdCursorKey(ReportTargetType.entries.map { it.name }.toSet())
     }
 }

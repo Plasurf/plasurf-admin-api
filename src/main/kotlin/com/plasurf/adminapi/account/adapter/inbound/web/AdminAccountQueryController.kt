@@ -12,6 +12,7 @@ import com.plasurf.adminapi.shared.error.ErrorKind
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.PageLimit
+import com.plasurf.adminapi.shared.page.TimeIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
 import jakarta.validation.Validator
@@ -48,8 +49,13 @@ class AdminAccountQueryController(
         val normalizedEmail = email?.let(::normalizeEmail)
         val pageLimit = PageLimit.parse(limit)
         val scope = CursorScope(ADMINS_ROUTE, listOfNotNull(normalizedEmail?.let { "email" to it }).toMap(), admin.adminId.toString())
-        val page = listAccounts.list(ListAdminAccountsQuery(admin, normalizedEmail, cursors.decode(cursor, scope), pageLimit))
-        return ok(PageResponse(page.items.map(AdminAccountSummaryResponse::from), page.next?.let { cursors.encode(scope, it) }))
+        val page =
+            listAccounts.list(
+                ListAdminAccountsQuery(admin, normalizedEmail, cursors.decode(cursor, scope, TimeIdCursorKey), pageLimit),
+            )
+        return ok(
+            PageResponse(page.items.map(AdminAccountSummaryResponse::from), page.next?.let { cursors.encode(scope, TimeIdCursorKey, it) }),
+        )
     }
 
     @GetMapping("/admins/{adminId}")
@@ -70,8 +76,12 @@ class AdminAccountQueryController(
         // 커서는 조회하는 관리자 ID에도 묶는다 (plasurf-docs design/api/admin.md "관리자 역할 이력 조회").
         val scope = CursorScope("$ROLE_ASSIGNMENTS_ROUTE:$adminId", emptyMap(), admin.adminId.toString())
         val page =
-            listRoleAssignments.list(ListAdminRoleAssignmentsQuery(admin, adminId, cursors.decode(cursor, scope), pageLimit))
-        return ok(PageResponse(page.items.map(AdminRoleAssignmentResponse::from), page.next?.let { cursors.encode(scope, it) }))
+            listRoleAssignments.list(
+                ListAdminRoleAssignmentsQuery(admin, adminId, cursors.decode(cursor, scope, TimeIdCursorKey), pageLimit),
+            )
+        return ok(
+            PageResponse(page.items.map(AdminRoleAssignmentResponse::from), page.next?.let { cursors.encode(scope, TimeIdCursorKey, it) }),
+        )
     }
 
     // 계약: "정규화한 이메일과 정확히 일치". 저장할 수 없는 문자는 바꾸지 않고 입력 오류이고(docs/conventions.md "입력 검증"),

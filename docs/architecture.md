@@ -78,7 +78,7 @@ flowchart LR
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |
-| `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 만들기·읽기), `TimeKindIdCursorCodec`(`TimeKindIdPosition`용), `PageResponse` |
+| `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
 - 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
@@ -105,8 +105,7 @@ flowchart LR
 | `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
 | `account/` 조회 | 관리자 목록·상세·역할 이력(`ListAdminAccountsUseCase`, `GetAdminAccountUseCase`, `ListAdminRoleAssignmentsUseCase`). 모두 `MANAGE_ADMINS` 권한을 대상 확인보다 먼저 본다. 목록은 한 페이지를 읽은 뒤 역할·초대 링크·관리자 참조를 ID 묶음으로 한 번씩 읽는다. `admin_accounts` 등은 `account` 자기 Exposed 정의로 읽는다(auth와 공유하지 않음) |
 | `account/` 역할 부여·해제 | `GrantAdminRoleUseCase`, `RevokeAdminRoleUseCase`. 대상 범위 규칙은 `account/domain/AdminRoleChangeRules`(순수)에 둔다. 서비스는 행위자와 대상 계정 행을 ID 순서로 잠그고 둘의 역할을 다시 읽어 판정한 뒤, 역할 행·초대 링크 폐기·감사 이벤트를 한 트랜잭션에서 쓴다 |
-| `taxonomy/` 카테고리·레이블 | `List`·`Create`·`UpdatePlaceCategoryUseCase`, `List`·`Create`·`UpdatePlaceLabelUseCase`. 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 코드 형식·아이콘 허용 목록은 `taxonomy/domain`, 필드별 오류(`VALIDATION_FAILED`·`TAXONOMY_INVALID`) 판정은 `adapter/inbound/web/TaxonomyInput`. 등록은 `ON CONFLICT DO NOTHING`으로 동시 등록도 `409`, 카테고리 비활성화는 행을 잠그고 대표 연결을 다시 센다. 코드 정렬은 `COLLATE "C"`(코드 포인트 순) |
-| `shared/page/web/SortKeyCursorCodec.kt` | 정렬 위치가 시각·ID가 아닌 목록의 커서. 봉투는 `CursorCodec`과 같고 위치를 문자열 맵으로 주고받으며, 값 검증은 목록을 가진 도메인의 inbound web 어댑터가 한다 |
+| `taxonomy/` 카테고리·레이블 | `List`·`Create`·`UpdatePlaceCategoryUseCase`, `List`·`Create`·`UpdatePlaceLabelUseCase`. 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 코드 형식·아이콘 허용 목록은 `taxonomy/domain`, 필드별 오류(`VALIDATION_FAILED`·`TAXONOMY_INVALID`) 판정은 `adapter/inbound/web/TaxonomyInput`. 등록은 `ON CONFLICT DO NOTHING`으로 동시 등록도 `409`, 카테고리 비활성화는 행을 잠그고 대표 연결을 다시 센다. 코드 정렬은 `COLLATE "C"`(코드 포인트 순). 커서 정렬 위치 규칙은 `adapter/inbound/web/TaxonomyCursorKeys` |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
 | `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |

@@ -4,8 +4,8 @@ import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.InvalidCursorException
 import com.plasurf.adminapi.shared.page.PageLimit
+import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import com.plasurf.adminapi.shared.page.web.SortKeyCursorCodec
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceCategoriesQuery
@@ -38,7 +38,7 @@ class PlaceCategoryController(
     private val listCategories: ListPlaceCategoriesUseCase,
     private val createCategory: CreatePlaceCategoryUseCase,
     private val updateCategory: UpdatePlaceCategoryUseCase,
-    private val cursors: SortKeyCursorCodec,
+    private val cursors: CursorCodec,
 ) {
     @GetMapping("/place-categories")
     suspend fun list(
@@ -48,11 +48,11 @@ class PlaceCategoryController(
     ): ResponseEntity<PageResponse<PlaceCategoryResponse>> {
         val pageLimit = PageLimit.parse(limit)
         val scope = CursorScope(ROUTE, emptyMap(), admin.adminId.toString())
-        val after = cursors.decode(cursor, scope, KEY_FIELDS)?.let(::positionOf)
+        val after = cursors.decode(cursor, scope, PlaceCategoryCursorKey)
         val page = listCategories.list(ListPlaceCategoriesQuery(admin, after, pageLimit))
         return respond(
             HttpStatus.OK,
-            PageResponse(page.items.map(PlaceCategoryResponse::from), page.next?.let { cursors.encode(scope, keyOf(it)) }),
+            PageResponse(page.items.map(PlaceCategoryResponse::from), page.next?.let { cursors.encode(scope, PlaceCategoryCursorKey, it) }),
         )
     }
 
@@ -99,16 +99,6 @@ class PlaceCategoryController(
         return respond(HttpStatus.OK, PlaceCategoryResponse.from(result))
     }
 
-    private fun keyOf(position: PlaceCategoryPosition) = mapOf(SORT_ORDER to position.sortOrder.toString(), CODE to position.code)
-
-    // 서버가 만든 값이 아니면 잘못된 커서다. 정수는 다시 문자열로 만들어 같은지 보고("+1", "01" 거절), 코드는 형식을 본다.
-    private fun positionOf(key: Map<String, String>): PlaceCategoryPosition {
-        val rawSortOrder = key.getValue(SORT_ORDER)
-        val sortOrder = rawSortOrder.toIntOrNull()?.takeIf { it.toString() == rawSortOrder } ?: throw InvalidCursorException()
-        val code = TaxonomyCode.parse(key.getValue(CODE)) ?: throw InvalidCursorException()
-        return PlaceCategoryPosition(sortOrder, code.value)
-    }
-
     private fun <T : Any> respond(
         status: HttpStatus,
         body: T,
@@ -116,8 +106,5 @@ class PlaceCategoryController(
 
     private companion object {
         const val ROUTE = "place-categories"
-        const val SORT_ORDER = "sortOrder"
-        const val CODE = "code"
-        val KEY_FIELDS = setOf(SORT_ORDER, CODE)
     }
 }

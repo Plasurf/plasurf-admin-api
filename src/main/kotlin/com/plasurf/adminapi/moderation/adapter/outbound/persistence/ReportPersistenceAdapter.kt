@@ -138,7 +138,7 @@ class ReportPersistenceAdapter : LoadReportsPort {
 
     private fun typeIs(type: ReportTargetType) = SqlPart("s.target_type = ?", listOf(text(type.name)))
 
-    // 커서의 kind는 TimeKindIdCursorCodec이 ReportTargetType 이름인지 확인했다. 순위로 바꿔 정렬과 같은 식으로 비교한다.
+    // 커서의 kind는 컨트롤러의 TimeKindIdCursorKey가 ReportTargetType 이름인지 확인했다. 순위로 바꿔 정렬과 같은 식으로 비교한다.
     private fun after(position: TimeKindIdPosition): SqlPart {
         val rank = ModerationSql.targetTypeRank(ReportTargetType.valueOf(position.kind))
         val rankSql = ModerationSql.targetTypeRankSql("g.target_type")
