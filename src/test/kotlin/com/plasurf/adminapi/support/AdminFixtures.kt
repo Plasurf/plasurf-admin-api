@@ -11,13 +11,18 @@ import com.plasurf.adminapi.shared.auth.AdminRole
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.TextColumnType
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.insertIgnore
+import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
+import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.r2dbc.update
 import java.security.SecureRandom
@@ -166,6 +171,95 @@ class AdminFixtures(
         return id
     }
 
+    /**
+     * DB 전체에 하나뿐인 활성 OWNER 계정. 없으면 만들고 있으면 그 계정을 쓴다. OWNER 말고 다른 역할은 넣지 않는다.
+     * 여러 테스트가 같은 계정을 쓰므로 OWNER 계정의 다른 역할(SUPERADMIN)은 테스트마다 필요한 상태로 맞춘다.
+     */
+    suspend fun activeOwner(): CreatedAdmin {
+        val existing =
+            suspendTransaction(db = database) {
+                AdminRoleAssignmentsTable
+                    .select(AdminRoleAssignmentsTable.adminAccountId)
+                    .where {
+                        (AdminRoleAssignmentsTable.roleCode eq AdminRole.OWNER.name) and AdminRoleAssignmentsTable.revokedAt.isNull()
+                    }.toList()
+                    .singleOrNull()
+                    ?.get(AdminRoleAssignmentsTable.adminAccountId)
+                    ?.let { ownerId ->
+                        val email =
+                            AdminAccountsTable
+                                .select(AdminAccountsTable.email)
+                                .where { AdminAccountsTable.id eq ownerId }
+                                .single()[AdminAccountsTable.email]
+                        CreatedAdmin(ownerId, email)
+                    }
+            }
+        if (existing != null) return existing
+        val owner = createAdmin(activeRoles = emptySet(), emailLocalPart = "owner")
+        suspendTransaction(db = database) {
+            AdminRoleAssignmentsTable.insert {
+                it[AdminRoleAssignmentsTable.id] = UUID.randomUUID()
+                it[adminAccountId] = owner.id
+                it[roleCode] = AdminRole.OWNER.name
+                it[grantedAt] =
+                    Instant
+                        .now()
+                        .minusSeconds(3600)
+                        .truncatedTo(ChronoUnit.MICROS)
+                        .utc()
+            }
+        }
+        return owner
+    }
+
+    /** 계정의 역할 부여·해제 이력 전체. */
+    suspend fun roleAssignmentsOf(adminId: UUID): List<StoredAssignment> =
+        suspendTransaction(db = database) {
+            AdminRoleAssignmentsTable
+                .selectAll()
+                .where { AdminRoleAssignmentsTable.adminAccountId eq adminId }
+                .toList()
+                .map {
+                    StoredAssignment(
+                        id = it[AdminRoleAssignmentsTable.id],
+                        roleCode = it[AdminRoleAssignmentsTable.roleCode],
+                        grantedBy = it[AdminRoleAssignmentsTable.grantedByAdminId],
+                        grantedAt = it[AdminRoleAssignmentsTable.grantedAt].toInstant(),
+                        revokedBy = it[AdminRoleAssignmentsTable.revokedByAdminId],
+                        revokedAt = it[AdminRoleAssignmentsTable.revokedAt]?.toInstant(),
+                    )
+                }
+        }
+
+    suspend fun tokenRevokedAt(tokenId: UUID): Instant? =
+        suspendTransaction(db = database) {
+            AdminTokensTable
+                .select(AdminTokensTable.revokedAt)
+                .where { AdminTokensTable.id eq tokenId }
+                .single()[AdminTokensTable.revokedAt]
+                ?.toInstant()
+        }
+
+    /** 대상 관리자 계정에 대해 남긴 감사 이벤트. payload는 JSON 문자열이다. */
+    suspend fun auditEventsFor(adminId: UUID): List<StoredAuditEvent> =
+        suspendTransaction(db = database) {
+            TransactionManager
+                .current()
+                .exec(
+                    "SELECT event_type, payload::text, occurred_at FROM audit_outbox " +
+                        "WHERE payload->'target'->>'id' = ? ORDER BY occurred_at",
+                    listOf(TextColumnType() to adminId.toString()),
+                ) { row ->
+                    StoredAuditEvent(
+                        type = row.get(0, String::class.java)!!,
+                        payload = row.get(1, String::class.java)!!,
+                        occurredAt = row.get(2, OffsetDateTime::class.java)!!.toInstant(),
+                    )
+                }?.toList()
+                .orEmpty()
+                .filterNotNull()
+        }
+
     /** 세션 행을 넣고 브라우저에 줄 토큰 원문을 돌려준다. */
     suspend fun createSession(
         adminId: UUID,
@@ -234,6 +328,21 @@ class AdminFixtures(
     data class CreatedAdmin(
         val id: UUID,
         val email: String,
+    )
+
+    data class StoredAssignment(
+        val id: UUID,
+        val roleCode: String,
+        val grantedBy: UUID?,
+        val grantedAt: Instant,
+        val revokedBy: UUID?,
+        val revokedAt: Instant?,
+    )
+
+    data class StoredAuditEvent(
+        val type: String,
+        val payload: String,
+        val occurredAt: Instant,
     )
 
     data class CreatedSession(
