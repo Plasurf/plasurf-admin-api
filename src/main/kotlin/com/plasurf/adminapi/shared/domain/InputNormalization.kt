@@ -31,6 +31,37 @@ object InputNormalization {
      */
     fun email(raw: String): String = stripWhitespace(raw).lowercase(Locale.ROOT)
 
+    /**
+     * UTF-8로 저장할 수 없는 문자(널 문자 U+0000, 짝이 없는 서로게이트)가 있는지 확인한다.
+     *
+     * 계약은 이런 문자를 바꾸거나 지우지 않고 입력 오류로 처리하라고 한다 (plasurf-docs policies/product-policy.md
+     * "공통 입력 기준"). 그래서 정리 함수가 몰래 지우지 않고, 기능이 이 검사에 걸리면 `400`으로 응답한다.
+     * 정상적인 상위·하위 서로게이트 쌍(이모지 같은 보충 평면 문자)은 허용한다. PostgreSQL `text`는 널 문자를 저장하지 못해,
+     * 검사하지 않으면 저장 단계에서 서버 오류가 된다.
+     */
+    fun hasUnstorableCharacter(raw: String): Boolean {
+        var index = 0
+        while (index < raw.length) {
+            val char = raw[index]
+            when {
+                char == '\u0000' -> {
+                    return true
+                }
+
+                Character.isHighSurrogate(char) -> {
+                    if (index + 1 >= raw.length || !Character.isLowSurrogate(raw[index + 1])) return true
+                    index++
+                }
+
+                Character.isLowSurrogate(char) -> {
+                    return true
+                }
+            }
+            index++
+        }
+        return false
+    }
+
     /** 유니코드 코드 포인트 수. 조합 이모지는 여러 코드 포인트로 센다 (계약 그대로). */
     fun codePointLength(value: String): Int = value.codePointCount(0, value.length)
 

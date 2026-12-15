@@ -61,6 +61,27 @@ class InputNormalizationTest {
     }
 
     @Test
+    @DisplayName("널 문자와 짝이 없는 서로게이트는 저장할 수 없는 문자로 판정한다")
+    fun detectsUnstorableCharacters() {
+        assertThat(InputNormalization.hasUnstorableCharacter("이름\u0000")).isTrue()
+        assertThat(InputNormalization.hasUnstorableCharacter("끝에 상위만 \uD83D")).isTrue() // 하위 서로게이트 없음
+        assertThat(InputNormalization.hasUnstorableCharacter("\uD83D중간")).isTrue() // 상위 뒤에 일반 문자
+        assertThat(InputNormalization.hasUnstorableCharacter("\uDC4D하위만")).isTrue() // 앞에 상위 없음
+        assertThat(InputNormalization.hasUnstorableCharacter("\uDC4D\uD83D")).isTrue() // 순서가 뒤바뀐 쌍
+    }
+
+    @Test
+    @DisplayName("이모지 같은 보충 평면 문자와 일반 텍스트는 저장할 수 있는 문자로 판정하고 입력을 바꾸지 않는다")
+    fun allowsSupplementaryCharactersAndPlainText() {
+        val thumbsUpWithSkinTone = "\uD83D\uDC4D\uD83C\uDFFD" // 엄지 + 피부색 수정자
+        val raw = "관리자 메모 $thumbsUpWithSkinTone\n두 번째 줄"
+
+        assertThat(InputNormalization.hasUnstorableCharacter(raw)).isFalse()
+        assertThat(InputNormalization.hasUnstorableCharacter("")).isFalse()
+        assertThat(raw).isEqualTo("관리자 메모 $thumbsUpWithSkinTone\n두 번째 줄")
+    }
+
+    @Test
     @DisplayName("이메일은 앞뒤 공백을 지우고 서버 로케일과 관계없이 소문자로 바꾼다")
     fun emailIsTrimmedAndLowercasedWithRootLocale() {
         val original = Locale.getDefault()
