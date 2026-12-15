@@ -78,7 +78,7 @@ flowchart LR
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |
-| `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 만들기·읽기), `PageResponse` |
+| `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 만들기·읽기), `TimeKindIdCursorCodec`(`TimeKindIdPosition`용), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
 - 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
