@@ -111,7 +111,8 @@
   | `UNAVAILABLE` | 503 |
 
 - `shared/adapter/inbound/web`의 `ApiErrorHandler`가 업무 예외, 라우팅·입력 오류(404·405·406·415, 본문 해석 실패), 예상하지 못한 예외를 바꾸고, 보안 필터의 인증 실패와 접근 거절은 `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`가 맡는다. 셋 다 `ErrorResponseWriter`로 쓰므로 본문, `X-Request-Id`, `Cache-Control: private, no-store`가 같다.
-- 기능별 오류가 없을 때 쓰는 공통 코드는 `CommonError`에 모은다. 계약에 정해진 것은 `VALIDATION_FAILED`, `SESSION_UNAVAILABLE`이고, 나머지(`FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`)는 계약에 코드가 없어 plasurf-api처럼 HTTP 상태 이름으로 정했다(`CONTRACT-GAP(#3)`).
+- 기능별 오류가 없을 때 쓰는 공통 코드는 `CommonError`에 모은다. 값은 계약의 상태별 공통 코드다(`VALIDATION_FAILED`, `SESSION_UNAVAILABLE`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`). [오류와 재시도](../plasurf-docs/design/api/README.md#오류와-재시도) 같은 상태에 API별 코드가 정해져 있으면(예: `404 LINK_INVALID`) 그 값을 `DomainException`으로 던진다.
+- `405`는 `Allow` 헤더가 필수다. 공통 처리기가 프레임워크 예외의 헤더를 그대로 옮긴다.
 - 프레임워크 단계의 입력 오류(본문 해석 실패, 필수 값 누락, 타입 불일치)는 `fieldErrors` 없이 `400 VALIDATION_FAILED`로 응답한다. 필드별 코드는 계약에 정해진 업무 검증에서만 보낸다.
 - 문구(`message`)는 서버가 정하는 표시 문구이고 "~습니다"로 쓴다. 웹은 `code`로 분기한다.
 - `message`와 로그에 내부 원인(SQL, 스택, 외부 서비스 응답)을 노출하지 않는다.
