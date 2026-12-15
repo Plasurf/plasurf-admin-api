@@ -1,0 +1,465 @@
+package com.plasurf.adminapi.taxonomy.adapter.inbound.web
+
+import com.plasurf.adminapi.shared.auth.AdminRole
+import com.plasurf.adminapi.support.AdminFixtures
+import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.TaxonomyFixtures
+import com.plasurf.adminapi.support.TaxonomyFixtures.Companion.uniqueCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.HttpMethod
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+// 카테고리 목록·등록·수정을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
+// plasurf-docs design/api/admin.md "카테고리 목록 조회", "카테고리 등록", "카테고리 수정", "카테고리 아이콘 코드",
+// "분류 코드 형식과 오류", "분류 사용 장소 수", openapi/admin/taxonomy.yaml, CONTRACT-GAP(#51)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class PlaceCategoryApiTest {
+    @LocalServerPort
+    private var port: Int = 0
+
+    @Autowired
+    private lateinit var database: R2dbcDatabase
+
+    @Autowired
+    private lateinit var jsonMapper: JsonMapper
+
+    private val admins by lazy { AdminFixtures(database) }
+    private val taxonomy by lazy { TaxonomyFixtures(database) }
+    private val api by lazy { TaxonomyApiClient(port, jsonMapper) }
+
+    private val superadminToken by lazy { sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id) }
+
+    private fun sessionOf(adminId: UUID): String {
+        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
+    }
+
+    private fun create(
+        body: String,
+        token: String = superadminToken,
+    ) = api.success(201, HttpMethod.POST, "/api/v1/place-categories", token, body)
+
+    private fun update(
+        code: String,
+        body: String,
+        token: String = superadminToken,
+    ) = api.success(200, HttpMethod.PATCH, "/api/v1/place-categories/$code", token, body)
+
+    private fun createError(
+        body: String,
+        status: Int,
+        code: String,
+    ) = api.error(status, code, HttpMethod.POST, "/api/v1/place-categories", superadminToken, body)
+
+    private fun updateError(
+        path: String,
+        body: String,
+        status: Int,
+        code: String,
+    ) = api.error(status, code, HttpMethod.PATCH, "/api/v1/place-categories/$path", superadminToken, body)
+
+    private fun stored(code: String) = runBlocking { taxonomy.storedCategory(code) }
+
+    private fun assertCategory(
+        body: JsonNode,
+        code: String,
+        name: String,
+        active: Boolean,
+        sortOrder: Int,
+        iconCode: String,
+        placeCount: Int,
+        primaryPlaceCount: Int,
+    ) {
+        assertThat(body.propertyNames().asSequence().toSet())
+            .containsExactlyInAnyOrder("code", "name", "active", "sortOrder", "iconCode", "placeCount", "primaryPlaceCount")
+        assertThat(body["code"].asString()).isEqualTo(code)
+        assertThat(body["name"].asString()).isEqualTo(name)
+        assertThat(body["active"].asBoolean()).isEqualTo(active)
+        assertThat(body["sortOrder"].asInt()).isEqualTo(sortOrder)
+        assertThat(body["iconCode"].asString()).isEqualTo(iconCode)
+        assertThat(body["placeCount"].asInt()).isEqualTo(placeCount)
+        assertThat(body["primaryPlaceCount"].asInt()).isEqualTo(primaryPlaceCount)
+    }
+
+    @Test
+    @DisplayName("목록은 sortOrder, code(코드 포인트 순) 오름차순이고 nextCursor로 빠짐없이 이어 읽는다")
+    fun listsInSortOrderThenCodePointOrder() {
+        // 다른 테스트의 카테고리도 섞여 있어, 이 테스트가 만든 코드만 골라 순서를 본다. sortOrder는 다른 테스트와 겹치지 않게 고른다.
+        val base = 1_000_000 + (0 until 1_000_000).random()
+        val prefix = uniqueCode()
+        // 기본 정렬 규칙(en_US)은 _를 무시해 "_z"를 "a" 뒤에 두지만, 코드 포인트 순서는 '1' < '_' < 'a'다.
+        val sameOrder = listOf("${prefix}1", "${prefix}_z", "${prefix}a")
+        val first = "${prefix}zz"
+        val last = "${prefix}0"
+        runBlocking {
+            taxonomy.createCategory(code = last, sortOrder = base + 2)
+            sameOrder.reversed().forEach { taxonomy.createCategory(code = it, sortOrder = base + 1) }
+            taxonomy.createCategory(code = first, sortOrder = base)
+        }
+
+        val mine = setOf(first, last) + sameOrder
+        listOf(1, 2, 100).forEach { limit ->
+            val codes = api.allCodes("/api/v1/place-categories", superadminToken, limit)
+            assertThat(codes).doesNotHaveDuplicates()
+            assertThat(codes.filter { it in mine }).`as`("limit=$limit").containsExactly(first, *sameOrder.toTypedArray(), last)
+        }
+    }
+
+    @Test
+    @DisplayName("placeCount는 부여된 장소 수(폐업·휴업 포함), primaryPlaceCount는 그중 대표로 쓰는 장소 수이고 연결이 없으면 0이다")
+    fun countsPlacesUsingCategory() {
+        val used = uniqueCode()
+        val unused = uniqueCode()
+        val sortOrder = 2_000_000 + (0 until 1_000_000).random()
+        runBlocking {
+            val usedId = taxonomy.createCategory(code = used, sortOrder = sortOrder, iconCode = "book")
+            taxonomy.createCategory(code = unused, sortOrder = sortOrder, active = false)
+            val other = taxonomy.createCategory()
+            listOf("OPERATING", "CLOSED", "TEMPORARILY_CLOSED").forEach { status ->
+                val place = taxonomy.createPlace(status)
+                taxonomy.assignCategory(place, usedId, primary = status != "OPERATING")
+            }
+            // 다른 카테고리를 대표로 쓰고 이 카테고리는 일반으로만 쓰는 장소
+            val place = taxonomy.createPlace()
+            taxonomy.assignCategory(place, other, primary = true)
+            taxonomy.assignCategory(place, usedId, primary = false)
+        }
+
+        val items = allItems()
+        assertCategory(items.getValue(used), used, "카테고리", true, sortOrder, "book", placeCount = 4, primaryPlaceCount = 2)
+        assertCategory(items.getValue(unused), unused, "카테고리", false, sortOrder, "coffee", placeCount = 0, primaryPlaceCount = 0)
+    }
+
+    @Test
+    @DisplayName("등록하면 201과 카테고리를 돌려주고, sortOrder를 생략하면 0, active를 생략하면 true다")
+    fun createsCategory() {
+        val code = uniqueCode("_x")
+        val body = create("""{"code":"$code","name":"  카페 ","iconCode":"coffee"}""")
+
+        // name은 앞뒤 공백을 지우고 저장한다(공통 입력 기준).
+        assertCategory(body, code, "카페", true, 0, "coffee", 0, 0)
+        val stored = stored(code)!!
+        assertThat(stored.name).isEqualTo("카페")
+        assertThat(stored.sortOrder).isZero()
+        assertThat(stored.active).isTrue()
+        assertThat(stored.updatedAt).isEqualTo(stored.createdAt)
+        assertThat(allItems()).containsKey(code)
+
+        val explicit = uniqueCode()
+        val explicitBody = create("""{"code":"$explicit","name":"공원","iconCode":"trees","sortOrder":-3,"active":false}""")
+        assertCategory(explicitBody, explicit, "공원", false, -3, "trees", 0, 0)
+    }
+
+    @Test
+    @DisplayName("본문 code가 없거나 문자열이 아니면 VALIDATION_FAILED와 code 오류, 형식이 틀리면 TAXONOMY_INVALID와 code·FORMAT이다")
+    fun rejectsInvalidBodyCode() {
+        assertThat(api.fieldErrors(createError("""{"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
+            .containsExactly("code:REQUIRED")
+        assertThat(api.fieldErrors(createError("""{"code":null,"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
+            .containsExactly("code:REQUIRED")
+        listOf("123", "true", "[\"cafe\"]", "{}").forEach { code ->
+            assertThat(api.fieldErrors(createError("""{"code":$code,"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
+                .`as`(code)
+                .containsExactly("code:FORMAT")
+        }
+        // 입력값 그대로 검사한다. 공백을 지우거나 소문자로 바꾸지 않는다.
+        listOf("a", "Cafe", "1cafe", "_cafe", "ca-fe", " cafe", "cafe ", "카페", "", "a".repeat(33), "ca\\u0000fe").forEach { code ->
+            val error = createError("""{"code":"$code","name":"카페","iconCode":"coffee"}""", 400, "TAXONOMY_INVALID")
+            assertThat(api.fieldErrors(error)).`as`(code).containsExactly("code:FORMAT")
+        }
+        // 경계: 2자와 32자는 받는다.
+        // 2자 코드는 겹치기 쉬워 이 테스트만 쓰는 고정 값이다. 테스트 DB는 JVM마다 새로 만든다.
+        assertThat(create("""{"code":"zq","name":"카페","iconCode":"coffee"}""")["code"].asString()).isEqualTo("zq")
+        val longest = uniqueCode().padEnd(32, '_')
+        assertThat(create("""{"code":"$longest","name":"카페","iconCode":"coffee"}""")["code"].asString()).isEqualTo(longest)
+    }
+
+    @Test
+    @DisplayName("같은 코드가 있으면 비활성 카테고리라도 409 CODE_DUPLICATE와 code·DUPLICATE이고 기존 값을 바꾸지 않는다")
+    fun rejectsDuplicateCode() {
+        val code = uniqueCode()
+        runBlocking { taxonomy.createCategory(code = code, name = "기존", active = false) }
+
+        val error = createError("""{"code":"$code","name":"새 이름","iconCode":"wine"}""", 409, "CODE_DUPLICATE")
+
+        assertThat(api.fieldErrors(error)).containsExactly("code:DUPLICATE")
+        assertThat(stored(code)!!.name).isEqualTo("기존")
+    }
+
+    @Test
+    @DisplayName("같은 코드를 동시에 등록하면 한쪽만 201이고 다른 쪽은 409 CODE_DUPLICATE다")
+    fun concurrentCreateOfSameCodeConflicts() {
+        val code = uniqueCode()
+        val body = """{"code":"$code","name":"카페","iconCode":"coffee"}"""
+        val token = superadminToken
+
+        val statuses =
+            runBlocking(Dispatchers.IO) {
+                (1..4)
+                    .map {
+                        async {
+                            api
+                                .call(HttpMethod.POST, "/api/v1/place-categories", token, body)
+                                .expectBody()
+                                .returnResult()
+                                .status
+                                .value()
+                        }
+                    }.awaitAll()
+            }
+
+        assertThat(statuses.sorted()).containsExactly(201, 409, 409, 409)
+    }
+
+    @Test
+    @DisplayName("iconCode를 등록에서 생략하거나 허용 목록 밖의 값을 보내면 TAXONOMY_INVALID와 iconCode 오류다")
+    fun rejectsInvalidIcon() {
+        val code = uniqueCode()
+        assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페"}""", 400, "TAXONOMY_INVALID")))
+            .containsExactly("iconCode:REQUIRED")
+        assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페","iconCode":null}""", 400, "TAXONOMY_INVALID")))
+            .containsExactly("iconCode:REQUIRED")
+        listOf("\"heart\"", "\"Coffee\"", "\"\"", "1", "true").forEach { icon ->
+            assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페","iconCode":$icon}""", 400, "TAXONOMY_INVALID")))
+                .`as`(icon)
+                .containsExactly("iconCode:INVALID")
+        }
+        // 코드 형식과 아이콘이 함께 틀리면 둘 다 알린다.
+        assertThat(api.fieldErrors(createError("""{"code":"Bad","name":"카페","iconCode":"heart"}""", 400, "TAXONOMY_INVALID")))
+            .containsExactlyInAnyOrder("code:FORMAT", "iconCode:INVALID")
+        assertThat(stored(code)).isNull()
+    }
+
+    @Test
+    @DisplayName("name·sortOrder·active의 형식이 틀리면 fieldErrors 없는 VALIDATION_FAILED이고, TAXONOMY_INVALID보다 먼저다")
+    fun rejectsMalformedFields() {
+        val code = uniqueCode()
+        listOf(
+            """{"code":"$code","iconCode":"coffee"}""",
+            """{"code":"$code","name":null,"iconCode":"coffee"}""",
+            """{"code":"$code","name":"   ","iconCode":"coffee"}""",
+            """{"code":"$code","name":123,"iconCode":"coffee"}""",
+            """{"code":"$code","name":"카\u0000페","iconCode":"coffee"}""".replace("\u0000", "\\u0000"),
+            """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":null}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":"1"}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":1.5}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":2147483648}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","active":null}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","active":"true"}""",
+            """{"code":"$code","name":"카페","iconCode":"coffee","active":1}""",
+            // 형식 오류와 업무 검증 오류가 함께 있으면 형식 오류만 알린다.
+            """{"code":"Bad","name":"   ","iconCode":"heart"}""",
+        ).forEach { body ->
+            assertThat(api.fieldErrors(createError(body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty()
+        }
+        listOf("", "[]", "\"cafe\"", "{").forEach { body -> createError(body, 400, "VALIDATION_FAILED") }
+        assertThat(stored(code)).isNull()
+    }
+
+    @Test
+    @DisplayName("수정은 보낸 필드만 바꾸고 생략한 필드는 유지하며, 갱신된 카테고리와 사용 장소 수를 돌려준다")
+    fun updatesOnlyGivenFields() {
+        val code = uniqueCode()
+        runBlocking {
+            val id = taxonomy.createCategory(code = code, name = "카페", iconCode = "coffee", sortOrder = 3)
+            taxonomy.assignCategory(taxonomy.createPlace(), id, primary = true)
+        }
+        val createdAt = stored(code)!!.createdAt
+
+        assertCategory(update(code, """{"name":" 카페·디저트 "}"""), code, "카페·디저트", true, 3, "coffee", 1, 1)
+        assertCategory(update(code, """{"iconCode":"palette","sortOrder":7}"""), code, "카페·디저트", true, 7, "palette", 1, 1)
+        assertCategory(update(code, "{}"), code, "카페·디저트", true, 7, "palette", 1, 1)
+
+        val stored = stored(code)!!
+        assertThat(stored.name).isEqualTo("카페·디저트")
+        assertThat(stored.iconCode).isEqualTo("palette")
+        assertThat(stored.sortOrder).isEqualTo(7)
+        assertThat(stored.updatedAt).isAfter(createdAt)
+    }
+
+    @Test
+    @DisplayName("대표로 쓰는 장소가 있으면 비활성화는 409 CATEGORY_STILL_PRIMARY와 affectedPlaceCount이고 아무것도 바꾸지 않는다")
+    fun rejectsDeactivatingPrimaryCategory() {
+        val code = uniqueCode()
+        runBlocking {
+            val id = taxonomy.createCategory(code = code, name = "카페")
+            taxonomy.assignCategory(taxonomy.createPlace(), id, primary = true)
+            taxonomy.assignCategory(taxonomy.createPlace("CLOSED"), id, primary = true)
+            taxonomy.assignCategory(taxonomy.createPlace(), id, primary = false)
+        }
+
+        val error = updateError(code, """{"active":false,"name":"바뀌면 안 됨"}""", 409, "CATEGORY_STILL_PRIMARY")
+
+        assertThat(error["details"]["affectedPlaceCount"].asInt()).isEqualTo(2)
+        assertThat(stored(code)!!.active).isTrue()
+        assertThat(stored(code)!!.name).isEqualTo("카페")
+        // 활성 유지(active: true)나 active 생략은 대표 연결과 관계없이 처리한다.
+        assertThat(update(code, """{"active":true}""")["active"].asBoolean()).isTrue()
+    }
+
+    @Test
+    @DisplayName("일반 연결만 있으면 비활성화하고 기존 연결은 유지한다. 다시 활성화할 수 있다")
+    fun deactivatesCategoryWithoutPrimaryPlaces() {
+        val code = uniqueCode()
+        runBlocking {
+            val id = taxonomy.createCategory(code = code)
+            taxonomy.assignCategory(taxonomy.createPlace(), id, primary = false)
+        }
+
+        assertCategory(update(code, """{"active":false}"""), code, "카테고리", false, 0, "coffee", 1, 0)
+        assertThat(stored(code)!!.active).isFalse()
+        assertCategory(update(code, """{"active":true}"""), code, "카테고리", true, 0, "coffee", 1, 0)
+    }
+
+    @Test
+    @DisplayName("수정 경로의 형식이 틀리면 VALIDATION_FAILED와 categoryCode·FORMAT, 형식이 맞고 없으면 404 NOT_FOUND다")
+    fun rejectsInvalidPathCode() {
+        listOf("Cafe", "a", "1cafe", "ca-fe", "a".repeat(33), "%20cafe").forEach { path ->
+            assertThat(api.fieldErrors(updateError(path, """{"name":"카페"}""", 400, "VALIDATION_FAILED")))
+                .`as`(path)
+                .containsExactly("categoryCode:FORMAT")
+        }
+        updateError(uniqueCode(), """{"name":"카페"}""", 404, "NOT_FOUND")
+    }
+
+    @Test
+    @DisplayName("수정 본문에서 null이나 타입이 틀린 값은 VALIDATION_FAILED, 허용하지 않는 iconCode(null 포함)는 TAXONOMY_INVALID다")
+    fun rejectsInvalidUpdateBody() {
+        val code = uniqueCode()
+        runBlocking { taxonomy.createCategory(code = code, name = "카페") }
+
+        listOf(
+            """{"name":null}""",
+            """{"name":""}""",
+            """{"name":1}""",
+            """{"sortOrder":null}""",
+            """{"sortOrder":"1"}""",
+            """{"active":null}""",
+            """{"active":"false"}""",
+        ).forEach { body -> assertThat(api.fieldErrors(updateError(code, body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty() }
+        listOf("null", "\"heart\"", "1").forEach { icon ->
+            assertThat(api.fieldErrors(updateError(code, """{"iconCode":$icon}""", 400, "TAXONOMY_INVALID")))
+                .`as`(icon)
+                .containsExactly("iconCode:INVALID")
+        }
+        assertThat(stored(code)!!.name).isEqualTo("카페")
+    }
+
+    // 권한을 대상 존재보다 먼저 봐서, 권한 없는 관리자에게 코드가 있는지가 403과 404의 차이로 드러나지 않는다.
+    @Test
+    @DisplayName("SUPERADMIN이 아니면(OWNER만 가진 관리자 포함) 목록·등록·수정이 대상이 있든 없든 403 FORBIDDEN이고 바꾸지 않는다")
+    fun withoutSuperadminIsForbidden() {
+        val existing = uniqueCode()
+        runBlocking { taxonomy.createCategory(code = existing, name = "카페") }
+        val noRole = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val owner = runBlocking { admins.activeOwner() }.id
+        val newCode = uniqueCode()
+
+        listOf(noRole).plus(ownerIfOnlyOwner(owner)).forEach { token ->
+            api.error(403, "FORBIDDEN", HttpMethod.GET, "/api/v1/place-categories", token)
+            api.error(
+                403,
+                "FORBIDDEN",
+                HttpMethod.POST,
+                "/api/v1/place-categories",
+                token,
+                """{"code":"$newCode","name":"카페","iconCode":"coffee"}""",
+            )
+            api.error(403, "FORBIDDEN", HttpMethod.PATCH, "/api/v1/place-categories/$existing", token, """{"name":"바꿈"}""")
+            api.error(403, "FORBIDDEN", HttpMethod.PATCH, "/api/v1/place-categories/${uniqueCode()}", token, """{"name":"바꿈"}""")
+        }
+        assertThat(stored(newCode)).isNull()
+        assertThat(stored(existing)!!.name).isEqualTo("카페")
+    }
+
+    @Test
+    @DisplayName("Origin이 없으면 등록과 수정은 403 FORBIDDEN이다")
+    fun stateChangesRequireOrigin() {
+        val code = uniqueCode()
+        runBlocking { taxonomy.createCategory(code = code) }
+
+        api
+            .call(
+                HttpMethod.POST,
+                "/api/v1/place-categories",
+                superadminToken,
+                """{"code":"${uniqueCode()}","name":"카페","iconCode":"coffee"}""",
+                null,
+            ).expectStatus()
+            .isForbidden
+        api
+            .call(HttpMethod.PATCH, "/api/v1/place-categories/$code", superadminToken, """{"name":"바꿈"}""", null)
+            .expectStatus()
+            .isForbidden
+        assertThat(stored(code)!!.name).isEqualTo("카테고리")
+    }
+
+    @Test
+    @DisplayName("limit가 범위 밖이면 VALIDATION_FAILED, 잘못되거나 다른 관리자·다른 목록의 커서는 INVALID_CURSOR다")
+    fun rejectsInvalidPageInput() {
+        runBlocking { repeat(2) { taxonomy.createCategory() } }
+        runBlocking { repeat(2) { taxonomy.createLabel() } }
+        val cursor = api.success(200, HttpMethod.GET, "/api/v1/place-categories?limit=1", superadminToken)["nextCursor"].asString()
+        val labelCursor = api.success(200, HttpMethod.GET, "/api/v1/place-labels?limit=1", superadminToken)["nextCursor"].asString()
+        val otherToken = sessionOf(runBlocking { admins.createAdmin() }.id)
+
+        listOf("0", "101", "1.5", "x").forEach { limit ->
+            api.error(400, "VALIDATION_FAILED", HttpMethod.GET, "/api/v1/place-categories?limit=$limit", superadminToken)
+        }
+        listOf(
+            "garbage" to superadminToken,
+            cursor to otherToken,
+            labelCursor to superadminToken,
+        ).forEach { (value, token) ->
+            api.error(400, "INVALID_CURSOR", HttpMethod.GET, "/api/v1/place-categories?cursor=${api.encode(value)}", token)
+        }
+        // 같은 관리자·같은 목록의 커서는 limit을 바꿔도 이어 읽는다.
+        api.success(200, HttpMethod.GET, "/api/v1/place-categories?limit=5&cursor=${api.encode(cursor)}", superadminToken)
+    }
+
+    private fun allItems(): Map<String, JsonNode> {
+        val items = mutableMapOf<String, JsonNode>()
+        var cursor: String? = null
+        do {
+            val page =
+                api.success(
+                    200,
+                    HttpMethod.GET,
+                    "/api/v1/place-categories?limit=100" + (cursor?.let { "&cursor=${api.encode(it)}" } ?: ""),
+                    superadminToken,
+                )
+            (0 until page["items"].size()).forEach { items[page["items"][it]["code"].asString()] = page["items"][it] }
+            cursor = page["nextCursor"].takeUnless { it.isNull }?.asString()
+        } while (cursor != null)
+        return items
+    }
+
+    /** 공유 OWNER 계정은 다른 테스트에서 SUPERADMIN을 받았을 수 있다. OWNER만 가진 경우에만 권한 없음 확인에 쓴다. */
+    private fun ownerIfOnlyOwner(ownerId: UUID): List<String> {
+        val active = runBlocking { admins.roleAssignmentsOf(ownerId) }.filter { it.revokedAt == null }.map { it.roleCode }
+        return if (active == listOf(AdminRole.OWNER.name)) listOf(sessionOf(ownerId)) else emptyList()
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun database(registry: DynamicPropertyRegistry) = PostgresTestDatabase.registerR2dbc(registry)
+    }
+}
