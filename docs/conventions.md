@@ -54,7 +54,12 @@
 - JSON 필드는 lowerCamelCase다. 선택 필드의 `null`과 생략은 계약에서 구분하는 경우가 있으므로 부분 수정 DTO에서 둘을 구분해 처리한다. [부분 갱신 규칙](../plasurf-docs/design/api/README.md#공통-형식)
 - API 열거값은 소문자 카멜(`invited`, `restrictVisibility`), DB 값은 대문자 스네이크(`INVITED`)다. 변환은 inbound web 어댑터에서 한다.
 - 식별자는 UUID, 시각은 `Instant`로 다루고 응답에서는 UTC ISO-8601 문자열로 내보낸다. 날짜만 있는 값은 `LocalDate`다.
-- 목록은 `{ items, nextCursor }`를 반환한다. 커서는 불투명한 문자열로 만들고 정렬 값과 조회 조건을 함께 담아 검증한다. [페이지 조회](../plasurf-docs/design/api/README.md#페이지-조회)
+- 목록은 `{ items, nextCursor }`를 반환한다. [페이지 조회](../plasurf-docs/design/api/README.md#페이지-조회)
+  - `limit`는 문자열로 받아 `shared/page/PageLimit.parse`로 바꾼다(1~100, 기본 20, 그 밖은 `400 VALIDATION_FAILED`).
+  - 커서는 API 개념이라 inbound web 어댑터에서 `shared/page/web/CursorCodec`으로 만들고 읽는다. 유스케이스에는 정렬 위치(예: `TimeIdPosition`)만 넘기고, 유스케이스는 `limit + 1`건을 읽어 `PageSlice.of`로 다음 위치를 정한다.
+  - 커서 범위(`CursorScope`)는 경로(경로 변수 값 포함), `limit`·`cursor`를 뺀 조회 조건(정리한 값), 현재 관리자 ID다. 하나라도 다르면 `400 INVALID_CURSOR`다.
+  - 커서는 plasurf-api와 같은 base64url JSON `{ v, r, c, p, k }`이고 서명하지 않는다. 조작해도 자기 권한 밖을 읽을 수 없기 때문이다(페이지마다 권한을 다시 적용, 접근 주체 대조). 정렬 위치에 남에게 보이면 안 되는 값을 넣는 목록이 생기면 다시 판단한다. 커서 원문은 로그와 예외 메시지에 넣지 않는다.
+  - 권한 검사는 대상 존재 확인보다 먼저 한다. 권한 없는 관리자에게 대상이 있는지가 `403`과 `404`의 차이로 드러나지 않게 한다.
 
 ## 인증과 요청 출처
 
@@ -156,4 +161,3 @@
 ## 결정 필요
 
 - 로그 형식과 라이브러리(Cloud Logging 구조화 로그)
-- 커서 인코딩·서명 방식

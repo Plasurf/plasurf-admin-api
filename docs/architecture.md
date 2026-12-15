@@ -75,6 +75,7 @@ flowchart LR
 | `input` | `InputNormalization` | 없음 |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+| `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 만들기·읽기), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
 - 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor)는 기술 이름 패키지(`web`, `exposed`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
@@ -99,6 +100,7 @@ flowchart LR
 | `shared/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
 | `auth/` | 관리자 로그인(`SignInAdminUseCase`), 세션 확인(`AuthenticateAdminUseCase`), 로그아웃(`SignOutAdminUseCase`). 쿠키 필터(`AdminSessionAuthenticationFilter`)가 세션 확인 유스케이스를 불러 보안 컨텍스트에 `AuthenticatedAdmin`을 넣고, 컨트롤러는 `@AuthenticationPrincipal`로 받는다. 세션 토큰은 32바이트 base64url이고 DB에는 SHA-256만 저장. 비밀번호는 `adapter/outbound/crypto`의 Argon2id(plasurf-api와 같은 구현·매개변수)로 `Dispatchers.Default`에서 확인 |
 | `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
+| `account/` 조회 | 관리자 목록·상세·역할 이력(`ListAdminAccountsUseCase`, `GetAdminAccountUseCase`, `ListAdminRoleAssignmentsUseCase`). 모두 `MANAGE_ADMINS` 권한을 대상 확인보다 먼저 본다. 목록은 한 페이지를 읽은 뒤 역할·초대 링크·관리자 참조를 ID 묶음으로 한 번씩 읽는다. `admin_accounts` 등은 `account` 자기 Exposed 정의로 읽는다(auth와 공유하지 않음) |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
 | `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
