@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.support
 
+import com.plasurf.adminapi.auth.adapter.outbound.crypto.Argon2PasswordHashAdapter
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminAccountsTable
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminRoleAssignmentsTable
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminSessionsTable
@@ -7,6 +8,7 @@ import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
@@ -35,11 +37,14 @@ class AdminFixtures(
         status: AdminAccountStatus = AdminAccountStatus.ACTIVE,
         activeRoles: Set<AdminRole> = setOf(AdminRole.SUPERADMIN),
         revokedRoles: Set<AdminRole> = emptySet(),
+        password: String? = null,
+        emailLocalPart: String = "admin",
     ): CreatedAdmin {
         require(AdminRole.OWNER !in activeRoles) { "활성 OWNER는 DB 전체에서 하나뿐이라 테스트끼리 충돌한다" }
         val id = UUID.randomUUID()
-        val email = "admin-$id@example.com"
+        val email = "$emailLocalPart-$id@example.com"
         val at = Instant.now().minusSeconds(3600).utc()
+        val passwordHash = password?.let { passwords.hash(it) } ?: "fixture-not-a-hash"
         suspendTransaction(db = database) {
             AdminRole.entries.forEach { role ->
                 AdminRolesTable.insertIgnore {
@@ -51,7 +56,7 @@ class AdminFixtures(
             AdminAccountsTable.insert {
                 it[AdminAccountsTable.id] = id
                 it[AdminAccountsTable.email] = email
-                it[passwordHash] = "fixture-not-a-hash"
+                it[AdminAccountsTable.passwordHash] = passwordHash
                 it[AdminAccountsTable.status] = status.name
                 it[createdAt] = at
                 it[updatedAt] = at
@@ -95,6 +100,24 @@ class AdminFixtures(
         return CreatedSession(id, token)
     }
 
+    /** 계정의 세션 행. 토큰 해시와 함께 돌려준다. */
+    suspend fun sessionsOf(adminId: UUID): List<Pair<ByteArray, StoredSession>> =
+        suspendTransaction(db = database) {
+            AdminSessionsTable
+                .selectAll()
+                .where { AdminSessionsTable.adminAccountId eq adminId }
+                .toList()
+                .map { row ->
+                    row[AdminSessionsTable.sessionTokenHash] to
+                        StoredSession(
+                            lastSeenAt = row[AdminSessionsTable.lastSeenAt].toInstant(),
+                            idleExpiresAt = row[AdminSessionsTable.idleExpiresAt].toInstant(),
+                            expiresAt = row[AdminSessionsTable.expiresAt].toInstant(),
+                            revokedAt = row[AdminSessionsTable.revokedAt]?.toInstant(),
+                        )
+                }
+        }
+
     suspend fun loadSession(id: UUID): StoredSession =
         suspendTransaction(db = database) {
             AdminSessionsTable.selectAll().where { AdminSessionsTable.id eq id }.single().let { row ->
@@ -135,6 +158,9 @@ class AdminFixtures(
 
     private companion object {
         val random = SecureRandom()
+
+        // 운영과 같은 매개변수로 해시해야 로그인 검증이 같은 경로를 탄다.
+        val passwords = Argon2PasswordHashAdapter()
 
         fun Instant.utc(): OffsetDateTime = atOffset(ZoneOffset.UTC)
     }

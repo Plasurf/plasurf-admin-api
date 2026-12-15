@@ -26,6 +26,12 @@ object AdminSessionCookie {
             ?.value
             ?.takeIf { it.isNotEmpty() }
 
+    /**
+     * 로그인 응답의 `Set-Cookie`. `Max-Age`를 두지 않아 브라우저를 닫으면 사라진다. 만료는 서버가 세션 행으로 판정하므로
+     * 쿠키 수명에 기대지 않는다.
+     */
+    fun issued(token: String): ResponseCookie = base(token).build()
+
     /** 브라우저에 남은 세션 쿠키를 지우는 `Set-Cookie`. */
     fun expired(): ResponseCookie = base("").maxAge(0).build()
 

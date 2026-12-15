@@ -130,6 +130,11 @@ class AdminSessionServiceTest {
         var touched: AdminSession? = null
         var revoked: Pair<UUID, Instant>? = null
 
+        override suspend fun create(
+            session: AdminSession,
+            tokenHash: ByteArray,
+        ) = error("세션 확인은 세션을 만들지 않는다")
+
         override suspend fun loadByTokenHash(tokenHash: ByteArray): AdminSession? {
             lookedUpHash = tokenHash
             return stored

@@ -90,6 +90,7 @@
 - 공백 판정은 plasurf-api(Java `String.strip()`)와 같은 `Character.isWhitespace` 기준이다. Kotlin `trim()`은 줄바꿈 없는 공백(U+00A0)까지 지워 결과가 달라진다.
 - 문자열 입력(비밀번호·이메일 포함)은 정리하기 전에 `hasUnstorableCharacter`로 검사하고, 걸리면 바꾸거나 지우지 않고 입력 오류로 응답한다. 기본은 `400 VALIDATION_FAILED`이고 계약이 다른 코드를 정하면 그 코드를 쓴다(plasurf-docs `policies/product-policy.md` "공통 입력 기준"). 이모지 같은 보충 평면 문자는 허용한다.
 - 정규화한 값을 저장하고, 정규화한 값으로 길이를 검사한다. 필드별 한도와 오류 코드(`TOO_LONG`, `REQUIRED` 등)는 각 기능이 계약 값으로 정한다.
+- 문자열 필드에는 JSON 문자열만 받는다. 숫자·불리언을 문자열로 바꿔 주는 Jackson 기본 동작은 `config/JacksonConfig.kt`가 전역으로 끈다. 필드마다 따로 걸지 않는다.
 - 필수 값 누락과 타입 오류는 `400 VALIDATION_FAILED`, 업무 규칙 위반은 API별 오류 코드(예: `MODERATION_INVALID`)를 쓴다.
 
 ## 오류 응답
