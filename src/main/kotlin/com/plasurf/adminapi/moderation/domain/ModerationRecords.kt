@@ -8,7 +8,7 @@ import java.util.UUID
  * 신고·조치 대상 종류. 이름이 DB 값(`report_snapshots.target_type`, `moderation_actions.target_type`)이다.
  * 근거: plasurf-docs design/data-model.md `report_snapshots`
  *
- * 선언 순서는 API 값(`post`, `profile`, `review`)과 DB 값의 사전순과 같다. 대상별 신고 목록이 이 순서로 정렬한다.
+ * 대상별 신고 목록의 정렬 순서는 선언 순서가 아니라 persistence 어댑터의 명시 순위(`ModerationSql.targetTypeRank`)로 정한다.
  */
 enum class ReportTargetType {
     POST,

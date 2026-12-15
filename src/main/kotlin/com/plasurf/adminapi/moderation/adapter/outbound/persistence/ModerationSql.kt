@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.moderation.adapter.outbound.persistence
 
+import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import io.r2dbc.spi.Row
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.IColumnType
@@ -110,6 +111,23 @@ internal object ModerationSql {
             reports.args + where.flatMap { it.args },
         )
     }
+
+    /**
+     * 대상별 신고 목록의 `targetType` 정렬 순위. 계약 순서 `post`, `profile`, `review`를 명시한다(admin.md "대상별 신고 목록 조회").
+     * enum 선언 순서나 문자열 정렬 규칙에 기대지 않는다. 종류가 늘면 `when`이 컴파일 오류로 알려 준다.
+     */
+    fun targetTypeRank(type: ReportTargetType): Int =
+        when (type) {
+            ReportTargetType.POST -> 0
+            ReportTargetType.PROFILE -> 1
+            ReportTargetType.REPRESENTATIVE_REVIEW -> 2
+        }
+
+    /** [targetTypeRank]를 SQL로 옮긴 식. 정렬과 커서 비교가 같은 식을 쓴다. */
+    fun targetTypeRankSql(column: String): String =
+        ReportTargetType.entries.joinToString(" ", prefix = "(CASE $column ", postfix = " END)") {
+            "WHEN '${it.name}' THEN ${targetTypeRank(it)}"
+        }
 
     fun time(at: Instant): Pair<IColumnType<*>, Any?> = JavaOffsetDateTimeColumnType() to at.atOffset(ZoneOffset.UTC)
 

@@ -29,8 +29,8 @@ import java.util.UUID
  */
 @Component
 class ReportPersistenceAdapter : LoadReportsPort {
-    // 정렬: latest_reported_at DESC, target_type ASC(post, profile, review), target_id DESC (admin.md "대상별 신고 목록 조회").
-    // target_type은 DB 값의 사전순이 API 값 순서와 같다. 데이터베이스 정렬 규칙에 기대지 않게 "C"로 비교한다.
+    // 정렬: latest_reported_at DESC, targetType 순위 ASC(post, profile, review), target_id DESC (admin.md "대상별 신고 목록 조회").
+    // targetType 순위는 ModerationSql.targetTypeRank로 명시한다.
     override suspend fun findTargetPage(
         targetType: ReportTargetType?,
         restricted: Boolean?,
@@ -45,7 +45,9 @@ class ReportPersistenceAdapter : LoadReportsPort {
                 restricted,
                 listOfNotNull(after?.let(::after)),
             )
-        val sql = targets.sql + "\nORDER BY g.latest_reported_at DESC, g.target_type COLLATE \"C\" ASC, g.target_id DESC\nLIMIT ?"
+        val sql =
+            targets.sql +
+                "\nORDER BY g.latest_reported_at DESC, ${ModerationSql.targetTypeRankSql("g.target_type")} ASC, g.target_id DESC\nLIMIT ?"
         return query(SqlPart(sql, targets.args + int(count))) { row ->
             ReportTargetSummary(
                 counts =
@@ -136,12 +138,15 @@ class ReportPersistenceAdapter : LoadReportsPort {
 
     private fun typeIs(type: ReportTargetType) = SqlPart("s.target_type = ?", listOf(text(type.name)))
 
-    private fun after(position: TimeKindIdPosition) =
-        SqlPart(
-            "(g.latest_reported_at < ? OR (g.latest_reported_at = ? AND (g.target_type COLLATE \"C\" > ? " +
-                "OR (g.target_type = ? AND g.target_id < ?))))",
-            listOf(time(position.at), time(position.at), text(position.kind), text(position.kind), uuid(position.id)),
+    // 커서의 kind는 TimeKindIdCursorCodec이 ReportTargetType 이름인지 확인했다. 순위로 바꿔 정렬과 같은 식으로 비교한다.
+    private fun after(position: TimeKindIdPosition): SqlPart {
+        val rank = ModerationSql.targetTypeRank(ReportTargetType.valueOf(position.kind))
+        val rankSql = ModerationSql.targetTypeRankSql("g.target_type")
+        return SqlPart(
+            "(g.latest_reported_at < ? OR (g.latest_reported_at = ? AND ($rankSql > ? OR ($rankSql = ? AND g.target_id < ?))))",
+            listOf(time(position.at), time(position.at), int(rank), int(rank), uuid(position.id)),
         )
+    }
 
     private fun reportOf(row: Row) =
         Report(
