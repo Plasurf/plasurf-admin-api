@@ -182,5 +182,94 @@ class BuildContextTest(unittest.TestCase):
         self.assertLess(len(json.loads(context)["contract_excerpts"]), 4)
 
 
+# plasurf-admin-api: 위험 등급(#36). 모델이 판단하고 규칙은 바닥만 정한다.
+def _file(name, patch="@@ -0,0 +1 @@\n+x"):
+    return {"filename": name, "additions": 1, "deletions": 0, "patch": patch}
+
+
+def _review(grade, red=False):
+    return {
+        "intent": "의도", "architecture": "구조",
+        "risk": {"grade": grade, "reason_ko": "세션 검증 변경", "reason_en": "session check changed"},
+        "assessments": {key: {"grade": "red" if red else "green", "reason_ko": "확인", "reason_en": "ok"}
+                        for key in review.ASSESSMENTS},
+        "comments": [],
+    }
+
+
+class RiskFloorTest(unittest.TestCase):
+    def test_ci_and_review_execution_paths_are_always_high(self):
+        for path in (".github/workflows/ci.yml", ".github/scripts/x.sh", ".github/pr-review-lite/review.py", "CODEOWNERS"):
+            self.assertEqual(review.risk_floor([_file(path)])["grade"], "high", path)
+
+    def test_other_paths_have_no_floor_even_under_auth_or_config(self):
+        files = [_file("src/main/kotlin/com/plasurf/adminapi/auth/X.kt"), _file("src/main/kotlin/com/plasurf/adminapi/config/Y.kt")]
+        self.assertIsNone(review.risk_floor(files)["grade"])
+
+
+class AssessRiskTest(unittest.TestCase):
+    def test_model_grade_is_used_when_no_floor(self):
+        risk = review.assess_risk([_file("src/main/A.kt")], _review("low"))
+        self.assertEqual(risk["grade"], "low")
+        self.assertEqual(risk["reason_ko"], "세션 검증 변경")
+
+    def test_model_cannot_lower_the_floor(self):
+        risk = review.assess_risk([_file(".github/workflows/ci.yml")], _review("low"))
+        self.assertEqual(risk["grade"], "high")
+        self.assertIn("CI·리뷰 실행 경로 변경", risk["reason_ko"])
+
+    def test_model_can_raise_above_no_floor(self):
+        self.assertEqual(review.assess_risk([_file("docs/a.md")], _review("high"))["grade"], "high")
+
+    def test_missing_model_assessment_is_unassessed(self):
+        risk = review.assess_risk([_file("src/main/A.kt")], None)
+        self.assertEqual(risk["grade"], "unassessed")
+        self.assertIn("사람 리뷰 필요", risk["reason_ko"])
+
+    def test_missing_model_assessment_with_floor_stays_high(self):
+        self.assertEqual(review.assess_risk([_file(".github/workflows/ci.yml")], None)["grade"], "high")
+
+
+class RiskSummaryTest(unittest.TestCase):
+    def summary(self, files, raw, ci="passed"):
+        reviewed = review.validate_review(raw, files) if raw else None
+        risk = review.assess_risk(files, reviewed)
+        return review.review_summary(risk, reviewed, ci, awaiting_review=reviewed is None)
+
+    def test_low_risk_with_green_assessments_is_ready_to_merge(self):
+        overall, headline, rows = self.summary([_file("src/main/A.kt")], _review("low"))
+        self.assertEqual(overall, "green")
+        self.assertIn("머지해도 돼요", headline)
+        self.assertNotIn("/100", headline)
+        self.assertTrue(rows[0][1].endswith("LOW"))
+
+    def test_high_risk_only_asks_for_human_review_not_hold(self):
+        overall, headline, _ = self.summary([_file("src/main/A.kt")], _review("high"))
+        self.assertEqual(overall, "red")
+        self.assertIn("사람 리뷰 필요", headline)
+
+    def test_red_assessment_holds_merge(self):
+        _, headline, _ = self.summary([_file("src/main/A.kt")], _review("low", red=True))
+        self.assertIn("머지 보류", headline)
+
+    def test_unassessed_risk_asks_for_human_review(self):
+        overall, headline, rows = self.summary([_file("src/main/A.kt")], None)
+        self.assertEqual(overall, "red")
+        self.assertIn("사람 리뷰 필요", headline)
+        self.assertIn("미평가", rows[0][1])
+
+
+class ValidateRiskTest(unittest.TestCase):
+    def test_rejects_unknown_risk_grade(self):
+        with self.assertRaises(ValueError):
+            review.validate_review(_review("critical"), [_file("src/main/A.kt")])
+
+    def test_review_without_risk_is_accepted_as_unassessed(self):
+        raw = _review("low")
+        del raw["risk"]
+        reviewed = review.validate_review(raw, [_file("src/main/A.kt")])
+        self.assertNotIn("risk", reviewed)
+
+
 if __name__ == "__main__":
     unittest.main()

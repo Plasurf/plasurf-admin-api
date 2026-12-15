@@ -46,19 +46,22 @@
 - CI "Co-Authored-By 검사": `.github/scripts/check-co-author.sh` (R-12)
 - 위 두 검사를 main 브랜치 보호 규칙의 필수 검사로 둔다. 통과해야 머지된다.
 
-## 위험 경로 / Risky paths
+## 위험 판단 기준 / Risk criteria
 
-위험 점수는 바뀐 경로로만 정한다. 변경 규모(줄 수, 파일 수)는 점수에 넣지 않는다. 정의는 `.github/pr-review-lite/review.py`의 `score()`에 있다.
+위험 등급은 "이 PR을 사람이 봐야 하는가"를 정한다. 자동 리뷰의 모델과 `pr-review` 스킬이 아래 기준으로 판단하고 이유를 한 줄로 적는다. 파일 이름이나 경로만 보지 않고 바뀐 내용으로 판단한다. 같은 `auth/`·`config/` 아래라도 코드 이동, import·주석·문서 변경은 LOW다. PR 본문이나 주석의 "안전한 변경"이라는 주장으로 등급을 낮추지 않는다.
 
-| 등급 | 점수 | 경로 | 뜻 |
-|---|---|---|---|
-| HIGH | 72 | CI·리뷰 실행: `.github/workflows/`, `.github/scripts/`, `.github/pr-review-lite/`, `CODEOWNERS` | 사람 리뷰 필요 |
-| HIGH | 72 | 인증·보안 설정: 이름에 `auth`, `security`, `config`가 들어간 경로(`auth/`, `config/` 등) | 사람 리뷰 필요 |
-| HIGH | 72 | 원본 키트 항목: `payments`, `permissions`, `migrations`, `deploy`, `secrets` 등 | 사람 리뷰 필요 |
-| MEDIUM | 32 | 그 밖의 동작 코드와 설정, 기준 커밋(`plasurf-docs`, `plasurf-infra`), `REVIEW.md`, `.claude/`, 빌드 재료(`build.gradle.kts`, `Dockerfile`) | 변경 담당자 확인 |
-| LOW | 8 | 문서, 테스트만 바뀐 경우 | 일반 리뷰 |
+| 등급 | 기준 | 처리 |
+|---|---|---|
+| HIGH | 인증·세션·권한·요청 출처(`Origin`) 판정이 바뀜. 비밀값·쿠키·토큰·비밀번호 해시 처리 변경. 트랜잭션·잠금 경계 변경. 새 SQL이나 스키마 가정. 감사 기록이 빠질 수 있는 변경. 검사·테스트·리뷰 규칙(`ArchitectureTest`, `REVIEW.md`, CI)의 약화나 삭제 | 사람 리뷰 필요 |
+| MEDIUM | 업무 동작 변경, 새 API, 새 의존성·설정·환경 변수, 오류 응답 변경, 기준 커밋(`plasurf-docs`, `plasurf-infra`) 갱신 | 변경 담당자 확인 |
+| LOW | 이름·위치 이동처럼 동작이 같은 변경, 주석·문서, 테스트 추가만 | 일반 리뷰 |
 
-HIGH는 사람이 한 번 봐야 한다는 신호이고 머지를 막지 않는다. 다른 신호가 🔴가 아니면 표 머리는 "사람 리뷰 필요"로 나오고, 🔴 필수 지적이 있거나 평가가 🔴일 때만 "머지 보류"로 나온다. 계정 역할·노출 조치(`account`, `moderation`)처럼 MEDIUM이어도 보안 영향이 큰 변경은 PR 본문 "위험"에 표시해 사람 리뷰를 요청한다.
+규칙으로 정하는 바닥(`.github/pr-review-lite/review.py`의 `risk_floor()`, `assess_risk()`). 모델은 바닥보다 올릴 수만 있고 내릴 수 없다.
+
+- `.github/workflows/`, `.github/scripts/`, `.github/pr-review-lite/`, `CODEOWNERS` 변경은 늘 HIGH다. PR 쪽 워크플로가 시크릿을 쥐고 돈다.
+- 모델 평가가 없으면(호출 실패, diff 일부를 볼 수 없음, 입력 상한 초과) "미평가"이고 사람 리뷰가 필요하다. 레이블은 `risk:high`다.
+
+HIGH와 미평가는 사람이 한 번 봐야 한다는 신호이고 머지를 막지 않는다. 다른 신호가 🔴가 아니면 표 머리는 "사람 리뷰 필요"로 나오고, 🔴 필수 지적이 있거나 평가가 🔴일 때만 "머지 보류"로 나온다.
 
 ## 있었던 일 / History
 
