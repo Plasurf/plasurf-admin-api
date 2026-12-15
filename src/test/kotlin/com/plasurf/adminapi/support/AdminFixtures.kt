@@ -6,8 +6,8 @@ import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminRoleAssignmen
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminSessionsTable
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.LoginThrottlesTable
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
-import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
+import com.plasurf.adminapi.shared.auth.AdminRole
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Table

@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.auth.domain
 
+import com.plasurf.adminapi.shared.auth.AdminRole
 import java.util.UUID
 
 /** 세션 확인에 필요한 관리자 계정 정보. 역할은 지금 부여된 것(해제되지 않은 것)만 담는다. */
@@ -17,10 +18,4 @@ data class AdminAccount(
 enum class AdminAccountStatus {
     INVITED,
     ACTIVE,
-}
-
-/** plasurf-docs design/data-model.md `admin_roles`, design/api/openapi/admin/authentication.yaml `AdminSessionView.admin.roleCodes` */
-enum class AdminRole {
-    OWNER,
-    SUPERADMIN,
 }

@@ -2,9 +2,9 @@ package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
-import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.SourceAddress
+import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.Dispatchers

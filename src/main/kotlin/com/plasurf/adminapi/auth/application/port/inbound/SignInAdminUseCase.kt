@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.application.port.inbound
 
-import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
 import com.plasurf.adminapi.auth.domain.SourceAddress
+import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 
 /**
  * 관리자 이메일과 비밀번호로 새 세션을 연다.

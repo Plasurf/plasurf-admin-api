@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
-import com.plasurf.adminapi.auth.domain.AdminRole
+import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.runBlocking

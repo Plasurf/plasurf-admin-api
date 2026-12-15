@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
-import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
+import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import java.time.Instant
 import java.util.UUID
 

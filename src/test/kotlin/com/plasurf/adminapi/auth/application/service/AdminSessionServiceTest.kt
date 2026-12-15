@@ -4,9 +4,9 @@ import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.domain.AdminAccount
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
-import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSession
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
+import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat

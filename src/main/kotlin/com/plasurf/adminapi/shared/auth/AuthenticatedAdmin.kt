@@ -1,9 +1,14 @@
-package com.plasurf.adminapi.auth.domain
+package com.plasurf.adminapi.shared.auth
 
 import java.time.Instant
 import java.util.UUID
 
-/** 세션 확인을 통과한 요청의 관리자. 요청마다 저장소에서 새로 읽은 계정 상태와 현재 역할이다. */
+/**
+ * 세션 확인을 통과한 요청의 관리자. 요청마다 저장소에서 새로 읽은 계정 상태와 현재 역할이다.
+ *
+ * 소유는 auth다. 만드는 곳은 auth(세션 확인, 로그인)뿐이고, 다른 도메인은 행위자와 역할 판정에 쓴다.
+ * 다른 도메인의 `domain` 계층까지 역할이 필요해 `shared/auth`에 둔다 (docs/architecture.md "shared").
+ */
 data class AuthenticatedAdmin(
     val sessionId: UUID,
     val adminId: UUID,

@@ -10,7 +10,6 @@ import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
 import com.plasurf.adminapi.auth.domain.AdminAccount
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminCredential
-import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSession
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.InvalidCredentialsException
@@ -18,6 +17,7 @@ import com.plasurf.adminapi.auth.domain.LoginConcurrencyLimit
 import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.auth.domain.SourceAddress
+import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat

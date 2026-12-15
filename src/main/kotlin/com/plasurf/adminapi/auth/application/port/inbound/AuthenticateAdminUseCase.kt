@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.auth.application.port.inbound
 
-import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
+import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 
 /**
  * 세션 쿠키의 토큰으로 관리자를 확인하고, 통과하면 유휴 만료를 늦춘다.
