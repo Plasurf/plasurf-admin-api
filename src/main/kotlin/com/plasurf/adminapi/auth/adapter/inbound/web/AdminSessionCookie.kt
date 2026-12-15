@@ -13,10 +13,16 @@ import org.springframework.http.server.reactive.ServerHttpRequest
 object AdminSessionCookie {
     const val NAME = "plasurf_admin_session"
 
-    /** 요청의 세션 토큰. 같은 이름이 여러 개면 첫 값만 본다. */
+    /**
+     * 요청의 세션 토큰. 같은 이름의 쿠키가 여러 개면 세션이 없는 것으로 본다.
+     *
+     * 발급 쿠키는 `Domain`이 없어 이 호스트에 하나뿐이다. 둘 이상이면 다른 하위 도메인이 `Domain`이나 더 긴 `Path`로 심은
+     * 쿠키가 섞인 것이고, 브라우저가 보내는 순서로는 어느 쪽이 이 서버가 발급한 것인지 알 수 없다. 첫 값을 고르면 남이 심은
+     * 세션으로 요청이 처리될 수 있어 거절한다.
+     */
     fun tokenOf(request: ServerHttpRequest): String? =
-        request.cookies
-            .getFirst(NAME)
+        request.cookies[NAME]
+            ?.singleOrNull()
             ?.value
             ?.takeIf { it.isNotEmpty() }
 

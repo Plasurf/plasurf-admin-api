@@ -139,6 +139,27 @@ class AdminSessionApiTest {
     }
 
     @Test
+    @DisplayName("같은 이름의 세션 쿠키가 둘 이상이면 하나가 유효해도 어느 것도 쓰지 않고 401 SESSION_UNAVAILABLE이다")
+    fun duplicatedSessionCookiesAreRejected() {
+        val admin = runBlocking { fixtures.createAdmin() }
+        val session = activeSession(admin.id)
+        val before = runBlocking { fixtures.loadSession(session.id) }
+
+        client()
+            .get()
+            .uri("/api/v1/me")
+            .header(HttpHeaders.COOKIE, "${AdminSessionCookie.NAME}=${session.token}; ${AdminSessionCookie.NAME}=${"x".repeat(43)}")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+            .expectBody()
+            .jsonPath("$.code")
+            .isEqualTo("SESSION_UNAVAILABLE")
+
+        assertThat(runBlocking { fixtures.loadSession(session.id) }.lastSeenAt).isEqualTo(before.lastSeenAt)
+    }
+
+    @Test
     @DisplayName("로그아웃하면 204와 같은 속성으로 쿠키를 지우고 세션을 폐기해 같은 쿠키로 다시 요청할 수 없다")
     fun signOutRevokesSessionAndClearsCookie() {
         val admin = runBlocking { fixtures.createAdmin() }
