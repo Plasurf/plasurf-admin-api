@@ -9,7 +9,7 @@
 
 ## 결정
 
-헥사고날 아키텍처(포트와 어댑터)를 쓴다. 도메인 단위로 패키지를 나누고, 각 도메인 안을 `adapter`(`inbound`, `outbound`), `application`(`port/inbound`, `port/outbound`, `service`), `domain`으로 나눈다. 의존은 바깥에서 안쪽으로만 향한다. 상세 규칙은 [아키텍처](../architecture.md#의존-규칙)에 있다.
+헥사고날 아키텍처(포트와 어댑터)를 쓴다. 도메인 단위로 패키지를 나누고, 각 도메인 안을 `adapter`(`inbound`, `outbound`), `application`(`port/inbound`, `port/outbound`, `service`), `domain`으로 나눈다. 의존은 바깥에서 안쪽으로만 향한다. 상세 규칙은 [아키텍처](../architecture.md#의존-규칙)에 있다. 여러 도메인이 함께 쓰는 `shared`는 이 구조를 따르지 않고 기능 모듈로 나눈다([ADR 0007](0007-shared-modules.md)).
 
 ## 결과
 

@@ -6,17 +6,17 @@
 
 ## 패키지 구조
 
-도메인 단위로 먼저 나누고, 각 도메인 안을 `adapter`·`application`·`domain` 세 패키지로 나눈다. 루트 패키지는 `com.plasurf.adminapi`다.
+도메인 단위로 먼저 나누고, 각 도메인 안을 `adapter`·`application`·`domain` 세 패키지로 나눈다. 여러 도메인이 함께 쓰는 `shared`는 업무 도메인이 아니어서 계층 대신 기능 모듈로 나눈다([shared](#shared), [ADR 0007](decisions/0007-shared-modules.md)). 루트 패키지는 `com.plasurf.adminapi`다.
 
 ```
 com.plasurf.adminapi
 ├── AdminApiApplication.kt
 ├── config/                      Spring 빈 조립(보안, DB, 어댑터 연결)
-├── shared/                      여러 도메인이 함께 쓰는 코드
-│   ├── domain/                  공통 값 객체·도메인 예외
-│   └── adapter/
-│       ├── inbound/web/         요청 ID 필터, 공통 오류 응답, 커서 페이지
-│       └── outbound/persistence/ 트랜잭션 실행, audit_outbox 기록
+├── shared/                      여러 도메인이 함께 쓰는 기능 모듈 (아래 "shared")
+│   ├── error/                   DomainException·ErrorKind·FieldError, web/에 공통 오류 처리
+│   ├── input/                   공통 입력 정규화
+│   ├── persistence/             TransactionPort, exposed/에 구현
+│   └── web/                     요청 ID·Origin 필터, API 기본 경로
 └── <도메인>/                    auth, account, dashboard, moderation, place, taxonomy
     ├── domain/                  엔티티, 값 객체, 도메인 규칙
     ├── application/
@@ -59,8 +59,26 @@ flowchart LR
 - 어댑터는 포트를 통해서만 안쪽과 만난다. 컨트롤러는 서비스 구현이 아니라 `port/inbound`의 유스케이스에 의존한다.
 - 요청·응답 DTO와 Exposed 테이블 행을 도메인 객체로 쓰지 않는다. 변환은 어댑터에서 한다.
 - 도메인끼리는 상대 도메인의 `port/inbound`만 호출한다. 다른 도메인의 `domain` 내부나 어댑터를 직접 쓰지 않는다.
-- 위 규칙과 DTO 위치·이름 규칙은 `ArchitectureTest`(ArchUnit)가 `./gradlew check`에서 검사한다. 검사하는 것: `domain`의 프레임워크·바깥 계층 의존, `application`의 어댑터·인프라 의존(Spring은 stereotype만 허용), inbound 어댑터의 서비스 구현·outbound 직접 사용, 도메인 사이의 `port/inbound` 외 의존, `shared`의 도메인 의존, `Request`·`Response`·`View`와 `Command`·`Query`·`Result`의 위치, 최상위 패키지 순환. `config`는 빈을 조립하므로 도메인 사이 규칙에서 뺀다.
-- 트랜잭션 경계는 유스케이스(서비스) 단위다. 서비스는 `port/outbound`의 트랜잭션 포트로 경계를 열고, 구현은 `shared/adapter/outbound/persistence`가 Exposed `suspendTransaction`으로 맡는다.
+- 업무 도메인의 `domain`·`application`은 `shared`의 순수 부분(기술 이름 패키지 밖)만 쓴다. 어댑터와 `config`는 `shared` 어디든 쓸 수 있다.
+- 위 규칙과 DTO 위치·이름 규칙은 `ArchitectureTest`(ArchUnit)가 `./gradlew check`에서 검사한다. 검사하는 것: `domain`의 프레임워크·바깥 계층 의존, `application`의 어댑터·인프라 의존(Spring은 stereotype만 허용), inbound 어댑터의 서비스 구현·outbound 직접 사용, 도메인 사이의 `port/inbound` 외 의존, `shared`의 도메인 의존, `shared` 규칙(아래), `Request`·`Response`·`View`와 `Command`·`Query`·`Result`의 위치, 최상위 패키지 순환, 테스트 메서드 반환 타입. `config`는 빈을 조립하므로 도메인 사이 규칙에서 뺀다.
+- 트랜잭션 경계는 유스케이스(서비스) 단위다. 서비스는 `shared/persistence`의 `TransactionPort`로 경계를 열고, 구현은 `shared/persistence/exposed`가 Exposed `suspendTransaction`으로 맡는다.
+
+## shared
+
+`shared`에는 업무 규칙이 없다. 헥사고날 계층으로 나누면 기능이 흩어져(예외는 `domain`, 처리기는 `adapter`) 기능 모듈로 나누고, 프레임워크 코드는 모듈 안의 기술 이름 패키지에만 둔다. [ADR 0007](decisions/0007-shared-modules.md)
+
+| 모듈 | 순수 부분 | 기술 이름 패키지 |
+|---|---|---|
+| `error` | `DomainException`, `ErrorKind`, `FieldError` | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
+| `input` | `InputNormalization` | 없음 |
+| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
+| `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor)는 기술 이름 패키지(`web`, `exposed`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
+- 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
+- `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
+- `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
+- 여러 업무 도메인이 쓰는 업무 개념(인증된 관리자, 역할, 감사 이벤트)은 소유 도메인을 밝힌 모듈로 둔다(`shared/auth`, `shared/audit`, #32). 하류가 실제로 쓰는 작고 안정된 것만 넣는다.
 
 ## 현재 구성
 
@@ -72,16 +90,16 @@ flowchart LR
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 보안 필터 순서(요청 출처 확인 → 세션 확인 → 인가)와 세션 없이 여는 경로(상태 확인, 로그인, 일회용 링크 경로). 나머지는 관리자 세션 필요. Spring CSRF·기본 로그인·로그아웃·HTTP Basic·WebSession 보안 컨텍스트 끔. 인증 실패와 접근 거절을 공통 오류 본문으로 응답 |
 | `config/AdminSecurityProperties.kt` | `plasurf.security.allowed-origin`. 브라우저 `Origin` 직렬화 형식이 아니면 시작할 때 실패 |
-| `shared/adapter/inbound/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
+| `shared/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
 | `auth/` | 관리자 로그인(`SignInAdminUseCase`), 세션 확인(`AuthenticateAdminUseCase`), 로그아웃(`SignOutAdminUseCase`). 쿠키 필터(`AdminSessionAuthenticationFilter`)가 세션 확인 유스케이스를 불러 보안 컨텍스트에 `AuthenticatedAdmin`을 넣고, 컨트롤러는 `@AuthenticationPrincipal`로 받는다. 세션 토큰은 32바이트 base64url이고 DB에는 SHA-256만 저장. 비밀번호는 `adapter/outbound/crypto`의 Argon2id(plasurf-api와 같은 구현·매개변수)로 `Dispatchers.Default`에서 확인 |
 | `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
-| `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
-| `shared/application/port/outbound/TransactionPort.kt`, `shared/adapter/outbound/persistence/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
-| `shared/domain/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
-| `shared/domain/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
-| `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
+| `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
+| `shared/persistence/TransactionPort.kt`, `shared/persistence/exposed/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
+| `shared/input/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
+| `shared/error/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
+| `shared/error/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`) 설정 |
 
 역할 판정, 업무 API, 감사 이벤트는 아직 없다. 만료된 `login_throttles` 행을 지우는 정리 작업도 없어, 실패 누적 SQL이 만료된 행을 정리된 것과 같게 다룬다.
@@ -103,7 +121,7 @@ flowchart LR
 - 세션 확인은 매 요청 `admin_sessions`, 계정 상태, 현재 역할을 쓰기 DB에서 읽고 한 트랜잭션에서 유휴 만료를 늦춘다. 실패하면 익명으로 넘겨, 세션이 필요한 경로는 인가 단계가 `401 SESSION_UNAVAILABLE`로 막고 로그인처럼 세션 없이 여는 경로는 오래된 쿠키가 있어도 처리된다. [관리자 인증](../plasurf-docs/design/authentication.md#관리자-인증과-접근-복구)
 - 역할 판정은 보안 설정이 아니라 각 유스케이스가 `AuthenticatedAdmin.roles`로 한다.
 - 감사 대상 변경은 업무 변경과 `audit_outbox` 기록을 한 트랜잭션에 넣는다. 외부 전송은 `plasurf-infra`의 worker가 맡는다. [감사 이벤트 전송](../plasurf-docs/design/data-lifecycle.md#감사-이벤트-전송)
-- 도메인 예외는 `shared/adapter/inbound/web`의 공통 핸들러가 [공통 오류 형식](../plasurf-docs/design/api/README.md#오류와-재시도)으로 바꾼다.
+- 도메인 예외는 `shared/error/web`의 공통 핸들러가 [공통 오류 형식](../plasurf-docs/design/api/README.md#오류와-재시도)으로 바꾼다.
 
 ## 데이터베이스
 
