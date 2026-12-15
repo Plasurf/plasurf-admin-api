@@ -183,7 +183,8 @@ class AdminSessionApiTest {
                 .isEqualTo("METHOD_NOT_ALLOWED")
                 .returnResult()
 
-        assertThat(result.responseHeaders.allow).contains(HttpMethod.GET)
+        // /me는 계약상 GET만 지원한다. 지원하지 않는 메서드가 목록에 끼면 실패하도록 정확한 집합으로 본다.
+        assertThat(result.responseHeaders.allow).containsExactly(HttpMethod.GET)
     }
 
     @Test
