@@ -84,5 +84,8 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           docs=()
-          if [ -n "${PLASURF_DOCS_DIR:-}" ]; then docs=(--docs-dir "$PLASURF_DOCS_DIR"); fi
+          # 스크립트는 기준 브랜치 것이 돌고 이 파일은 PR 쪽 것이 돈다. 기준 스크립트가 --docs-dir를 모르면 넘기지 않는다.
+          if [ -n "${PLASURF_DOCS_DIR:-}" ] && python3 -I .github/pr-review-lite/review.py github --help | grep -q -- '--docs-dir'; then
+            docs=(--docs-dir "$PLASURF_DOCS_DIR")
+          fi
           python3 -I .github/pr-review-lite/review.py github "$GITHUB_REPOSITORY" "$PR_NUMBER" --head "$PR_HEAD" --post "${docs[@]}"
