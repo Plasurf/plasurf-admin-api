@@ -7,9 +7,11 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - WebFlux, 입력 검증, Spring Security, Actuator 및 R2DBC 연결 풀 설정
 - Spring의 `ConnectionFactory`를 사용하는 Exposed R2DBC 데이터베이스 빈
 - 응답마다 서버에서 생성한 `X-Request-Id` 반환
-- 상태 확인 경로를 제외한 모든 요청 기본 차단
+- 계약의 공통 오류 응답 형식
+- 관리자 세션 쿠키 확인(요청마다 DB에서 세션·계정 상태·현재 역할 확인), `GET /me`, 로그아웃(`DELETE /auth/session`)
+- 상태 변경 요청의 `Origin` 검증(Spring Security CSRF 토큰 대신)
 
-관리자 세션·역할 확인, 로그인, 오류 응답 계약, Origin 검증, 비밀번호 해시, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. Spring Security의 기본 CSRF 보호를 유지하며 관리자 인증을 구현할 때 문서의 Origin 규칙에 맞춰 함께 구성해야 한다. 공개 상태 확인 외에는 서비스할 수 없는 초기 골격이다.
+로그인, 비밀번호 해시, 초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 로그인이 없어 세션은 아직 DB에 직접 넣어야만 생긴다.
 
 ## 로컬 실행
 
@@ -55,7 +57,7 @@ export DB_PASSWORD='<plasurf-infra/local/.env의 POSTGRES_PASSWORD>'
 
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
-- `ADMIN_ALLOWED_ORIGIN`: 운영 허용 출처의 예정 설정값. **아직 검증에 사용되지 않는다.** Origin 검증 구현 시 적용한다.
+- `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`. 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
 

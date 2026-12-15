@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.config
 
+import com.plasurf.adminapi.shared.adapter.inbound.web.ApiPaths
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.HandlerTypePredicate
@@ -21,6 +22,6 @@ class WebConfig : WebFluxConfigurer {
     }
 
     companion object {
-        const val API_BASE_PATH = "/api/v1"
+        const val API_BASE_PATH = ApiPaths.BASE
     }
 }

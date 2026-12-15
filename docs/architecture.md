@@ -70,15 +70,18 @@ flowchart LR
 | `config/DatabaseConfig.kt` | Spring의 R2DBC `ConnectionFactory`(연결 풀)로 Exposed `R2dbcDatabase` 빈 생성. 트랜잭션 자동 재시도 끔. 풀로 감싼 연결에서는 Exposed가 드라이버를 알아내지 못해 `postgresql`을 직접 지정 |
 | `config/ClockConfig.kt` | 현재 시각의 유일한 출처인 `Clock.systemUTC()` 빈 |
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
-| `config/SecurityConfig.kt` | 상태 확인 경로만 허용하고 나머지 요청은 모두 거부. 기본 로그인·로그아웃·HTTP Basic 끔. 인증 실패와 접근 거절(CSRF 포함)을 공통 오류 본문으로 응답 |
+| `config/SecurityConfig.kt` | 보안 필터 순서(요청 출처 확인 → 세션 확인 → 인가)와 세션 없이 여는 경로(상태 확인, 로그인, 일회용 링크 경로). 나머지는 관리자 세션 필요. Spring CSRF·기본 로그인·로그아웃·HTTP Basic·WebSession 보안 컨텍스트 끔. 인증 실패와 접근 거절을 공통 오류 본문으로 응답 |
+| `config/AdminSecurityProperties.kt` | `plasurf.security.allowed-origin`. 브라우저 `Origin` 직렬화 형식이 아니면 시작할 때 실패 |
+| `shared/adapter/inbound/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
+| `auth/` | 관리자 세션 확인(`AuthenticateAdminUseCase`)과 로그아웃(`SignOutAdminUseCase`). 쿠키 필터(`AdminSessionAuthenticationFilter`)가 유스케이스를 불러 보안 컨텍스트에 `AuthenticatedAdmin`을 넣고, 컨트롤러는 `@AuthenticationPrincipal`로 받는다. 세션 토큰은 32바이트 base64url이고 DB에는 SHA-256만 저장 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
 | `shared/application/port/outbound/TransactionPort.kt`, `shared/adapter/outbound/persistence/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
 | `shared/domain/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
 | `shared/domain/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
 | `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
-| `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`, 아직 미사용) 설정 |
+| `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`) 설정 |
 
-도메인 패키지, 업무 API, 관리자 세션, Origin 검증, 감사 이벤트는 아직 없다. Spring Security 기본 CSRF 필터가 세션 확인보다 먼저 돌아, 세션 없는 상태 변경 요청은 계약의 401 대신 403 `FORBIDDEN`을 받는다. 관리자 인증에서 Origin 검증으로 바꿀 때 함께 고친다.
+로그인, 역할 판정, 업무 API, 감사 이벤트는 아직 없다.
 
 ## 요청 처리 흐름
 
@@ -93,7 +96,9 @@ flowchart LR
     out --> ext[SES · SGIS · GCS]
 ```
 
-- 세션 확인은 매 요청 `admin_sessions`와 현재 역할을 쓰기 DB에서 읽는다. [관리자 인증](../plasurf-docs/design/authentication.md#관리자-인증과-접근-복구)
+- 요청 출처 확인이 세션 확인보다 먼저다. 출처가 틀린 변경 요청은 세션과 관계없이 `403`이고 DB를 조회하지 않는다. [쿠키와 요청 출처 검증](../plasurf-docs/infrastructure/deployment.md#쿠키와-요청-출처-검증)
+- 세션 확인은 매 요청 `admin_sessions`, 계정 상태, 현재 역할을 쓰기 DB에서 읽고 한 트랜잭션에서 유휴 만료를 늦춘다. 실패하면 익명으로 넘겨, 세션이 필요한 경로는 인가 단계가 `401 SESSION_UNAVAILABLE`로 막고 로그인처럼 세션 없이 여는 경로는 오래된 쿠키가 있어도 처리된다. [관리자 인증](../plasurf-docs/design/authentication.md#관리자-인증과-접근-복구)
+- 역할 판정은 보안 설정이 아니라 각 유스케이스가 `AuthenticatedAdmin.roles`로 한다.
 - 감사 대상 변경은 업무 변경과 `audit_outbox` 기록을 한 트랜잭션에 넣는다. 외부 전송은 `plasurf-infra`의 worker가 맡는다. [감사 이벤트 전송](../plasurf-docs/design/data-lifecycle.md#감사-이벤트-전송)
 - 도메인 예외는 `shared/adapter/inbound/web`의 공통 핸들러가 [공통 오류 형식](../plasurf-docs/design/api/README.md#오류와-재시도)으로 바꾼다.
 
