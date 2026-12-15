@@ -12,6 +12,7 @@ import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
@@ -74,7 +75,8 @@ class AuditOutboxPersistenceAdapterTest {
                     .current()
                     .exec(
                         "SELECT event_type, payload::text, occurred_at, next_attempt_at, attempt_count FROM audit_outbox " +
-                            "WHERE event_id = '$eventId'",
+                            "WHERE event_id = CAST(? AS uuid)",
+                        listOf(TextColumnType() to eventId.toString()),
                     ) { row ->
                         StoredEvent(
                             type = row.get(0, String::class.java)!!,
