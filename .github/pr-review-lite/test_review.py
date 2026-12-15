@@ -66,6 +66,28 @@ class MarkdownSectionTest(unittest.TestCase):
         self.assertIn("# 코드 블록 안의 제목처럼 보이는 줄", section)
         self.assertNotIn("관리자 인증과 접근 복구", section)
 
+    def test_closes_fences_only_with_same_kind_and_length(self):
+        doc = "\n".join([
+            "## 첫 절",
+            "~~~text",
+            "```",
+            "## 코드 안의 제목",
+            "~~~",
+            "````md",
+            "```",
+            "# 이것도 코드",
+            "````",
+            "본문",
+            "## 다음 절",
+        ])
+
+        section = review.markdown_section(doc, "첫-절")
+
+        self.assertTrue(section.endswith("본문"))
+        self.assertIn("## 코드 안의 제목", section)
+        self.assertIsNone(review.markdown_section(doc, "코드-안의-제목"))
+        self.assertEqual(review.markdown_section(doc, "다음-절"), "## 다음 절")
+
     def test_last_section_runs_to_end_and_missing_anchor_is_none(self):
         self.assertTrue(review.markdown_section(DOC, "초대비밀번호-재설정-링크-사전-확인").endswith("소비하지 않는다."))
         self.assertIsNone(review.markdown_section(DOC, "없는-절"))

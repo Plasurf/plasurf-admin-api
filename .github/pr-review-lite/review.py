@@ -320,14 +320,26 @@ def doc_refs(body):
     return refs
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
 def markdown_section(text, anchor):
-    """앵커가 가리키는 제목부터 같거나 높은 단계의 다음 제목 전까지. 코드 블록 안의 #은 제목으로 보지 않는다."""
-    lines, start, level, fenced = text.splitlines(), None, 0, False
+    """앵커가 가리키는 제목부터 같거나 높은 단계의 다음 제목 전까지. 코드 블록 안의 #은 제목으로 보지 않는다.
+
+    코드 블록은 CommonMark처럼 여는 줄과 같은 문자, 같거나 긴 길이의 줄로만 닫는다(#27 리뷰). 단순히 뒤집으면
+    `~~~` 블록 안의 ```` ``` ```` 줄에서 경계를 잘못 읽어 뒤의 제목을 놓친다.
+    """
+    lines, start, level, fence = text.splitlines(), None, 0, None
     for index, line in enumerate(lines):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
+        marker = FENCE.match(line)
+        if fence is None and marker and not (marker.group(1)[0] == "`" and "`" in marker.group(2)):
+            fence = marker.group(1)
             continue
-        match = None if fenced else HEADING.match(line)
+        if fence is not None:
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not marker.group(2).strip():
+                fence = None
+            continue
+        match = HEADING.match(line)
         if not match:
             continue
         depth = len(match.group(1))
