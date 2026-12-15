@@ -3,10 +3,10 @@ package com.plasurf.adminapi.auth.adapter.inbound.web
 import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminCommand
 import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminUseCase
 import com.plasurf.adminapi.auth.domain.SourceAddress
-import com.plasurf.adminapi.shared.adapter.inbound.web.CommonError
-import com.plasurf.adminapi.shared.domain.DomainException
-import com.plasurf.adminapi.shared.domain.ErrorKind
-import com.plasurf.adminapi.shared.domain.InputNormalization
+import com.plasurf.adminapi.shared.error.DomainException
+import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.web.CommonError
+import com.plasurf.adminapi.shared.input.InputNormalization
 import jakarta.validation.Validator
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders

@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.web
 
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod

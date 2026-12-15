@@ -18,7 +18,7 @@ import com.plasurf.adminapi.auth.domain.LoginConcurrencyLimit
 import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.auth.domain.SourceAddress
-import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName

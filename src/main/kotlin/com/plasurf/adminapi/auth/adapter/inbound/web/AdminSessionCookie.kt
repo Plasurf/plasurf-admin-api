@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
-import com.plasurf.adminapi.shared.adapter.inbound.web.ApiPaths
+import com.plasurf.adminapi.shared.web.ApiPaths
 import org.springframework.http.ResponseCookie
 import org.springframework.http.server.reactive.ServerHttpRequest
 

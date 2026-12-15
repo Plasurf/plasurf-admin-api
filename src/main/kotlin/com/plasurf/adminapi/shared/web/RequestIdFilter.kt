@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.web
 
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order

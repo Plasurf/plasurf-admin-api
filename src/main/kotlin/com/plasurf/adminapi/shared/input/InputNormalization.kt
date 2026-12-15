@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.domain
+package com.plasurf.adminapi.shared.input
 
 import java.text.Normalizer
 import java.util.Locale

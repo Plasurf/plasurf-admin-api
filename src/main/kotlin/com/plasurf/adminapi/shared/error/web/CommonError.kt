@@ -1,9 +1,9 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.error.web
 
 import org.springframework.http.HttpStatus
 
 /**
- * 기능별 [com.plasurf.adminapi.shared.domain.DomainException]이 없을 때 공통 처리기가 보내는 오류 코드.
+ * 기능별 [com.plasurf.adminapi.shared.error.DomainException]이 없을 때 공통 처리기가 보내는 오류 코드.
  *
  * 문구는 서버가 정하는 표시 문구이고(plasurf-docs design/api/README.md "오류와 재시도") 내부 원인을 설명하지 않는다.
  * plasurf-api와 같이 "~습니다"로 쓴다.

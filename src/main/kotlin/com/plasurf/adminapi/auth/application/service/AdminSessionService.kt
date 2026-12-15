@@ -7,7 +7,7 @@ import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant

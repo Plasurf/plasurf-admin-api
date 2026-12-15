@@ -1,6 +1,6 @@
-package com.plasurf.adminapi.shared.adapter.outbound.persistence
+package com.plasurf.adminapi.shared.persistence.exposed
 
-import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import io.r2dbc.spi.IsolationLevel
 import kotlinx.coroutines.flow.single

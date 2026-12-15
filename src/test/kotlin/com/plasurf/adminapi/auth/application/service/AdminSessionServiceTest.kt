@@ -7,7 +7,7 @@ import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSession
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
-import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName

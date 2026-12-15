@@ -30,6 +30,7 @@
 - 유스케이스 인터페이스 이름은 `<동사><대상>UseCase`(예: `SignInAdminUseCase`), 구현은 `<대상>Service`로 짓는다.
 - 유스케이스 입력은 상태를 바꾸면 `...Command`(예: `SignInAdminCommand`), 조회면 `...Query`(예: `ListReportsQuery`)다. 출력은 `...Result`(예: `AdminSessionResult`)이고, 도메인 객체를 그대로 돌려줘도 되면 `Result`를 따로 만들지 않는다. `Command`·`Query`·`Result`는 `port/inbound`에 둔다.
 - 아웃바운드 포트는 필요한 동작 기준으로 짓는다(예: `LoadAdminSessionPort`, `SendInvitationMailPort`). 어댑터는 `<기술><역할>Adapter`(예: `AdminSessionPersistenceAdapter`, `SesMailAdapter`)다.
+- `shared`가 제공하는 바깥 의존(예: `TransactionPort`)도 같은 이름 규칙을 쓴다. 업무 도메인 서비스 입장에서는 자기 포트와 역할이 같기 때문이다. `shared`에서 `...Port`는 순수 부분의 인터페이스, `...Adapter`는 기술 이름 패키지에서 포트를 구현하는 클래스에만 붙인다([아키텍처](architecture.md#shared)).
 - 도메인 객체는 불변 `data class`나 값 클래스로 만들고, 상태 변경은 새 객체를 반환하는 함수로 표현한다.
 
 ## API 계층 (inbound web 어댑터)
@@ -48,7 +49,7 @@
 - `...Response`는 엔드포인트가 그대로 돌려주는 객체다. 페이지 항목이 단독 조회 응답과 같은 모양이면 같은 `Response`를 쓴다(예: 생성 응답과 목록 항목 모두 `ModerationActionResponse`).
 - `...View`는 단독 응답이 되지 않는 부품이다. JSON 모양과 의미가 같으면 여러 응답에서 하나를 재사용한다(예: `InvitationDeliveryView`를 관리자 목록·상세·초대 재발급 응답이 함께 씀). 필드가 비슷해도 모양이 다르면 이름을 달리해 따로 만든다(예: 신고 미리보기의 `{ id, name }`은 `PlaceRefView`). 비슷하다는 이유로 큰 View를 억지로 공유하지 않는다.
 - 최상위 응답끼리 필드가 겹치면 상속하지 않고 필드를 반복한다(예: `AdminAccountDetailResponse`는 `AdminAccountSummaryResponse`의 필드를 반복하고 `activatedAt`, `invitationIssuedBy`를 더한다). 계약의 JSON이 평평하기 때문이다. 겹치는 중첩 객체는 같은 View를 쓴다.
-- 한 도메인에서만 쓰는 DTO는 그 도메인의 `adapter/inbound/web`에, 여러 도메인이 쓰는 DTO(`PageResponse`, 공통 View)는 `shared/adapter/inbound/web`에 둔다.
+- 한 도메인에서만 쓰는 DTO는 그 도메인의 `adapter/inbound/web`에, 여러 도메인이 쓰는 DTO(`PageResponse`, 공통 View)는 `shared`의 해당 모듈 `web/` 패키지에 둔다(예: 오류 본문은 `shared/error/web`).
 - `Request` → `Command`·`Query`, `Result` → `Response` 변환은 inbound web 어댑터에서 한다. `Request`·`Response`·`View`는 `application`과 `domain`에 들어가지 않는다.
 - JSON 필드는 lowerCamelCase다. 선택 필드의 `null`과 생략은 계약에서 구분하는 경우가 있으므로 부분 수정 DTO에서 둘을 구분해 처리한다. [부분 갱신 규칙](../plasurf-docs/design/api/README.md#공통-형식)
 - API 열거값은 소문자 카멜(`invited`, `restrictVisibility`), DB 값은 대문자 스네이크(`INVITED`)다. 변환은 inbound web 어댑터에서 한다.
@@ -76,7 +77,7 @@
 
 ## 입력 검증
 
-계약의 공통 입력 기준은 `shared/domain/InputNormalization`으로만 처리한다. 기능마다 직접 `trim()`, `lowercase()`, `length`를 쓰지 않는다.
+계약의 공통 입력 기준은 `shared/input/InputNormalization`으로만 처리한다. 기능마다 직접 `trim()`, `lowercase()`, `length`를 쓰지 않는다.
 
 | 입력 | 함수 | 처리 |
 |---|---|---|
@@ -98,7 +99,7 @@
 - 오류 본문은 `{ code, message, fieldErrors?, details?, requestId }`다. `requestId`는 `X-Request-Id` 헤더와 같은 값이다.
 - 오류는 도메인 예외로 던지고 공통 핸들러 한 곳에서 HTTP 응답으로 바꾼다. 컨트롤러에서 `ResponseEntity`로 오류를 직접 만들지 않는다.
 - 기능 코드는 `ResponseStatusException`을 던지지 않는다. 공통 처리기가 상태만 보고 공통 코드로 바꾸므로 계약의 오류 코드가 사라진다. 이 규칙은 `ArchitectureTest`가 `shared` 밖에서 검사한다.
-- 업무 오류는 `shared/domain`의 `DomainException`(또는 그 하위 클래스)으로 던진다. 담는 것은 종류(`ErrorKind`), 계약의 오류 코드, 고정 문구, 계약에 정해진 `fieldErrors`·`details`, 시도 제한이면 `retryAfter`다. HTTP 상태는 담지 않는다.
+- 업무 오류는 `shared/error`의 `DomainException`(또는 그 하위 클래스)으로 던진다. 담는 것은 종류(`ErrorKind`), 계약의 오류 코드, 고정 문구, 계약에 정해진 `fieldErrors`·`details`, 시도 제한이면 `retryAfter`다. HTTP 상태는 담지 않는다.
 
   | `ErrorKind` | 상태 |
   |---|---|
@@ -110,7 +111,7 @@
   | `RATE_LIMITED` | 429 (`Retry-After`는 초 단위 올림) |
   | `UNAVAILABLE` | 503 |
 
-- `shared/adapter/inbound/web`의 `ApiErrorHandler`가 업무 예외, 라우팅·입력 오류(404·405·406·415, 본문 해석 실패), 예상하지 못한 예외를 바꾸고, 보안 필터의 인증 실패와 접근 거절은 `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`가 맡는다. 셋 다 `ErrorResponseWriter`로 쓰므로 본문, `X-Request-Id`, `Cache-Control: private, no-store`가 같다.
+- `shared/error/web`의 `ApiErrorHandler`가 업무 예외, 라우팅·입력 오류(404·405·406·415, 본문 해석 실패), 예상하지 못한 예외를 바꾸고, 보안 필터의 인증 실패와 접근 거절은 `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`가 맡는다. 셋 다 `ErrorResponseWriter`로 쓰므로 본문, `X-Request-Id`, `Cache-Control: private, no-store`가 같다.
 - 기능별 오류가 없을 때 쓰는 공통 코드는 `CommonError`에 모은다. 값은 계약의 상태별 공통 코드다(`VALIDATION_FAILED`, `SESSION_UNAVAILABLE`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`). [오류와 재시도](../plasurf-docs/design/api/README.md#오류와-재시도) 같은 상태에 API별 코드가 정해져 있으면(예: `404 LINK_INVALID`) 그 값을 `DomainException`으로 던진다.
 - `405`는 `Allow` 헤더가 필수다. 공통 처리기가 프레임워크 예외의 헤더를 그대로 옮긴다.
 - 프레임워크 단계의 입력 오류(본문 해석 실패, 필수 값 누락, 타입 불일치)는 `fieldErrors` 없이 `400 VALIDATION_FAILED`로 응답한다. 필드별 코드는 계약에 정해진 업무 검증에서만 보낸다.
@@ -119,7 +120,7 @@
 
 ## 트랜잭션과 동시성
 
-- 트랜잭션 경계는 유스케이스(서비스) 함수에 둔다. 서비스는 `shared/application/port/outbound/TransactionPort`의 `inTransaction { ... }`으로만 경계를 연다. 블록이 정상으로 끝나면 커밋, 예외면 롤백한다. 이미 열린 트랜잭션 안에서 부르면 바깥 트랜잭션에 합류한다.
+- 트랜잭션 경계는 유스케이스(서비스) 함수에 둔다. 서비스는 `shared/persistence/TransactionPort`의 `inTransaction { ... }`으로만 경계를 연다. 블록이 정상으로 끝나면 커밋, 예외면 롤백한다. 이미 열린 트랜잭션 안에서 부르면 바깥 트랜잭션에 합류한다.
 - 구현은 `ExposedTransactionAdapter`(Exposed `suspendTransaction`) 하나다. Spring `@Transactional`은 쓰지 않는다. 경계가 두 곳에 생기기 때문이다.
 - 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 어댑터가 READ COMMITTED로 명시한다(PostgreSQL 기본값과 같지만 설정에 기대지 않음). 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
 - 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.

@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.domain
+package com.plasurf.adminapi.shared.input
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName

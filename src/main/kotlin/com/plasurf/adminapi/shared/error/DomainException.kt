@@ -1,11 +1,11 @@
-package com.plasurf.adminapi.shared.domain
+package com.plasurf.adminapi.shared.error
 
 import java.time.Duration
 
 /**
  * API가 클라이언트에 알리는 업무 규칙 위반.
  *
- * 도메인은 어떤 종류의 실패인지와 어떤 계약 오류 코드인지만 정한다. HTTP 상태는 inbound web 어댑터가 [kind]로 정한다.
+ * 도메인은 어떤 종류의 실패인지와 어떤 계약 오류 코드인지만 정한다. HTTP 상태는 `shared/error/web`의 공통 처리기가 [kind]로 정한다.
  * 도메인에 HTTP를 들이지 않으려고 상태 코드를 담지 않았다 (docs/conventions.md "오류 응답", REVIEW.md R-03).
  *
  * @property code plasurf-docs에 정의된 오류 코드. 예: `MODERATION_CONFLICT`

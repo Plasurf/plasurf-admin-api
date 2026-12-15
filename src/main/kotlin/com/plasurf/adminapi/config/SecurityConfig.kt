@@ -2,10 +2,10 @@ package com.plasurf.adminapi.config
 
 import com.plasurf.adminapi.auth.adapter.inbound.web.AdminSessionAuthenticationFilter
 import com.plasurf.adminapi.auth.application.port.inbound.AuthenticateAdminUseCase
-import com.plasurf.adminapi.shared.adapter.inbound.web.ApiPaths
-import com.plasurf.adminapi.shared.adapter.inbound.web.ForbiddenAccessDeniedHandler
-import com.plasurf.adminapi.shared.adapter.inbound.web.OriginVerificationFilter
-import com.plasurf.adminapi.shared.adapter.inbound.web.SessionUnavailableEntryPoint
+import com.plasurf.adminapi.shared.error.web.ForbiddenAccessDeniedHandler
+import com.plasurf.adminapi.shared.error.web.SessionUnavailableEntryPoint
+import com.plasurf.adminapi.shared.web.ApiPaths
+import com.plasurf.adminapi.shared.web.OriginVerificationFilter
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

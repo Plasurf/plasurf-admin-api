@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.domain
 
-import com.plasurf.adminapi.shared.domain.DomainException
-import com.plasurf.adminapi.shared.domain.ErrorKind
+import com.plasurf.adminapi.shared.error.DomainException
+import com.plasurf.adminapi.shared.error.ErrorKind
 import java.time.Duration
 
 /** 로그인 실패 집계 대상(`login_throttles.scope_type`). 잠금과 기록은 늘 이 순서(ACCOUNT → SOURCE)로 한다. */

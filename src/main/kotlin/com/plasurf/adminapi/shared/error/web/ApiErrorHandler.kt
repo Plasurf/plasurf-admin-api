@@ -1,7 +1,8 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.error.web
 
-import com.plasurf.adminapi.shared.domain.DomainException
-import com.plasurf.adminapi.shared.domain.ErrorKind
+import com.plasurf.adminapi.shared.error.DomainException
+import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.web.RequestIdFilter
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders

@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.shared.adapter.inbound.web
+package com.plasurf.adminapi.shared.error.web
 
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException

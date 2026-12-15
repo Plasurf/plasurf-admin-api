@@ -16,7 +16,7 @@ interface SignInAdminUseCase {
 }
 
 /**
- * @property email [com.plasurf.adminapi.shared.domain.InputNormalization.email]로 정리한 이메일
+ * @property email [com.plasurf.adminapi.shared.input.InputNormalization.email]로 정리한 이메일
  * @property password 받은 그대로의 비밀번호. 정규화는 유스케이스가 한다.
  * @property source 로그인 실패 집계에 쓰는 접속 출처
  */

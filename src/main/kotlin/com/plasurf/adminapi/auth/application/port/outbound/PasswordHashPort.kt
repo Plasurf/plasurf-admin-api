@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.application.port.outbound
 
 /**
- * 비밀번호 해시. 입력은 [com.plasurf.adminapi.shared.domain.InputNormalization.password]로 정규화한 값이다.
+ * 비밀번호 해시. 입력은 [com.plasurf.adminapi.shared.input.InputNormalization.password]로 정규화한 값이다.
  * 구현은 CPU를 오래 쓰므로 이벤트 루프 밖에서 실행한다 (REVIEW.md R-09).
  */
 interface PasswordHashPort {
