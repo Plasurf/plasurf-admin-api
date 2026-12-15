@@ -159,16 +159,32 @@ class AdminAccountQueryApiTest {
     }
 
     @Test
-    @DisplayName("활성 계정은 초대 링크와 발송 상태가 null로 오고, 일치하는 계정이 없으면 빈 페이지다")
-    fun activeAccountHasNullInvitation() {
-        val active = runBlocking { fixtures.createAdmin() }
+    @DisplayName("활성 계정은 초대 링크가 null이고 발송 상태는 최신 초대 시도를 보여 주며, 발송 시도가 없으면 null이다. 일치하는 계정이 없으면 빈 페이지다")
+    fun activeAccountShowsDeliveryButNoInvitation() {
+        val updatedAt = Instant.parse("2026-12-06T00:00:00Z")
+        val invitedBefore = runBlocking { fixtures.createAdmin(invitationDelivery = "ACCEPTED" to updatedAt) }
+        val neverInvited = runBlocking { fixtures.createAdmin() }
+        runBlocking {
+            // 활성 계정의 초대 링크는 이미 사용됐다. 사용한 링크는 표시하지 않는다.
+            fixtures.createInvitationLink(
+                invitedBefore.id,
+                updatedAt,
+                updatedAt,
+                updatedAt.plus(Duration.ofHours(24)),
+                manager.id,
+                consumedAt = updatedAt.plusSeconds(60),
+            )
+        }
 
-        val item = json("/api/v1/admins?email=${encode(active.email)}")["items"][0]
+        val item = json("/api/v1/admins?email=${encode(invitedBefore.email)}")["items"][0]
+        val bare = json("/api/v1/admins?email=${encode(neverInvited.email)}")["items"][0]
         val empty = json("/api/v1/admins?email=${encode("nobody-${UUID.randomUUID()}@example.com")}")
 
-        assertThat(item.has("invitation") && item["invitation"].isNull).isTrue()
-        assertThat(item.has("invitationDelivery") && item["invitationDelivery"].isNull).isTrue()
         assertThat(item["status"].asString()).isEqualTo("active")
+        assertThat(item.has("invitation") && item["invitation"].isNull).isTrue()
+        assertThat(item["invitationDelivery"]["status"].asString()).isEqualTo("accepted")
+        assertThat(item["invitationDelivery"]["updatedAt"].asString()).isEqualTo(updatedAt.toString())
+        assertThat(bare.has("invitationDelivery") && bare["invitationDelivery"].isNull).isTrue()
         assertThat(empty["items"].size()).isZero()
         assertThat(empty["nextCursor"].isNull).isTrue()
     }
