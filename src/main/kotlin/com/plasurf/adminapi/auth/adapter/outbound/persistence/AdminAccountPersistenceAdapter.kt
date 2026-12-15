@@ -5,7 +5,7 @@ import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPo
 import com.plasurf.adminapi.auth.domain.AdminAccount
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminCredential
-import com.plasurf.adminapi.auth.domain.AdminRole
+import com.plasurf.adminapi.shared.auth.AdminRole
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.and

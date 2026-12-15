@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.application.port.inbound.SignOutAdminUseCase
-import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
+import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity

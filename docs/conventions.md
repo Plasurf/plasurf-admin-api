@@ -60,7 +60,7 @@
 
 - 모든 경로는 기본으로 관리자 세션이 필요하다. 세션 없이 여는 경로를 추가하면 `config/SecurityConfig.kt`의 경로 목록에 넣는다. 쿠키로 인증하지 않는 일회용 링크 경로만 `Origin` 검사에서 뺀다.
 - 컨트롤러는 현재 관리자를 `@AuthenticationPrincipal admin: AuthenticatedAdmin`으로 받고, 유스케이스에 그대로 넘긴다. 세션 확인이 요청마다 계정 상태와 현재 역할을 새로 읽었으므로 다시 조회하지 않는다.
-- 역할 판정은 유스케이스가 `AuthenticatedAdmin.roles`로 하고 거절은 `DomainException(ErrorKind.FORBIDDEN, ...)`으로 던진다. Spring Security 권한(`hasRole`)은 쓰지 않는다.
+- 역할 판정은 유스케이스 첫머리에서 `admin.requirePermission(AdminPermission.MANAGE_ADMINS)`처럼 필요한 권한을 요구한다. 권한이 없으면 `403 FORBIDDEN`이다. 권한은 정책의 역할 표를 옮긴 `MANAGE_ADMINS`(OWNER·SUPERADMIN)와 `OPERATE`(SUPERADMIN)이고, 대상에 따라 달라지는 규칙(OWNER 계정 보호 등)은 유스케이스가 대상까지 보고 판정한다. Spring Security 권한(`hasRole`)은 쓰지 않는다.
 - 보안 체인에 넣는 `WebFilter`는 빈(`@Component`)으로 만들지 않는다. WebFlux가 `WebFilter` 빈을 보안 체인 밖에도 등록해 두 번 돈다.
 - 세션 토큰, 쿠키 값, 이메일이 든 객체는 `toString`에서 그 값을 뺀다(예: `AuthenticatedAdmin`). 보안 컨텍스트나 예외 메시지로 로그에 찍힐 수 있다.
 
@@ -125,7 +125,7 @@
 - 각 도메인의 persistence 어댑터는 이 트랜잭션 안에서 Exposed DSL을 쓴다. 격리 수준은 어댑터가 READ COMMITTED로 명시한다(PostgreSQL 기본값과 같지만 설정에 기대지 않음). 필요한 흐름은 `SELECT ... FOR UPDATE`로 행을 잠근다.
 - 외부 호출(메일, 지오코딩, 스토리지)은 트랜잭션 밖에서 한다.
 - 상태를 확인한 뒤 바꾸는 흐름(초대 수락, 링크 소비, 역할 변경)은 대상 행을 잠그고 같은 트랜잭션에서 다시 확인한다.
-- 감사 대상 변경은 `audit_outbox` 기록과 함께 커밋한다.
+- 감사 대상 변경은 `audit` 도메인의 `RecordAuditEventUseCase`를 같은 트랜잭션 안에서 불러 함께 커밋한다. 실제로 상태가 바뀐 경우에만 부르고, 이메일·비밀번호·토큰·IP·증빙 원문·조치 근거 원문은 담지 않는다(종류별 details 타입에 자리가 없다).
 
 ## 로그
 

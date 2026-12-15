@@ -16,8 +16,9 @@ com.plasurf.adminapi
 │   ├── error/                   DomainException·ErrorKind·FieldError, web/에 공통 오류 처리
 │   ├── input/                   공통 입력 정규화
 │   ├── persistence/             TransactionPort, exposed/에 구현
-│   └── web/                     요청 ID·Origin 필터, API 기본 경로
-└── <도메인>/                    auth, account, dashboard, moderation, place, taxonomy
+│   ├── web/                     요청 ID·Origin 필터, API 기본 경로
+│   └── auth/                    인증된 관리자·역할·권한 검사 (소유: auth)
+└── <도메인>/                    auth, audit, account, dashboard, moderation, place, taxonomy
     ├── domain/                  엔티티, 값 객체, 도메인 규칙
     ├── application/
     │   ├── port/
@@ -36,6 +37,7 @@ Kotlin에서 `in`은 예약어라 패키지명에 `inbound`·`outbound`를 쓴�
 | 도메인 | 범위 |
 |---|---|
 | `auth` | 관리자 로그인·로그아웃·세션, 초대 수락, 비밀번호 재설정, 링크 사전 확인 |
+| `audit` | 보안 감사 이벤트 기록(`audit_outbox`). 다른 도메인이 `port/inbound`의 `RecordAuditEventUseCase`를 자기 트랜잭션 안에서 부른다 |
 | `account` | 관리자 목록·상세·초대·역할 부여·해제·역할 이력 |
 | `dashboard` | 홈 운영 요약 |
 | `moderation` | 신고·증빙 조회, 노출 제한·해제 |
@@ -73,12 +75,16 @@ flowchart LR
 | `input` | `InputNormalization` | 없음 |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+| `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
 - 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor)는 기술 이름 패키지(`web`, `exposed`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
-- 여러 업무 도메인이 쓰는 업무 개념(인증된 관리자, 역할, 감사 이벤트)은 소유 도메인을 밝힌 모듈로 둔다(`shared/auth`, `shared/audit`, #32). 하류가 실제로 쓰는 작고 안정된 것만 넣는다.
+- 여러 도메인이 쓰는 업무 개념을 어디에 둘지는 쓰는 계층으로 정한다.
+  - 다른 도메인의 `application`에서만 쓰면 소유 도메인의 `port/inbound`로 내준다. 예: 감사 이벤트 기록은 `audit` 도메인의 `RecordAuditEventUseCase`와 명령·details 타입.
+  - 다른 도메인의 `domain` 계층까지 필요하면 `shared`에 소유 도메인을 밝힌 모듈로 둔다. `domain` 계층은 다른 도메인을 참조할 수 없어서다. 예: `shared/auth`의 `AdminRole`(`account`의 OWNER 보호 규칙이 쓴다)과 그와 묶인 `AuthenticatedAdmin`·권한 검사.
+  - `shared`의 업무 개념 모듈에는 하류가 실제로 쓰는 작고 안정된 것만 넣는다. 세션·토큰·로그인 제한처럼 소유 도메인 안에서만 쓰는 것은 소유 도메인에 둔다.
 
 ## 현재 구성
 
