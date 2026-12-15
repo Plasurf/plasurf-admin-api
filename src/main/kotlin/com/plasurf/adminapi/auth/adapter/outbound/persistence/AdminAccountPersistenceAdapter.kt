@@ -1,14 +1,17 @@
 package com.plasurf.adminapi.auth.adapter.outbound.persistence
 
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPort
 import com.plasurf.adminapi.auth.domain.AdminAccount
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
+import com.plasurf.adminapi.auth.domain.AdminCredential
 import com.plasurf.adminapi.auth.domain.AdminRole
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.slf4j.LoggerFactory
@@ -16,7 +19,23 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 
 @Component
-class AdminAccountPersistenceAdapter : LoadAdminAccountPort {
+class AdminAccountPersistenceAdapter :
+    LoadAdminAccountPort,
+    LoadAdminCredentialPort {
+    // 이메일 고유 인덱스가 lower(email)이라 같은 식으로 찾아야 인덱스를 쓴다 (plasurf-infra V8 uq_admin_accounts_email).
+    override suspend fun loadByEmail(email: String): AdminCredential? =
+        AdminAccountsTable
+            .select(AdminAccountsTable.id, AdminAccountsTable.passwordHash, AdminAccountsTable.status)
+            .where { AdminAccountsTable.email.lowerCase() eq email }
+            .firstOrNull()
+            ?.let { row ->
+                AdminCredential(
+                    adminId = row[AdminAccountsTable.id],
+                    passwordHash = row[AdminAccountsTable.passwordHash],
+                    status = AdminAccountStatus.valueOf(row[AdminAccountsTable.status]),
+                )
+            }
+
     override suspend fun loadWithCurrentRoles(adminId: UUID): AdminAccount? {
         val account =
             AdminAccountsTable

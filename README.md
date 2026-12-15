@@ -10,8 +10,9 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 계약의 공통 오류 응답 형식
 - 관리자 세션 쿠키 확인(요청마다 DB에서 세션·계정 상태·현재 역할 확인), `GET /me`, 로그아웃(`DELETE /auth/session`)
 - 상태 변경 요청의 `Origin` 검증(Spring Security CSRF 토큰 대신)
+- 관리자 로그인(`POST /auth/session`, Argon2id 비밀번호 확인)
 
-로그인, 비밀번호 해시, 초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 로그인이 없어 세션은 아직 DB에 직접 넣어야만 생긴다.
+로그인 실패 제한, 초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 로그인 실패 제한이 들어가기 전에는 배포하지 않는다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
 
 ## 로컬 실행
 

@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
@@ -17,6 +18,21 @@ import java.util.UUID
 /** `admin_sessions` 읽기·갱신. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
 @Component
 class AdminSessionPersistenceAdapter : AdminSessionPort {
+    override suspend fun create(
+        session: AdminSession,
+        tokenHash: ByteArray,
+    ) {
+        AdminSessionsTable.insert {
+            it[id] = session.id
+            it[adminAccountId] = session.adminId
+            it[sessionTokenHash] = tokenHash
+            it[createdAt] = session.lastSeenAt.toUtcOffset()
+            it[lastSeenAt] = session.lastSeenAt.toUtcOffset()
+            it[idleExpiresAt] = session.idleExpiresAt.toUtcOffset()
+            it[expiresAt] = session.expiresAt.toUtcOffset()
+        }
+    }
+
     override suspend fun loadByTokenHash(tokenHash: ByteArray): AdminSession? =
         AdminSessionsTable
             .selectAll()

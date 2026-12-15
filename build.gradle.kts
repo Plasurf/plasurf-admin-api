@@ -28,6 +28,9 @@ dependencies {
 
     // Security
     implementation("org.springframework.boot:spring-boot-starter-security")
+    // 관리자 비밀번호 Argon2id. Spring Security Argon2PasswordEncoder가 Bouncy Castle 구현을 쓴다.
+    // plasurf-api와 같은 버전이다. Boot BOM에 없어 버전을 적는다.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // Database
     implementation("org.springframework.boot:spring-boot-starter-r2dbc")

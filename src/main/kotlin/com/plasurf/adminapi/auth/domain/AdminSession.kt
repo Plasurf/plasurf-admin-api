@@ -30,5 +30,19 @@ data class AdminSession(
     companion object {
         val IDLE_TIMEOUT: Duration = Duration.ofMinutes(30)
         val ABSOLUTE_TIMEOUT: Duration = Duration.ofHours(8)
+
+        /** [now]에 로그인한 새 세션. 유휴 만료는 30분 뒤, 절대 만료는 8시간 뒤다. */
+        fun startedAt(
+            id: UUID,
+            adminId: UUID,
+            now: Instant,
+        ) = AdminSession(
+            id = id,
+            adminId = adminId,
+            lastSeenAt = now,
+            idleExpiresAt = now.plus(IDLE_TIMEOUT),
+            expiresAt = now.plus(ABSOLUTE_TIMEOUT),
+            revokedAt = null,
+        )
     }
 }

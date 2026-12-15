@@ -74,4 +74,27 @@ class AdminSessionTest {
         assertThat(AdminSessionToken.isWellFormed("A".repeat(42) + "+")).isFalse()
         assertThat(AdminSessionToken.hashOf(token)).hasSize(32).isEqualTo(AdminSessionToken.hashOf(token))
     }
+
+    @Test
+    @DisplayName("새 세션은 로그인 시각부터 유휴 30분, 절대 8시간 뒤에 만료된다")
+    fun startedSessionExpiries() {
+        val started = AdminSession.startedAt(UUID.randomUUID(), UUID.randomUUID(), loginAt)
+
+        assertThat(started.lastSeenAt).isEqualTo(loginAt)
+        assertThat(started.idleExpiresAt).isEqualTo(loginAt.plus(Duration.ofMinutes(30)))
+        assertThat(started.expiresAt).isEqualTo(loginAt.plus(Duration.ofHours(8)))
+        assertThat(started.revokedAt).isNull()
+    }
+
+    @Test
+    @DisplayName("새로 만든 세션 토큰은 형식 검사를 통과하고 매번 다르며, 저장용 해시는 원문의 SHA-256이다")
+    fun generatedTokens() {
+        val first = AdminSessionToken.generate()
+        val second = AdminSessionToken.generate()
+
+        assertThat(AdminSessionToken.isWellFormed(first.value)).isTrue()
+        assertThat(first.value).isNotEqualTo(second.value)
+        assertThat(first.hash).isEqualTo(AdminSessionToken.hashOf(first.value))
+        assertThat(first.toString()).doesNotContain(first.value)
+    }
 }

@@ -5,6 +5,11 @@ import java.time.Instant
 import java.util.UUID
 
 interface AdminSessionPort {
+    suspend fun create(
+        session: AdminSession,
+        tokenHash: ByteArray,
+    )
+
     suspend fun loadByTokenHash(tokenHash: ByteArray): AdminSession?
 
     /**
