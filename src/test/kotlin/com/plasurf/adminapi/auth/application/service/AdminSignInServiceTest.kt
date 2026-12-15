@@ -4,6 +4,8 @@ import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminCommand
 import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottlePort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
 import com.plasurf.adminapi.auth.domain.AdminAccount
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
@@ -12,6 +14,10 @@ import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSession
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.InvalidCredentialsException
+import com.plasurf.adminapi.auth.domain.LoginConcurrencyLimit
+import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
+import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
+import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
@@ -35,8 +41,25 @@ class AdminSignInServiceTest {
     private val sessions = FakeSessions()
     private val passwords = FakePasswords()
     private val transactions = CountingTransactions()
+    private val throttle = FakeThrottle()
     private val service =
-        AdminSignInService(credentials, accounts, sessions, passwords, transactions, Clock.fixed(now, ZoneOffset.UTC))
+        AdminSignInService(
+            credentials,
+            accounts,
+            sessions,
+            passwords,
+            FakeKeys(),
+            throttle,
+            LoginConcurrencyLimiter(LoginConcurrencyLimit(maxConcurrent = 1, maxWait = Duration.ofSeconds(1))),
+            transactions,
+            Clock.fixed(now, ZoneOffset.UTC),
+        )
+    private val source = SourceAddress.resolve(emptyList(), "198.51.100.7")
+
+    private fun command(
+        email: String = "admin@example.com",
+        password: String = PASSWORD,
+    ) = SignInAdminCommand(email, password, source)
 
     @Test
     @DisplayName("맞는 비밀번호면 지금부터 유휴 30분·절대 8시간인 세션을 만들고, 저장한 해시와 맞는 토큰 원문을 돌려준다")
@@ -45,7 +68,7 @@ class AdminSignInServiceTest {
             credentials.stored = credential
             accounts.stored = account
 
-            val result = service.signIn(SignInAdminCommand("admin@example.com", PASSWORD))
+            val result = service.signIn(command())
 
             val (session, hash) = sessions.created!!
             assertThat(session.adminId).isEqualTo(adminId)
@@ -57,17 +80,19 @@ class AdminSignInServiceTest {
             assertThat(result.admin.roles).containsExactly(AdminRole.SUPERADMIN)
             assertThat(result.admin.expiresAt).isEqualTo(now.plus(Duration.ofMinutes(30)))
             assertThat(transactions.count).isEqualTo(1)
+            assertThat(throttle.events).containsExactly("lock", "check", "clearAccount")
         }
 
     @Test
     @DisplayName("등록되지 않은 이메일도 비밀번호 검증을 한 번 하고 같은 INVALID_CREDENTIALS로 실패한다")
     fun unknownEmailStillVerifiesOnce() =
         runTest {
-            val failure = runCatching { service.signIn(SignInAdminCommand("nobody@example.com", PASSWORD)) }.exceptionOrNull()
+            val failure = runCatching { service.signIn(command(email = "nobody@example.com")) }.exceptionOrNull()
 
             assertThat(failure).isInstanceOf(InvalidCredentialsException::class.java)
             assertThat(passwords.calls).containsExactly(PASSWORD to null)
             assertThat(sessions.created).isNull()
+            assertThat(throttle.events).containsExactly("lock", "check", "recordFailure")
         }
 
     @Test
@@ -77,11 +102,12 @@ class AdminSignInServiceTest {
             credentials.stored = credential.copy(status = AdminAccountStatus.INVITED)
             accounts.stored = account
 
-            val failure = runCatching { service.signIn(SignInAdminCommand("admin@example.com", PASSWORD)) }.exceptionOrNull()
+            val failure = runCatching { service.signIn(command()) }.exceptionOrNull()
 
             assertThat(failure).isInstanceOf(InvalidCredentialsException::class.java)
             assertThat(passwords.calls).containsExactly(PASSWORD to "stored-hash")
             assertThat(sessions.created).isNull()
+            assertThat(throttle.events).containsExactly("lock", "check", "recordFailure")
         }
 
     @Test
@@ -91,7 +117,7 @@ class AdminSignInServiceTest {
             credentials.stored = credential
             accounts.stored = account
 
-            val failure = runCatching { service.signIn(SignInAdminCommand("admin@example.com", "wrong")) }.exceptionOrNull()
+            val failure = runCatching { service.signIn(command(password = "wrong")) }.exceptionOrNull()
 
             assertThat(failure).isInstanceOf(InvalidCredentialsException::class.java)
             assertThat(sessions.created).isNull()
@@ -103,9 +129,25 @@ class AdminSignInServiceTest {
         runTest {
             val decomposed = " café password "
 
-            runCatching { service.signIn(SignInAdminCommand("admin@example.com", decomposed)) }
+            runCatching { service.signIn(command(password = decomposed)) }
 
             assertThat(passwords.calls.single().first).isEqualTo(" café password ")
+        }
+
+    @Test
+    @DisplayName("이메일이나 출처가 차단 중이면 비밀번호를 검증하지 않고 차단 종료까지 남은 시간의 LOGIN_RATE_LIMITED로 끝내며 실패로 세지 않는다")
+    fun blockedAttemptSkipsVerification() =
+        runTest {
+            credentials.stored = credential
+            accounts.stored = account
+            throttle.blockEnd = now.plusSeconds(90)
+
+            val failure = runCatching { service.signIn(command()) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(LoginRateLimitedException::class.java)
+            assertThat((failure as LoginRateLimitedException).retryAfter).isEqualTo(Duration.ofSeconds(90))
+            assertThat(passwords.calls).isEmpty()
+            assertThat(throttle.events).containsExactly("lock", "check")
         }
 
     private class FakeCredentials : LoadAdminCredentialPort {
@@ -155,6 +197,42 @@ class AdminSignInServiceTest {
         ): Boolean {
             calls += password to encoded
             return encoded == "stored-hash" && password == PASSWORD
+        }
+    }
+
+    private class FakeKeys : LoginThrottleKeyPort {
+        override fun keysOf(
+            email: String,
+            source: SourceAddress,
+        ) = LoginThrottleKeys(email.toByteArray(), source.value.toByteArray())
+    }
+
+    /** 호출 순서를 기록한다. 잠금 → 차단 확인 → 기록이나 초기화 순서여야 한다. */
+    private class FakeThrottle : LoginThrottlePort {
+        val events = mutableListOf<String>()
+        var blockEnd: Instant? = null
+
+        override suspend fun lock(keys: LoginThrottleKeys) {
+            events += "lock"
+        }
+
+        override suspend fun latestBlockEnd(
+            keys: LoginThrottleKeys,
+            now: Instant,
+        ): Instant? {
+            events += "check"
+            return blockEnd
+        }
+
+        override suspend fun recordFailure(
+            keys: LoginThrottleKeys,
+            now: Instant,
+        ) {
+            events += "recordFailure"
+        }
+
+        override suspend fun clearAccount(keys: LoginThrottleKeys) {
+            events += "clearAccount"
         }
     }
 

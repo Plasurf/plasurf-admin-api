@@ -133,6 +133,7 @@
 
 ## 테스트
 
+- 테스트 함수를 식 본문(`fun x() = runBlocking { ... }`)으로 쓰면 반환 타입이 `Unit`이 아니게 될 수 있고, JUnit은 그런 메서드를 실행하지 않고 넘어간다. `runBlocking<Unit>`처럼 `Unit`을 밝히거나 블록 본문으로 쓴다. `runTest`는 `Unit`을 돌려줘 괜찮다.
 - 테스트 함수 이름은 영어 lowerCamelCase로 짓고, `@DisplayName`에 무엇을 확인하는지 한국어 문장으로 쓴다. 백틱 함수 이름은 쓰지 않는다. plasurf-api와 같은 규칙이다.
 
   ```kotlin
@@ -145,6 +146,8 @@
 - 도메인과 유스케이스는 아웃바운드 포트를 가짜 구현으로 바꿔 DB 없이 테스트한다.
 - DB가 필요한 테스트는 `src/test/.../support/PostgresTestDatabase`를 쓴다. `@SpringBootTest` 클래스의 `@DynamicPropertySource`에서 `PostgresTestDatabase.registerR2dbc(registry)`를 부르면, 테스트 JVM에서 한 번 띄운 PostgreSQL 18.7(plasurf-infra 마이그레이션 적용)에 연결된다. 동시성·롤백이 중요한 흐름은 실제 DB로 검증한다.
 - DB 테스트는 컨테이너를 함께 쓰므로 서로의 데이터에 기대지 않는다. 고유한 ID·코드로 데이터를 만들고 그 값으로만 확인한다.
+- 테스트에만 필요한 비밀값(예: 로그인 제한 HMAC 키)은 `src/test/resources/config/application.yaml`에 둔다. Spring Boot가 `application.yaml`과 함께 읽고 이쪽을 우선한다. 실제 키를 넣지 않는다.
+- 로그인 테스트는 접속 출처 집계가 테스트끼리 섞이지 않도록 테스트마다 다른 `X-Forwarded-For`를 보낸다.
 - 관리자 계정은 테스트 픽스처로 DB에 직접 넣는다. 운영의 최초 OWNER 발급 절차는 계약이 정해지면 따로 만든다.
 - 테스트의 Exposed 테이블 정의는 확인에 필요한 열만 테스트 안에 둘 수 있다. 실제 테이블 정의는 각 도메인의 persistence 어댑터에 둔다.
 

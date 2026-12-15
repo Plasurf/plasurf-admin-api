@@ -4,6 +4,7 @@ import com.plasurf.adminapi.auth.adapter.outbound.crypto.Argon2PasswordHashAdapt
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminAccountsTable
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminRoleAssignmentsTable
 import com.plasurf.adminapi.auth.adapter.outbound.persistence.AdminSessionsTable
+import com.plasurf.adminapi.auth.adapter.outbound.persistence.LoginThrottlesTable
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
@@ -118,6 +119,16 @@ class AdminFixtures(
                 }
         }
 
+    /** 집계 키가 [scopeKey]인 로그인 실패 집계 행. */
+    suspend fun throttleRows(scopeKey: ByteArray): List<ThrottleRow> =
+        suspendTransaction(db = database) {
+            LoginThrottlesTable
+                .selectAll()
+                .where { LoginThrottlesTable.scopeKey eq scopeKey }
+                .toList()
+                .map { ThrottleRow(it[LoginThrottlesTable.realm], it[LoginThrottlesTable.scopeType], it[LoginThrottlesTable.penaltyLevel]) }
+        }
+
     suspend fun loadSession(id: UUID): StoredSession =
         suspendTransaction(db = database) {
             AdminSessionsTable.selectAll().where { AdminSessionsTable.id eq id }.single().let { row ->
@@ -138,6 +149,12 @@ class AdminFixtures(
     data class CreatedSession(
         val id: UUID,
         val token: String,
+    )
+
+    data class ThrottleRow(
+        val realm: String,
+        val scopeType: String,
+        val penaltyLevel: Int,
     )
 
     data class StoredSession(

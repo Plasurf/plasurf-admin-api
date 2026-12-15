@@ -6,16 +6,21 @@ import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminUseCase
 import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottlePort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminSession
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.AuthenticatedAdmin
 import com.plasurf.adminapi.auth.domain.InvalidCredentialsException
+import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
+import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.shared.application.port.outbound.TransactionPort
 import com.plasurf.adminapi.shared.domain.InputNormalization
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -23,9 +28,12 @@ import java.util.UUID
 /**
  * 관리자 로그인. 근거: plasurf-docs design/api/admin.md "관리자 로그인", design/authentication.md "로그인 실패 제한"
  *
- * 순서: 이메일로 계정 조회 → Argon2id 검증 한 번(계정이 없어도) → 상태 확인 → 세션 생성.
- * 상태는 검증 뒤에 본다. 먼저 보면 `INVITED` 계정의 응답이 검증 시간만큼 빨라 계정 존재가 드러난다.
- * 실패 예외는 트랜잭션이 끝난 뒤 던진다. 로그인 실패 제한이 같은 트랜잭션에 실패를 기록할 때 롤백되지 않게 하려는 것이다.
+ * 순서: 동시 로그인 자리 → (트랜잭션) 이메일·출처 잠금 → 차단 확인 → 계정 조회와 Argon2id 검증 한 번(계정이 없어도)
+ * → 실패면 두 대상에 기록, 성공이면 `ACCOUNT` 집계 삭제와 세션 생성.
+ * - 같은 이메일·출처의 시도는 앞 시도가 커밋된 뒤 차단을 확인하므로, 동시에 와도 검증은 차단 기준 횟수까지만 일어난다.
+ * - 계정 상태는 검증 뒤에 본다. 먼저 보면 `INVITED` 계정의 응답이 검증 시간만큼 빨라 계정 존재가 드러난다.
+ * - 401은 트랜잭션이 커밋된 뒤에 던진다. 안에서 던지면 실패 기록도 롤백된다. 차단(429)은 아무것도 쓰지 않아 안에서 던진다.
+ * - 대가: 잠금을 쥔 채 검증하므로 그동안 DB 연결을 붙잡는다. 그래서 트랜잭션을 열기 전에 동시 로그인 수를 제한한다.
  */
 @Service
 class AdminSignInService(
@@ -33,20 +41,40 @@ class AdminSignInService(
     private val accounts: LoadAdminAccountPort,
     private val sessions: AdminSessionPort,
     private val passwords: PasswordHashPort,
+    private val throttleKeys: LoginThrottleKeyPort,
+    private val throttle: LoginThrottlePort,
+    private val concurrency: LoginConcurrencyLimiter,
     private val transactions: TransactionPort,
     private val clock: Clock,
 ) : SignInAdminUseCase {
-    override suspend fun signIn(command: SignInAdminCommand): SignInAdminResult =
-        transactions.inTransaction { attempt(command) } ?: throw InvalidCredentialsException()
+    override suspend fun signIn(command: SignInAdminCommand): SignInAdminResult {
+        val keys = throttleKeys.keysOf(command.email, command.source)
+        return concurrency.withPermit { transactions.inTransaction { attempt(command, keys) } } ?: throw InvalidCredentialsException()
+    }
 
-    /** @return 실패면 `null` */
-    private suspend fun attempt(command: SignInAdminCommand): SignInAdminResult? {
+    /** @return 실패면 `null`. 실패 기록은 이 트랜잭션과 함께 커밋된다. */
+    private suspend fun attempt(
+        command: SignInAdminCommand,
+        keys: LoginThrottleKeys,
+    ): SignInAdminResult? {
+        throttle.lock(keys)
+        // 시각은 잠금을 얻은 뒤에 읽는다. 앞 시도를 기다린 시간만큼 늦을 수 있어서다.
+        // PostgreSQL timestamptz는 마이크로초까지 저장한다. 응답의 expiresAt과 저장값이 어긋나지 않게 자른다.
+        val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+        throttle.latestBlockEnd(keys, now)?.let { end -> throw LoginRateLimitedException(Duration.between(now, end)) }
+
         val credential = credentials.loadByEmail(command.email)
         val matched = passwords.matches(InputNormalization.password(command.password), credential?.passwordHash)
-        if (!matched || credential == null || credential.status != AdminAccountStatus.ACTIVE) return null
-        val account = accounts.loadWithCurrentRoles(credential.adminId) ?: return null
-        // 시각은 검증 뒤에 읽는다. 검증에 걸린 시간만큼 세션 시작이 늦어지지 않게 한다.
-        val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+        val account =
+            credential
+                ?.takeIf { matched && it.status == AdminAccountStatus.ACTIVE }
+                ?.let { accounts.loadWithCurrentRoles(it.adminId) }
+        if (account == null) {
+            throttle.recordFailure(keys, now)
+            return null
+        }
+
+        throttle.clearAccount(keys)
         val session = AdminSession.startedAt(UUID.randomUUID(), account.id, now)
         val token = AdminSessionToken.generate()
         sessions.create(session, token.hash)

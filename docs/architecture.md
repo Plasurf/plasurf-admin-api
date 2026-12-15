@@ -74,6 +74,8 @@ flowchart LR
 | `config/AdminSecurityProperties.kt` | `plasurf.security.allowed-origin`. 브라우저 `Origin` 직렬화 형식이 아니면 시작할 때 실패 |
 | `shared/adapter/inbound/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
 | `auth/` | 관리자 로그인(`SignInAdminUseCase`), 세션 확인(`AuthenticateAdminUseCase`), 로그아웃(`SignOutAdminUseCase`). 쿠키 필터(`AdminSessionAuthenticationFilter`)가 세션 확인 유스케이스를 불러 보안 컨텍스트에 `AuthenticatedAdmin`을 넣고, 컨트롤러는 `@AuthenticationPrincipal`로 받는다. 세션 토큰은 32바이트 base64url이고 DB에는 SHA-256만 저장. 비밀번호는 `adapter/outbound/crypto`의 Argon2id(plasurf-api와 같은 구현·매개변수)로 `Dispatchers.Default`에서 확인 |
+| `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
+| `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
 | `shared/adapter/inbound/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
 | `shared/application/port/outbound/TransactionPort.kt`, `shared/adapter/outbound/persistence/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
@@ -82,7 +84,7 @@ flowchart LR
 | `shared/adapter/inbound/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`) 설정 |
 
-로그인 실패 제한, 역할 판정, 업무 API, 감사 이벤트는 아직 없다.
+역할 판정, 업무 API, 감사 이벤트는 아직 없다. 만료된 `login_throttles` 행을 지우는 정리 작업도 없어, 실패 누적 SQL이 만료된 행을 정리된 것과 같게 다룬다.
 
 ## 요청 처리 흐름
 

@@ -43,3 +43,17 @@ internal object AdminSessionsTable : Table("admin_sessions") {
 
     override val primaryKey = PrimaryKey(id)
 }
+
+internal object LoginThrottlesTable : Table("login_throttles") {
+    val realm = text("realm")
+    val scopeType = text("scope_type")
+    val scopeKey = binary("scope_key")
+    val windowStartedAt = timestampWithTimeZone("window_started_at")
+    val failureCount = integer("failure_count")
+    val penaltyLevel = integer("penalty_level")
+    val blockedUntil = timestampWithTimeZone("blocked_until").nullable()
+    val lastFailedAt = timestampWithTimeZone("last_failed_at")
+    val expiresAt = timestampWithTimeZone("expires_at")
+
+    override val primaryKey = PrimaryKey(realm, scopeType, scopeKey)
+}

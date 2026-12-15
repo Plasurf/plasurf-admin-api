@@ -1,10 +1,15 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
 import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminRole
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
+import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
@@ -22,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 // 로그인부터 세션 확인까지 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "관리자 로그인", design/authentication.md "로그인 실패 제한",
@@ -38,11 +44,21 @@ class AdminSignInApiTest {
 
     private fun client() = WebTestClient.bindToServer().baseUrl("http://localhost:$port").build()
 
+    @Autowired
+    private lateinit var throttleKeys: LoginThrottleKeyPort
+
+    /**
+     * 테스트마다 다른 접속 출처. 모든 테스트가 같은 연결 주소(127.0.0.1)에서 오므로, 출처 집계가 테스트끼리 섞이지 않게
+     * 로드밸런서가 붙이는 모양(클라이언트, 로드밸런서)의 X-Forwarded-For를 보낸다.
+     */
+    private val clientIp = "10.${random.nextInt(256)}.${random.nextInt(256)}.${random.nextInt(1, 255)}"
+
     private fun signIn(body: String) =
         client()
             .post()
             .uri("/api/v1/auth/session")
             .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            .header("X-Forwarded-For", "$clientIp, 35.191.0.1")
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(body)
             .exchange()
@@ -151,6 +167,76 @@ class AdminSignInApiTest {
         assertThat(runBlocking { fixtures.sessionsOf(admin.id) + fixtures.sessionsOf(invited.id) }).isEmpty()
     }
 
+    // plasurf-docs design/authentication.md "로그인 실패 제한". 관리자 기준은 CONTRACT-GAP(#23)의 제안값인 15분 5회 → 5분이다.
+    @Test
+    @DisplayName("같은 이메일로 5번 실패하면 맞는 비밀번호도 429 LOGIN_RATE_LIMITED와 5분의 Retry-After를 받고, 집계는 HMAC 키의 ADMIN 행이다")
+    fun accountIsBlockedAfterThreshold() {
+        val admin = runBlocking { fixtures.createAdmin(password = PASSWORD) }
+        repeat(5) { signIn(json(admin.email, "wrong-$PASSWORD")).expectStatus().isUnauthorized }
+
+        signIn(json(admin.email, PASSWORD))
+            .expectStatus()
+            .isEqualTo(429)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "300")
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store, private")
+            .expectBody()
+            .jsonPath("$.code")
+            .isEqualTo("LOGIN_RATE_LIMITED")
+
+        val keys = throttleKeys.keysOf(admin.email, SourceAddress.resolve(emptyList(), clientIp))
+        val rows = runBlocking { fixtures.throttleRows(keys.account) }
+        assertThat(rows).singleElement().satisfies({ assertThat(it.realm).isEqualTo("ADMIN") })
+        assertThat(rows.single().penaltyLevel).isEqualTo(1)
+        assertThat(runBlocking { fixtures.throttleRows(admin.email.toByteArray()) }).isEmpty()
+        assertThat(runBlocking { fixtures.sessionsOf(admin.id) }).isEmpty()
+    }
+
+    @Test
+    @DisplayName("등록되지 않은 이메일도 같은 기준으로 집계해 6번째 시도는 429다")
+    fun unknownEmailIsThrottledTheSame() {
+        val email = "nobody-${UUID.randomUUID()}@example.com"
+        repeat(5) { signIn(json(email, PASSWORD)).expectStatus().isUnauthorized }
+
+        signIn(json(email, PASSWORD)).expectStatus().isEqualTo(429)
+    }
+
+    @Test
+    @DisplayName("로그인에 성공하면 그 이메일의 실패 집계를 지운다")
+    fun successClearsAccountCount() {
+        val admin = runBlocking { fixtures.createAdmin(password = PASSWORD) }
+        repeat(4) { signIn(json(admin.email, "wrong-$PASSWORD")).expectStatus().isUnauthorized }
+        signIn(json(admin.email, PASSWORD)).expectStatus().isOk
+
+        repeat(4) { signIn(json(admin.email, "wrong-$PASSWORD")).expectStatus().isUnauthorized }
+        signIn(json(admin.email, PASSWORD)).expectStatus().isOk
+    }
+
+    // 같은 이메일의 시도는 잠금으로 한 줄로 서므로, 동시에 보내도 비밀번호를 확인해 401을 받는 요청은 차단 기준 횟수를 넘지 않는다.
+    @Test
+    @DisplayName("같은 이메일로 동시에 10번 실패해도 401은 5번을 넘지 않고 나머지는 429다")
+    fun concurrentFailuresDoNotExceedThreshold() {
+        val admin = runBlocking { fixtures.createAdmin(password = PASSWORD) }
+
+        val statuses =
+            runBlocking(Dispatchers.IO) {
+                (1..10)
+                    .map {
+                        async {
+                            signIn(json(admin.email, "wrong-$PASSWORD"))
+                                .returnResult(String::class.java)
+                                .status
+                                .value()
+                        }
+                    }.awaitAll()
+            }
+
+        assertThat(statuses).containsOnly(401, 429)
+        assertThat(statuses.count { it == 401 }).isBetween(1, 5)
+        signIn(json(admin.email, PASSWORD)).expectStatus().isEqualTo(429)
+    }
+
     // 값이 없거나, 문자열이 아니거나, 이메일 형식이 아니거나, 저장할 수 없는 문자가 있으면 입력 오류다.
     // plasurf-docs design/api/README.md "오류와 재시도", policies/product-policy.md "공통 입력 기준"
     @ParameterizedTest(name = "{0}")
@@ -181,6 +267,7 @@ class AdminSignInApiTest {
     companion object {
         private const val ALLOWED_ORIGIN = "https://admin.plasurf.com"
         private const val PASSWORD = "correct horse battery staple"
+        private val random = java.security.SecureRandom()
 
         @JvmStatic
         @DynamicPropertySource

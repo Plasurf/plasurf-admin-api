@@ -10,9 +10,9 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 계약의 공통 오류 응답 형식
 - 관리자 세션 쿠키 확인(요청마다 DB에서 세션·계정 상태·현재 역할 확인), `GET /me`, 로그아웃(`DELETE /auth/session`)
 - 상태 변경 요청의 `Origin` 검증(Spring Security CSRF 토큰 대신)
-- 관리자 로그인(`POST /auth/session`, Argon2id 비밀번호 확인)
+- 관리자 로그인(`POST /auth/session`, Argon2id 비밀번호 확인)과 로그인 실패 제한·동시 로그인 수 제한
 
-로그인 실패 제한, 초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 로그인 실패 제한이 들어가기 전에는 배포하지 않는다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
+초대·비밀번호 재설정, 역할 판정, 감사 이벤트, 외부 연동과 업무 API는 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
 
 ## 로컬 실행
 
@@ -53,11 +53,14 @@ DB만 Compose로 띄우고 앱은 직접 실행할 때는 같은 계정 정보�
 export DB_R2DBC_URL='r2dbc:postgresql://127.0.0.1:5432/plasurf'
 export DB_USERNAME='postgres'
 export DB_PASSWORD='<plasurf-infra/local/.env의 POSTGRES_PASSWORD>'
+export ADMIN_LOGIN_THROTTLE_HMAC_KEY="$(openssl rand -base64 32)"
 ./gradlew bootRun
 ```
 
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
+- `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
+- 로그인 실패 제한 수치(`plasurf.login-throttle.*`): 관리자 기준이 계약에서 미결정이라(#23) 제안값을 기본으로 둔다. 같은 이메일은 15분 안에 5번 실패하면 5분부터 두 배씩 최대 1시간, 같은 출처는 15분 안에 20번 실패하면 15분부터 두 배씩 최대 2시간 막힌다. 바꿀 때는 `PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD`처럼 Spring 환경 변수로 넣는다. 동시 로그인은 인스턴스당 2개다.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`. 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.

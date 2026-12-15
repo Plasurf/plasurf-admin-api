@@ -1,0 +1,5 @@
+# 테스트에서만 쓰는 설정. Spring Boot는 classpath의 application.yaml과 config/application.yaml을 함께 읽고 이쪽을 우선한다.
+# 운영 값은 환경 변수로만 받으므로, 테스트에 필요한 비밀값만 여기서 채운다. 실제 키가 아니다.
+plasurf:
+  login-throttle:
+    hmac-key: test-only-login-throttle-hmac-key-0123456789
