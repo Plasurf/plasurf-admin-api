@@ -26,6 +26,9 @@ jobs:
     steps:
       # 본 저장소만 받는다. 빌드와 테스트에는 plasurf-docs(비공개 서브모듈)가 필요 없어서 받지 않는다.
       - uses: actions/checkout@v7.0.1
+      # PR Review Lite 스크립트의 계약 발췌·기존 스레드·테스트 이름 처리(#26). 표준 라이브러리만 써서 설치가 필요 없다.
+      - name: 리뷰 스크립트 테스트
+        run: python3 -I -m unittest discover -s .github/pr-review-lite
       # DB 테스트가 plasurf-infra(비공개 서브모듈)의 migrations/sql을 PostgreSQL에 적용한다.
       # plasurf-infra 읽기 전용 deploy key로 이 서브모듈만 받는다. plasurf-api의 CI와 같은 방식이다.
       # 주의: 포크에서 온 PR은 시크릿을 받지 못해 이 단계가 실패한다. 막지 않고 그대로 실패하게 둔다.

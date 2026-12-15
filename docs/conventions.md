@@ -133,7 +133,7 @@
 
 ## 테스트
 
-- 테스트 함수를 식 본문(`fun x() = runBlocking { ... }`)으로 쓰면 반환 타입이 `Unit`이 아니게 될 수 있고, JUnit은 그런 메서드를 실행하지 않고 넘어간다. `runBlocking<Unit>`처럼 `Unit`을 밝히거나 블록 본문으로 쓴다. `runTest`는 `Unit`을 돌려줘 괜찮다.
+- 테스트 함수를 식 본문(`fun x() = runBlocking { ... }`)으로 쓰면 반환 타입이 `Unit`이 아니게 될 수 있고, JUnit은 그런 메서드를 실행하지 않고 넘어간다. `runBlocking<Unit>`처럼 `Unit`을 밝히거나 블록 본문으로 쓴다. `runTest`는 `Unit`을 돌려줘 괜찮다. `ArchitectureTest`가 테스트 메서드의 반환 타입을 검사한다.
 - 테스트 함수 이름은 영어 lowerCamelCase로 짓고, `@DisplayName`에 무엇을 확인하는지 한국어 문장으로 쓴다. 백틱 함수 이름은 쓰지 않는다. plasurf-api와 같은 규칙이다.
 
   ```kotlin
