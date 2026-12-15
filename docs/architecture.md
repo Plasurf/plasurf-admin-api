@@ -17,6 +17,8 @@ com.plasurf.adminapi
 │   ├── input/                   공통 입력 정규화
 │   ├── persistence/             TransactionPort, exposed/에 구현
 │   ├── web/                     요청 ID·Origin 필터, API 기본 경로
+│   ├── page/                    커서 페이지, web/에 커서 만들기·읽기
+│   ├── mail/                    메일 발송 포트·제한 시간 발송기, smtp/에 SMTP 발송
 │   └── auth/                    인증된 관리자·역할·권한 검사 (소유: auth)
 └── <도메인>/                    auth, audit, account, dashboard, moderation, place, taxonomy
     ├── domain/                  엔티티, 값 객체, 도메인 규칙
@@ -75,10 +77,11 @@ flowchart LR
 | `input` | `InputNormalization` | 없음 |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+| `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 만들기·읽기), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor)는 기술 이름 패키지(`web`, `exposed`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).

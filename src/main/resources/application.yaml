@@ -1,6 +1,33 @@
 spring:
   application:
     name: admin-api
+  # plasurf.mail.sender=smtp일 때 쓰는 SMTP 서버. 로컬은 Mailpit(README "로컬 실행"). 운영 비밀번호는 Secret Manager에서 넣는다.
+  mail:
+    host: ${ADMIN_SMTP_HOST:}
+    port: ${ADMIN_SMTP_PORT:587}
+    # 사용자명이 비어 있으면 SMTP 인증을 하지 않는다.
+    username: ${ADMIN_SMTP_USERNAME:}
+    password: ${ADMIN_SMTP_PASSWORD:}
+    properties:
+      mail:
+        # 본문에 일회용 링크가 있어 프로토콜 로그를 끈다.
+        debug: false
+        smtp:
+          # 서버 인증서의 호스트명을 대조한다. 다른 호스트의 인증서로는 자격 증명과 링크를 보내지 않는다.
+          ssl:
+            checkserveridentity: true
+          # 기본은 켬이고 필수다. 설정을 빠뜨려도 링크가 평문으로 나가지 않게 한다. Mailpit은 TLS가 없어 로컬에서만 끈다.
+          # enable만 켜면 서버가 STARTTLS를 알리지 않을 때 평문으로 보내서 required도 같이 둔다.
+          starttls:
+            enable: ${ADMIN_SMTP_STARTTLS:true}
+            required: ${ADMIN_SMTP_STARTTLS:true}
+          # 연결·읽기·쓰기 시간 제한(밀리초). 발송 대기를 그만둔 뒤에도 소켓이 끝없이 붙잡히지 않게 한다.
+          # CONTRACT-GAP(#44): 접수 대기와 같은 5초로 둔다.
+          connectiontimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
+          timeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
+          writetimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
+          # QUIT 응답을 기다리지 않는다. 기다리면 접수가 끝난 메일도 발송 대기 제한을 넘겨 접수 미확인으로 기록될 수 있다.
+          quitwait: false
   r2dbc:
     url: ${DB_R2DBC_URL:r2dbc:postgresql://localhost:5432/plasurf}
     username: ${DB_USERNAME:plasurf_admin}
@@ -16,6 +43,11 @@ server:
   shutdown: graceful
 
 management:
+  health:
+    # 메일 서버 장애는 발송 결과(FAILED·UNKNOWN)로 기록하고 재발급으로 다룬다. 앱 상태에 넣으면 SMTP 서버에 닿지 못할 때
+    # 전체 상태가 DOWN이 된다. SMTP 서버 주소가 비어 있어도 Spring Boot가 메일 클라이언트를 만들어 이 검사가 켜진다.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -27,6 +59,13 @@ management:
       show-details: never
 
 plasurf:
+  mail:
+    # 메일 발송기. smtp면 spring.mail 서버로 보낸다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
+    sender: ${ADMIN_MAIL_SENDER:}
+    # 발송 접수를 기다리는 시간. CONTRACT-GAP(#44): 계약에 값이 없어 회원 API와 같은 5초로 둔다.
+    send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
+    # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Amazon SES"
+    from: ${ADMIN_MAIL_FROM:no-reply@plasurf.com}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}
   # 관리자 로그인 실패 제한 (plasurf-docs design/authentication.md "로그인 실패 제한").
@@ -49,3 +88,10 @@ plasurf:
     concurrency:
       max-concurrent: 2
       max-wait: 2s
+
+logging:
+  level:
+    # Angus Mail은 mail.debug와 별개로 java.util.logging에도 SMTP 대화(받는 주소, 본문의 링크)를 남긴다.
+    # 루트나 상위 패키지의 로그 수준을 올려도 꺼진 채로 둔다. 근거: plasurf-docs infrastructure/operations.md "로그"
+    org.eclipse.angus.mail.smtp: "OFF"
+    org.eclipse.angus.mail.smtp.protocol: "OFF"

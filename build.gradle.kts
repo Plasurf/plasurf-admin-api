@@ -32,6 +32,11 @@ dependencies {
     // plasurf-api와 같은 버전이다. Boot BOM에 없어 버전을 적는다.
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
+    // Mail: 관리자 초대·비밀번호 재설정 메일 SMTP 발송(shared/mail/smtp). 로컬은 Mailpit.
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+    // SMTP 응답 코드를 읽는 예외 타입을 쓴다. 버전은 Spring Boot BOM이 정한다.
+    implementation("org.eclipse.angus:angus-mail")
+
     // Database
     implementation("org.springframework.boot:spring-boot-starter-r2dbc")
     implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")

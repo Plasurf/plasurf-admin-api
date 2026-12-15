@@ -20,7 +20,7 @@
 ## 결정
 
 - `shared`는 기능 모듈로 나눈다. 지금은 `error`, `input`, `persistence`, `web`이다. 업무 개념 모듈(`auth`, `audit`)은 소유 도메인을 밝히고 둔다.
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor) 코드는 모듈 안의 기술 이름 패키지(`web`, `exposed`)에만 둔다. 나머지는 순수 Kotlin이다. `adapter` 대신 기술 이름을 쓴 이유는, `shared`의 프레임워크 코드 대부분(오류 처리기, 필터)이 포트를 구현하지 않아 `adapter`라는 이름이 "프레임워크를 쓴다" 말고는 전하는 게 없어서다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail) 코드는 모듈 안의 기술 이름 패키지(`web`, `exposed`, `smtp`)에만 둔다. `smtp`는 메일 발송(#45)에서 더했다. 나머지는 순수 Kotlin이다. `adapter` 대신 기술 이름을 쓴 이유는, `shared`의 프레임워크 코드 대부분(오류 처리기, 필터)이 포트를 구현하지 않아 `adapter`라는 이름이 "프레임워크를 쓴다" 말고는 전하는 게 없어서다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`·`...Adapter` 이름은 업무 도메인과 같은 뜻으로 쓴다. 업무 도메인 서비스 입장에서 `TransactionPort`는 자기 포트와 역할이 같은 바깥 의존이다.
 - 위 규칙을 `ArchitectureTest`로 검사한다. 새 기술을 `shared`에 들이면 허용 목록(`SHARED_TECH_PACKAGES`)에 더해 리뷰에서 보이게 한다.
