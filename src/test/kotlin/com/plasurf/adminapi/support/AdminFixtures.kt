@@ -112,6 +112,32 @@ class AdminFixtures(
         return id
     }
 
+    /**
+     * 계약에 없는 역할 코드로 활성 역할 한 건을 넣는다. `admin_roles` 코드는 늘어날 수 있어(data-model "최초 OWNER, SUPERADMIN")
+     * 응답이 그런 코드를 어떻게 다루는지 확인할 때 쓴다.
+     */
+    suspend fun grantUnknownRole(
+        adminId: UUID,
+        code: String,
+        grantedAt: Instant,
+    ): UUID {
+        val id = UUID.randomUUID()
+        suspendTransaction(db = database) {
+            AdminRolesTable.insertIgnore {
+                it[AdminRolesTable.code] = code
+                it[name] = code
+                it[AdminRolesTable.createdAt] = grantedAt.utc()
+            }
+            AdminRoleAssignmentsTable.insert {
+                it[AdminRoleAssignmentsTable.id] = id
+                it[adminAccountId] = adminId
+                it[roleCode] = code
+                it[AdminRoleAssignmentsTable.grantedAt] = grantedAt.utc()
+            }
+        }
+        return id
+    }
+
     /** 초대 링크 한 건. 활성화 전이면 [activatedAt]과 [expiresAt]을 비운다. */
     suspend fun createInvitationLink(
         adminId: UUID,

@@ -25,7 +25,6 @@ import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -64,14 +63,13 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
         if (adminIds.isEmpty()) return emptyMap()
         return AccountRoleAssignmentsTable
             .select(AccountRoleAssignmentsTable.adminAccountId, AccountRoleAssignmentsTable.roleCode)
-            .where { (AccountRoleAssignmentsTable.adminAccountId inList adminIds) and AccountRoleAssignmentsTable.revokedAt.isNull() }
-            .toList()
-            .mapNotNull { row ->
-                roleOf(row[AccountRoleAssignmentsTable.roleCode])?.let {
-                    row[AccountRoleAssignmentsTable.adminAccountId] to
-                        it
-                }
-            }.groupBy({ it.first }, { it.second })
+            .where {
+                (AccountRoleAssignmentsTable.adminAccountId inList adminIds) and
+                    AccountRoleAssignmentsTable.revokedAt.isNull() and
+                    knownRole()
+            }.toList()
+            .map { row -> row[AccountRoleAssignmentsTable.adminAccountId] to roleOf(row[AccountRoleAssignmentsTable.roleCode]) }
+            .groupBy({ it.first }, { it.second })
             .mapValues { (_, roles) -> roles.toSet() }
     }
 
@@ -114,7 +112,7 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
         after: TimeIdPosition?,
         count: Int,
     ): List<RoleAssignmentRecord> {
-        var condition: Op<Boolean> = AccountRoleAssignmentsTable.adminAccountId eq adminId
+        var condition: Op<Boolean> = (AccountRoleAssignmentsTable.adminAccountId eq adminId) and knownRole()
         after?.let { condition = condition and after(AccountRoleAssignmentsTable.grantedAt, AccountRoleAssignmentsTable.id, it) }
         return AccountRoleAssignmentsTable
             .selectAll()
@@ -122,11 +120,10 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
             .orderBy(AccountRoleAssignmentsTable.grantedAt to SortOrder.DESC, AccountRoleAssignmentsTable.id to SortOrder.DESC)
             .limit(count)
             .toList()
-            .mapNotNull { row ->
-                val role = roleOf(row[AccountRoleAssignmentsTable.roleCode]) ?: return@mapNotNull null
+            .map { row ->
                 RoleAssignmentRecord(
                     id = row[AccountRoleAssignmentsTable.id],
-                    role = role,
+                    role = roleOf(row[AccountRoleAssignmentsTable.roleCode]),
                     grantedAt = row[AccountRoleAssignmentsTable.grantedAt].toInstant(),
                     grantedByAdminId = row[AccountRoleAssignmentsTable.grantedByAdminId],
                     revokedAt = row[AccountRoleAssignmentsTable.revokedAt]?.toInstant(),
@@ -153,13 +150,14 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
         )
     }
 
-    // 계약의 roleCodes는 OWNER, SUPERADMIN뿐이다. admin_roles에 다른 코드가 생겨도 응답에 넣지 않는다(auth와 같은 기준).
-    private fun roleOf(code: String): AdminRole? =
-        AdminRole.entries.firstOrNull { it.name == code } ?: null.also { log.warn("알 수 없는 관리자 역할 코드 {}를 무시함", code) }
+    // 계약의 roleCodes는 OWNER, SUPERADMIN뿐이다. admin_roles 코드는 늘어날 수 있어(data-model "최초 OWNER, SUPERADMIN")
+    // 다른 코드는 응답에 넣지 않는다. 읽은 뒤 거르면 limit + 1건 계산이 어긋나 다음 페이지가 일찍 끝나므로 SQL에서 거른다.
+    private fun knownRole(): Op<Boolean> = AccountRoleAssignmentsTable.roleCode inList AdminRole.entries.map { it.name }
+
+    private fun roleOf(code: String): AdminRole = AdminRole.valueOf(code)
 
     private companion object {
         const val INVITATION = "INVITATION"
-        val log = LoggerFactory.getLogger(AdminAccountQueryPersistenceAdapter::class.java)
 
         /** 시각 내림차순, 같으면 ID 내림차순 목록에서 [position] "다음"에 오는 행. */
         fun after(

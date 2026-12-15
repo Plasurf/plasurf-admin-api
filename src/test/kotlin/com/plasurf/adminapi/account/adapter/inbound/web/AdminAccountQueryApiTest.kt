@@ -245,6 +245,31 @@ class AdminAccountQueryApiTest {
         assertThat(revoked["revokedAt"].asString()).isEqualTo(t.plusSeconds(60).toString())
     }
 
+    // 모르는 코드가 limit + 1번째 행이면, 읽은 뒤 거를 때 다음 페이지가 있는데도 nextCursor가 null이 된다.
+    @Test
+    @DisplayName("계약에 없는 역할 코드는 현재 역할과 이력에서 빼고, 그래도 다음 페이지를 끝까지 이어 읽는다")
+    fun unknownRoleCodesDoNotCutPages() {
+        val target = runBlocking { fixtures.createAdmin(activeRoles = emptySet()) }
+        val t = Instant.parse("2026-12-07T00:00:00Z")
+        val newer =
+            runBlocking {
+                listOf(20L, 10L).map {
+                    fixtures.grantRole(target.id, AdminRole.SUPERADMIN, t.plusSeconds(it), revokedAt = t.plusSeconds(it + 1))
+                }
+            }
+        runBlocking { fixtures.grantUnknownRole(target.id, "TEST_UNKNOWN_ROLE", t.plusSeconds(5)) }
+        val oldest = runBlocking { fixtures.grantRole(target.id, AdminRole.SUPERADMIN, t) }
+
+        val page1 = json("/api/v1/admins/${target.id}/role-assignments?limit=2")
+        val page2 = json("/api/v1/admins/${target.id}/role-assignments?limit=2&cursor=${encode(page1["nextCursor"].asString())}")
+        val roleCodes = json("/api/v1/admins/${target.id}")["roleCodes"]
+
+        assertThat(ids(page1)).containsExactly(newer[0].toString(), newer[1].toString())
+        assertThat(ids(page2)).containsExactly(oldest.toString())
+        assertThat(page2["nextCursor"].isNull).isTrue()
+        assertThat((0 until roleCodes.size()).map { roleCodes[it].asString() }).containsExactly("SUPERADMIN")
+    }
+
     @Test
     @DisplayName("대상 관리자가 없으면 상세와 역할 이력은 404 NOT_FOUND다")
     fun missingTargetIsNotFound() {
