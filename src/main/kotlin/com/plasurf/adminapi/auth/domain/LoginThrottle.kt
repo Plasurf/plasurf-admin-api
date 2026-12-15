@@ -58,6 +58,8 @@ data class LoginConcurrencyLimit(
 ) {
     init {
         require(maxConcurrent >= 1) { "동시 로그인 수는 1 이상이어야 한다: $maxConcurrent" }
+        // 0이면 자리가 잠깐만 차도 모든 로그인이 바로 429가 된다. 계약은 "잠시 기다려도 자리가 나지 않으면" 429라고 한다.
+        require(!maxWait.isNegative && !maxWait.isZero) { "동시 로그인 대기 시간은 0보다 커야 한다: $maxWait" }
     }
 }
 

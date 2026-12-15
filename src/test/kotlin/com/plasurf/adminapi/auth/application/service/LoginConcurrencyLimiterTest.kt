@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -48,4 +49,15 @@ class LoginConcurrencyLimiterTest {
 
             assertThat(limiter.withPermit { "들어감" }).isEqualTo("들어감")
         }
+
+    @Test
+    @DisplayName("동시 로그인 수가 1보다 작거나 대기 시간이 0 이하면 설정을 만들 수 없다")
+    fun rejectsInvalidLimits() {
+        assertThatThrownBy { LoginConcurrencyLimit(maxConcurrent = 0, maxWait = Duration.ofSeconds(2)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { LoginConcurrencyLimit(maxConcurrent = 2, maxWait = Duration.ZERO) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { LoginConcurrencyLimit(maxConcurrent = 2, maxWait = Duration.ofMillis(-1)) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
 }
