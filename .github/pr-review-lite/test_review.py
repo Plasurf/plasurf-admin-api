@@ -175,7 +175,8 @@ class BuildContextTest(unittest.TestCase):
         self.assertEqual(len(data["contract_excerpts"]), 1)
 
     def test_drops_contract_before_failing(self):
-        big = [{"source": f"s{i}", "text": "가" * 20_000} for i in range(4)]
+        # 발췌 하나가 상한의 절반(한글 3바이트)이라 넷을 모두 넣으면 반드시 넘친다. 상한을 바꿔도 같은 상황을 만든다.
+        big = [{"source": f"s{i}", "text": "가" * (review.MAX_MODEL_BYTES // 6)} for i in range(4)]
 
         context, _ = review.build_context(self.pr(review.MAX_MODEL_BYTES), "rules", big, [])
 

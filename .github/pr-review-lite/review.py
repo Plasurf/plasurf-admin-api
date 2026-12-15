@@ -46,7 +46,9 @@ CI_LABELS = {
     "failed": "CI 미통과 / Failed",
     "unknown": "CI 미확인 / Unverified",
 }
-MAX_MODEL_BYTES = 100_000
+# 모델에 보내는 입력 상한. 100KB에서는 운영 코드 diff 90KB 정도의 기능 PR(#53)이 줄여도 넘쳐 미평가가 됐다. 모델 컨텍스트에는
+# 여유가 있어 250KB로 올렸다. 올리면 PR당 비용과 응답 시간이 는다.
+MAX_MODEL_BYTES = 250_000
 MAX_RULES_BYTES = 20_000
 # plasurf-admin-api: 계약 발췌와 기존 스레드의 상한(#26). diff가 먼저고, 넘치면 이것부터 줄인다.
 MAX_SECTION_BYTES = 8_000
