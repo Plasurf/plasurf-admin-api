@@ -29,9 +29,14 @@ import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.auth.AdminPermissionDeniedException
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
+import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.IssuedOneTimeToken
 import com.plasurf.adminapi.shared.token.OneTimeToken
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
@@ -91,6 +96,8 @@ class AdminInvitationService(
             )
         }
         deliver(adminId, command.email, attemptId, token, actorId)
+        // 결과 반영은 취소와 관계없이 끝냈다. 취소된 요청이면 응답용 요약은 읽지 않는다.
+        currentCoroutineContext().ensureActive()
         return accounts.get(GetAdminAccountQuery(command.actor, adminId)).summary
     }
 
@@ -134,16 +141,30 @@ class AdminInvitationService(
         return actorRoles
     }
 
-    /** 메일을 보내고 결과를 반영한다. 반영한(또는 더 최근 시도가 이미 기록한) 발송 상태를 돌려준다. */
+    /**
+     * 메일을 보내고 결과를 반영한다. 반영한(또는 더 최근 시도가 이미 기록한) 발송 상태를 돌려준다.
+     *
+     * 요청이 취소돼도(관리자 웹이 연결을 끊음) 끝까지 반영한다. 메일은 이미 접수됐을 수 있는데 반영하지 않으면, 받은 사람은
+     * 링크를 받았지만 링크가 활성화되지 않는다. 발송 대기는 제한 시간(5초) 안에 끝나므로 취소된 요청을 오래 붙잡지 않는다.
+     */
     private suspend fun deliver(
         adminId: UUID,
         email: String,
         attemptId: UUID,
         token: IssuedOneTimeToken,
         issuerId: UUID,
-    ): InvitationDelivery {
-        val sent = mail.send(email, token.value)
-        return transactions.inTransaction {
+    ): InvitationDelivery =
+        withContext(NonCancellable) {
+            settle(adminId, attemptId, mail.send(email, token.value), issuerId)
+        }
+
+    private suspend fun settle(
+        adminId: UUID,
+        attemptId: UUID,
+        sent: MailDeliveryStatus,
+        issuerId: UUID,
+    ): InvitationDelivery =
+        transactions.inTransaction {
             roles.lockAccounts(setOf(adminId, issuerId))
             val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
             val issuerRoles = roles.activeAssignmentsOf(setOf(issuerId))[issuerId]?.keys.orEmpty()
@@ -161,7 +182,6 @@ class AdminInvitationService(
                 }
             }
         }
-    }
 
     private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 }

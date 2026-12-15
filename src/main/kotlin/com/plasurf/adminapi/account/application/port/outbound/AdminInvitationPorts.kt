@@ -65,7 +65,12 @@ data class InvitationTarget(
     override fun toString(): String = "InvitationTarget(status=$status)"
 }
 
-/** 초대 메일 보내기. 링크 주소와 문구는 구현이 만든다. 트랜잭션 밖에서 부르고 제한 시간 안에 돌아온다. */
+/**
+ * 초대 메일 보내기. 링크 주소와 문구는 구현이 만든다. 트랜잭션 밖에서 부른다.
+ *
+ * `shared/mail/SendMailPort`와 같은 약속이다: 예외를 던지지 않고, 제한 시간(`plasurf.mail.send-timeout`) 안에
+ * 접수·실패·미확인 중 하나를 돌려준다. 그래서 유스케이스는 결과를 늘 기록할 수 있다.
+ */
 interface InvitationMailPort {
     suspend fun send(
         email: String,

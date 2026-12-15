@@ -18,6 +18,8 @@ import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -63,6 +65,8 @@ class AdminInvitationServiceTest {
             ) = 0
         }
 
+    private var lastAttempt: Pair<UUID, Instant>? = null
+
     private val invitationsPort =
         object : AdminInvitationsPort {
             override suspend fun createInvitedAccount(
@@ -83,9 +87,11 @@ class AdminInvitationServiceTest {
                 at: Instant,
             ) {
                 writes += "attempt"
+                lastAttempt = attemptId to at
             }
 
-            override suspend fun attemptOf(adminId: UUID): InvitationAttempt? = null
+            override suspend fun attemptOf(adminId: UUID): InvitationAttempt? =
+                lastAttempt?.let { (id, at) -> InvitationAttempt(AdminAccountStatus.INVITED, id, at, false, null) }
 
             override suspend fun activate(
                 adminId: UUID,
@@ -107,6 +113,10 @@ class AdminInvitationServiceTest {
 
     private val mailSent = mutableListOf<String>()
 
+    /** 메일 발송이 시작되면 완료되고, [releaseMail]이 완료될 때까지 발송을 붙잡는다. */
+    private val mailStarted = CompletableDeferred<Unit>()
+    private var releaseMail: CompletableDeferred<Unit>? = null
+
     private fun service(actorRoles: Set<AdminRole>) =
         AdminInvitationService(
             invitations = invitationsPort,
@@ -116,7 +126,12 @@ class AdminInvitationServiceTest {
                     override suspend fun send(
                         email: String,
                         token: String,
-                    ) = MailDeliveryStatus.ACCEPTED.also { mailSent += email }
+                    ): MailDeliveryStatus {
+                        mailSent += email
+                        mailStarted.complete(Unit)
+                        releaseMail?.await()
+                        return MailDeliveryStatus.ACCEPTED
+                    }
                 },
             passwords =
                 object : HashPasswordUseCase {
@@ -153,6 +168,24 @@ class AdminInvitationServiceTest {
 
         assertThat(writes).isEmpty()
         assertThat(mailSent).isEmpty()
+    }
+
+    // 관리자 웹이 연결을 끊으면 요청 코루틴이 취소된다. 메일은 이미 접수됐을 수 있으므로 결과 반영은 끝까지 해야 한다.
+    @Test
+    @DisplayName("메일을 보내는 동안 요청이 취소돼도 링크 활성화와 발송 결과 기록은 끝까지 한다")
+    fun settlesEvenIfRequestIsCancelled() {
+        releaseMail = CompletableDeferred()
+        val service = service(actorRoles = setOf(AdminRole.SUPERADMIN))
+
+        runBlocking {
+            val request = launch { service.invite(InviteAdminCommand(actor, "new@example.com", setOf(AdminRole.SUPERADMIN))) }
+            mailStarted.await()
+            request.cancel()
+            releaseMail!!.complete(Unit)
+            request.join()
+        }
+
+        assertThat(writes).containsSubsequence("attempt", "activate", "delivery")
     }
 
     // 범위 규칙도 행위자 역할을 보지만 대상 확인 뒤에 돈다. 다시 읽은 역할로 먼저 막아야 없는 대상이 404로 드러나지 않는다.
