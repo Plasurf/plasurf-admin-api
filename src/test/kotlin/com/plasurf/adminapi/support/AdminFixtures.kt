@@ -152,6 +152,7 @@ class AdminFixtures(
         issuedBy: UUID?,
         consumedAt: Instant? = null,
         revokedAt: Instant? = null,
+        tokenHash: ByteArray = ByteArray(32).also(random::nextBytes),
     ): UUID {
         val id = UUID.randomUUID()
         suspendTransaction(db = database) {
@@ -159,7 +160,7 @@ class AdminFixtures(
                 it[AdminTokensTable.id] = id
                 it[adminAccountId] = adminId
                 it[purpose] = "INVITATION"
-                it[tokenHash] = ByteArray(32).also(random::nextBytes)
+                it[AdminTokensTable.tokenHash] = tokenHash
                 it[issuedByAdminId] = issuedBy
                 it[AdminTokensTable.issuedAt] = issuedAt.utc()
                 it[AdminTokensTable.expiresAt] = expiresAt?.utc()

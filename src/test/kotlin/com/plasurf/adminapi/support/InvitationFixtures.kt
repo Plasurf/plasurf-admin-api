@@ -87,6 +87,23 @@ class InvitationFixtures(
         }
     }
 
+    /** 수락 API를 거치지 않고 계정을 활성화한다(활성 계정의 남은 링크 재현). */
+    suspend fun markActive(adminId: UUID) {
+        suspendTransaction(db = database) {
+            Accounts.update({ Accounts.id eq adminId }) { it[status] = "ACTIVE" }
+        }
+    }
+
+    suspend fun consumedAt(tokenId: UUID): Instant? =
+        suspendTransaction(db = database) {
+            Tokens
+                .selectAll()
+                .where { Tokens.id eq tokenId }
+                .toList()
+                .single()[Tokens.consumedAt]
+                ?.toInstant()
+        }
+
     data class StoredAccount(
         val id: UUID,
         val status: String,
@@ -126,6 +143,7 @@ class InvitationFixtures(
         val activatedAt = timestampWithTimeZone("activated_at").nullable()
         val expiresAt = timestampWithTimeZone("expires_at").nullable()
         val revokedAt = timestampWithTimeZone("revoked_at").nullable()
+        val consumedAt = timestampWithTimeZone("consumed_at").nullable()
     }
 
     private object Roles : Table("admin_role_assignments") {

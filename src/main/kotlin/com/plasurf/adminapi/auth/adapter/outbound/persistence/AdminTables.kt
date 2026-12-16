@@ -57,3 +57,17 @@ internal object LoginThrottlesTable : Table("login_throttles") {
 
     override val primaryKey = PrimaryKey(realm, scopeType, scopeKey)
 }
+
+internal object AdminAccountTokensTable : Table("admin_account_tokens") {
+    val id = javaUUID("id")
+    val adminAccountId = javaUUID("admin_account_id")
+    val purpose = text("purpose")
+    val tokenHash = binary("token_hash")
+    val issuedByAdminId = javaUUID("issued_by_admin_id").nullable()
+    val expiresAt = timestampWithTimeZone("expires_at").nullable()
+    val activatedAt = timestampWithTimeZone("activated_at").nullable()
+    val consumedAt = timestampWithTimeZone("consumed_at").nullable()
+    val revokedAt = timestampWithTimeZone("revoked_at").nullable()
+
+    override val primaryKey = PrimaryKey(id)
+}
