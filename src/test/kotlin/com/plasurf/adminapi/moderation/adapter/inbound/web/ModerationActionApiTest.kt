@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.moderation.adapter.inbound.web
 
+import com.plasurf.adminapi.moderation.adapter.outbound.persistence.ModerationActionWriteAdapter
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.ModerationFixtures
@@ -372,6 +373,17 @@ class ModerationActionApiTest {
             }.let { runBlocking { it.await() } }
 
         assertThat(status).isEqualTo(409)
+    }
+
+    @Test
+    @DisplayName("근거 신고 조회에 빈 목록을 넘기면 SQL을 만들지 않고 빈 목록이다")
+    fun retainedReportsWithNoIds() {
+        val reports =
+            runBlocking {
+                suspendTransaction(db = database) { ModerationActionWriteAdapter().retainedReports(emptySet(), Instant.now()) }
+            }
+
+        assertThat(reports).isEmpty()
     }
 
     private suspend fun exec(

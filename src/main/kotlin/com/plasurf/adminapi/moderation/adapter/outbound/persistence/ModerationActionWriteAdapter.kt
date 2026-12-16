@@ -78,6 +78,8 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
         reportIds: Set<UUID>,
         now: Instant,
     ): List<LinkableReport> {
+        // 빈 목록이면 `IN ()`이 되어 SQL 문법 오류다. 호출부가 막더라도 포트 구현에서 막는다.
+        if (reportIds.isEmpty()) return emptyList()
         val ids = reportIds.toList()
         val placeholders = ids.joinToString(", ") { "?" }
         // 먼저 신고 행을 공유 잠금한다. 보관 판정식에는 집계가 있어 잠금 절을 함께 쓸 수 없어 나눈다.
