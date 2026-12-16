@@ -315,6 +315,7 @@ class ModerationActionApiTest {
         val valid = mapOf("targetType" to "post", "targetId" to f.postId.toString(), "actionType" to "restrictVisibility", "reason" to "근거")
         assertThat(errors(valid + ("targetType" to "comment"))).containsExactly("VALIDATION_FAILED", "targetType:FORMAT")
         assertThat(errors(valid + ("targetId" to "not-a-uuid"))).containsExactly("VALIDATION_FAILED", "targetId:FORMAT")
+        assertThat(errors(valid + ("targetId" to "1-1-1-1-1"))).containsExactly("VALIDATION_FAILED", "targetId:FORMAT")
         assertThat(errors(valid + ("actionType" to "delete"))).containsExactly("VALIDATION_FAILED", "actionType:FORMAT")
         assertThat(errors(valid + ("reason" to 1))).containsExactly("VALIDATION_FAILED", "reason:FORMAT")
         assertThat(errors(valid + ("reportIds" to "x"))).containsExactly("VALIDATION_FAILED", "reportIds:FORMAT")
@@ -324,6 +325,26 @@ class ModerationActionApiTest {
         ).containsExactly("VALIDATION_FAILED", "reversesActionId:FORMAT")
         assertThat(errors(valid + ("actionType" to "releaseVisibility"))).containsExactly("VALIDATION_FAILED", "reversesActionId:REQUIRED")
         assertThat(history("post", f.postId).size()).isZero()
+    }
+
+    @Test
+    @DisplayName("UUID는 대소문자를 가리지 않는다")
+    fun acceptsUppercaseUuids() {
+        val f = fixture()
+        val reportId = report(f, "POST", f.postId)
+        val body =
+            mapOf(
+                "targetType" to "post",
+                "targetId" to f.postId.toString().uppercase(),
+                "actionType" to "restrictVisibility",
+                "reason" to "근거",
+                "reportIds" to listOf(reportId.toString().uppercase()),
+            )
+
+        val action = record(body).body(201)
+
+        assertThat(action["targetId"].asString()).isEqualTo(f.postId.toString())
+        assertThat(ids(action["reportIds"])).containsExactly(reportId.toString())
     }
 
     @Test

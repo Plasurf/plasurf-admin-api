@@ -107,9 +107,11 @@ class ModerationActionController(
             null -> null
         }
 
+    // OpenAPI `format: uuid`: 8-4-4-4-12 표준형만 받고 대소문자는 가리지 않는다(경로·쿼리의 UUID 변환과 같게).
+    // `UUID.fromString`은 `1-1-1-1-1` 같은 줄임 형식도 받으므로 표준형과 다시 비교한다.
     private fun uuidOf(value: String): UUID? =
         try {
-            UUID.fromString(value).takeIf { it.toString() == value.lowercase() }
+            UUID.fromString(value).takeIf { it.toString().equals(value, ignoreCase = true) }
         } catch (_: IllegalArgumentException) {
             null
         }
