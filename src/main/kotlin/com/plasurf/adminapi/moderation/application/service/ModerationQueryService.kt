@@ -5,6 +5,8 @@ import com.plasurf.adminapi.moderation.application.port.inbound.GetModerationBac
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetReportSnapshotQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetReportSnapshotUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.ListModerationActionsQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.ListModerationActionsUseCase
@@ -16,12 +18,15 @@ import com.plasurf.adminapi.moderation.application.port.inbound.ModerationAction
 import com.plasurf.adminapi.moderation.application.port.inbound.ModerationBacklogResult
 import com.plasurf.adminapi.moderation.application.port.inbound.ReportTargetResult
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadModerationActionsPort
+import com.plasurf.adminapi.moderation.application.port.outbound.LoadReportSnapshotsPort
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadReportsPort
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadTargetPreviewsPort
 import com.plasurf.adminapi.moderation.domain.Report
 import com.plasurf.adminapi.moderation.domain.ReportCounts
 import com.plasurf.adminapi.moderation.domain.ReportDetail
 import com.plasurf.adminapi.moderation.domain.ReportNotFoundException
+import com.plasurf.adminapi.moderation.domain.ReportSnapshot
+import com.plasurf.adminapi.moderation.domain.ReportSnapshotNotFoundException
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.page.PageSlice
 import com.plasurf.adminapi.shared.page.TimeIdPosition
@@ -43,11 +48,13 @@ class ModerationQueryService(
     private val reports: LoadReportsPort,
     private val actions: LoadModerationActionsPort,
     private val previews: LoadTargetPreviewsPort,
+    private val snapshots: LoadReportSnapshotsPort,
     private val transactions: TransactionPort,
     private val clock: Clock,
 ) : ListReportTargetsUseCase,
     ListReportsUseCase,
     GetReportUseCase,
+    GetReportSnapshotUseCase,
     GetReportCountsUseCase,
     ListModerationActionsUseCase,
     GetModerationBacklogUseCase {
@@ -79,6 +86,12 @@ class ModerationQueryService(
         query.actor.requirePermission(AdminPermission.OPERATE)
         val now = Instant.now(clock)
         return transactions.inTransaction { reports.findReport(query.reportId, now) } ?: throw ReportNotFoundException()
+    }
+
+    override suspend fun get(query: GetReportSnapshotQuery): ReportSnapshot {
+        query.actor.requirePermission(AdminPermission.OPERATE)
+        val now = Instant.now(clock)
+        return transactions.inTransaction { snapshots.findSnapshot(query.snapshotId, now) } ?: throw ReportSnapshotNotFoundException()
     }
 
     override suspend fun get(query: GetReportCountsQuery): ReportCounts {

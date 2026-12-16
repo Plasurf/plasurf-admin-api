@@ -4,6 +4,7 @@ import com.plasurf.adminapi.moderation.domain.ModerationAction
 import com.plasurf.adminapi.moderation.domain.Report
 import com.plasurf.adminapi.moderation.domain.ReportCounts
 import com.plasurf.adminapi.moderation.domain.ReportDetail
+import com.plasurf.adminapi.moderation.domain.ReportSnapshot
 import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.moderation.domain.ReportTargetSummary
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
@@ -30,6 +31,12 @@ interface ListReportsUseCase {
 interface GetReportUseCase {
     /** @throws com.plasurf.adminapi.moderation.domain.ReportNotFoundException 보관 중인 신고가 없을 때 */
     suspend fun get(query: GetReportQuery): ReportDetail
+}
+
+/** 신고 증빙. 근거: plasurf-docs design/api/admin.md "신고 증빙 조회" */
+interface GetReportSnapshotUseCase {
+    /** @throws com.plasurf.adminapi.moderation.domain.ReportSnapshotNotFoundException 보관 중인 신고가 참조하지 않을 때 */
+    suspend fun get(query: GetReportSnapshotQuery): ReportSnapshot
 }
 
 /** 대상별 신고 수. 근거: plasurf-docs design/api/admin.md "대상별 신고 수 조회" */
@@ -70,6 +77,11 @@ data class ListReportsQuery(
     val ownerProfileId: UUID?,
     val after: TimeIdPosition?,
     val limit: PageLimit,
+)
+
+data class GetReportSnapshotQuery(
+    val actor: AuthenticatedAdmin,
+    val snapshotId: UUID,
 )
 
 data class GetReportQuery(
