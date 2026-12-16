@@ -46,7 +46,8 @@ class AdminInvitationAcceptanceService(
 ) : ValidateAdminLinkUseCase,
     AcceptAdminInvitationUseCase {
     override suspend fun validate(query: ValidateAdminLinkQuery): AdminLinkStatusResult {
-        // 비밀번호 재설정 링크는 재설정 기능에서 발급한다. 그 전에는 쓸 수 있는 재설정 링크가 없다.
+        // 비밀번호 재설정 링크는 재설정 기능(#64)에서 발급한다. 그 전에는 쓸 수 있는 재설정 링크가 없으므로 계약의
+        // "사용할 수 없으면 404 LINK_INVALID"대로 404다. #64에서 재설정 링크 확인으로 바꾼다.
         if (query.purpose != AdminLinkPurpose.INVITATION) throw LinkInvalidException()
         val link = transactions.inTransaction { usableInvitation(query.token) }
         return AdminLinkStatusResult(expiresAt = checkNotNull(link.expiresAt), email = link.email)

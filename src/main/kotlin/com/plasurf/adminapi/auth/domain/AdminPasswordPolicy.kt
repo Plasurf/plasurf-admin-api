@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.auth.domain
 
-import java.text.Normalizer
+import com.plasurf.adminapi.shared.input.InputNormalization
 import java.util.Locale
 
 /** 새 비밀번호가 정책을 어긴 이유. `PASSWORD_INVALID`의 `password` 필드 코드다. */
@@ -24,9 +24,10 @@ class AdminPasswordPolicy(
 ) {
     private val blocked: Set<String> = blocked.map { it.lowercase(Locale.ROOT) }.toSet()
 
+    // 정규화와 길이 계산은 InputNormalization으로만 한다 (REVIEW.md R-10).
     fun check(raw: String): PasswordRejection? {
-        val normalized = Normalizer.normalize(raw, Normalizer.Form.NFC)
-        val length = normalized.codePointCount(0, normalized.length)
+        val normalized = InputNormalization.password(raw)
+        val length = InputNormalization.codePointLength(normalized)
         return when {
             length < MIN_LENGTH -> PasswordRejection.TOO_SHORT
             length > MAX_LENGTH -> PasswordRejection.TOO_LONG
