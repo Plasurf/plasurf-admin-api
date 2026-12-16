@@ -3,6 +3,8 @@ package com.plasurf.adminapi.moderation.adapter.inbound.web
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetReportSnapshotQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetReportSnapshotUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.ListModerationActionsQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.ListModerationActionsUseCase
@@ -42,6 +44,7 @@ class ModerationQueryController(
     private val listTargets: ListReportTargetsUseCase,
     private val listReports: ListReportsUseCase,
     private val getReport: GetReportUseCase,
+    private val getSnapshot: GetReportSnapshotUseCase,
     private val getCounts: GetReportCountsUseCase,
     private val listActions: ListModerationActionsUseCase,
     private val cursors: CursorCodec,
@@ -115,6 +118,12 @@ class ModerationQueryController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @PathVariable reportId: UUID,
     ): ResponseEntity<AdminReportDetailResponse> = ok(AdminReportDetailResponse.from(getReport.get(GetReportQuery(admin, reportId))))
+
+    @GetMapping("/report-snapshots/{snapshotId}")
+    suspend fun reportSnapshot(
+        @AuthenticationPrincipal admin: AuthenticatedAdmin,
+        @PathVariable snapshotId: UUID,
+    ): ResponseEntity<ReportSnapshotResponse> = ok(ReportSnapshotResponse.from(getSnapshot.get(GetReportSnapshotQuery(admin, snapshotId))))
 
     /** `activeOnly=true`면 항목마다 `targetPreview`가 있는 [ActiveModerationActionResponse], 아니면 [ModerationActionResponse]다. */
     @GetMapping("/moderation-actions")

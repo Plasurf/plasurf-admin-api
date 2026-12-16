@@ -4,6 +4,7 @@ import com.plasurf.adminapi.moderation.domain.ModerationAction
 import com.plasurf.adminapi.moderation.domain.Report
 import com.plasurf.adminapi.moderation.domain.ReportCounts
 import com.plasurf.adminapi.moderation.domain.ReportDetail
+import com.plasurf.adminapi.moderation.domain.ReportSnapshot
 import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.moderation.domain.ReportTargetSummary
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
@@ -52,6 +53,15 @@ interface LoadReportsPort {
         target: ReportTarget,
         now: Instant,
     ): ReportCounts
+}
+
+/** 신고 증빙 읽기. 근거: plasurf-docs design/data-model.md `report_snapshots` */
+interface LoadReportSnapshotsPort {
+    /** 보관 중인 신고가 하나라도 참조하는 증빙. 없으면 `null` */
+    suspend fun findSnapshot(
+        snapshotId: UUID,
+        now: Instant,
+    ): ReportSnapshot?
 }
 
 /** 노출 제한·해제 기록 읽기. 근거: plasurf-docs design/data-model.md `moderation_actions` */
