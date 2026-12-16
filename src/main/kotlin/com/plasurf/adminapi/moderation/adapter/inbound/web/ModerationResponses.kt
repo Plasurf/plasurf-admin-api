@@ -279,4 +279,6 @@ internal object ModerationApiValues {
     fun reason(reason: ReportReason): String = reasons.getValue(reason)
 
     fun actionType(type: ModerationActionType): String = actionTypes.getValue(type)
+
+    fun actionTypeOf(value: String): ModerationActionType? = actionTypes.entries.firstOrNull { it.value == value }?.key
 }
