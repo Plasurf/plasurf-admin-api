@@ -15,6 +15,7 @@ import com.plasurf.adminapi.moderation.domain.ModerationActionRules
 import com.plasurf.adminapi.moderation.domain.ModerationActionType
 import com.plasurf.adminapi.moderation.domain.ModerationConflictException
 import com.plasurf.adminapi.moderation.domain.ModerationInvalidException
+import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.error.FieldError
 import com.plasurf.adminapi.shared.persistence.TransactionPort
@@ -58,7 +59,7 @@ class ModerationActionService(
                 RecordAuditEventCommand(
                     occurredAt = now,
                     actor = AuditActor.admin(command.actor.adminId),
-                    target = AuditTarget(AuditTargetType.valueOf(command.target.type.name), command.target.id),
+                    target = AuditTarget(auditTargetType(command.target.type), command.target.id),
                     details =
                         when (action.actionType) {
                             ModerationActionType.RESTRICT_VISIBILITY -> {
@@ -89,6 +90,14 @@ class ModerationActionService(
             )
         }
     }
+
+    // 이름이 같아도 문자열로 바꾸지 않는다. 한쪽 종류가 늘면 여기서 컴파일 오류가 나야 한다.
+    private fun auditTargetType(type: ReportTargetType): AuditTargetType =
+        when (type) {
+            ReportTargetType.PROFILE -> AuditTargetType.PROFILE
+            ReportTargetType.POST -> AuditTargetType.POST
+            ReportTargetType.REPRESENTATIVE_REVIEW -> AuditTargetType.REPRESENTATIVE_REVIEW
+        }
 
     /** 보관 중이고 이 조치의 근거로 연결할 수 있는 신고만 받는다. 하나라도 아니면 `400 MODERATION_INVALID`·`reportIds`. */
     private suspend fun linkableReports(

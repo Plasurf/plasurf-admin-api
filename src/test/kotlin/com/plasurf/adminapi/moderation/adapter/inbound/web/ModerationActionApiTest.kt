@@ -182,6 +182,23 @@ class ModerationActionApiTest {
     }
 
     @Test
+    @DisplayName("대표 리뷰를 제한하면 리뷰 작성자가 조치 대상 프로필이고, 감사 대상 종류는 대표 리뷰다")
+    fun restrictsRepresentativeReview() {
+        val f = fixture()
+        val review = runBlocking { content.createReview(f.owner, content.createPlace(), BigDecimal("4.5")) }
+        val reportId = report(f, "REPRESENTATIVE_REVIEW", review)
+
+        val body = restrict("review", review, reportIds = listOf(reportId)).body(201)
+
+        assertThat(body["targetType"].asString()).isEqualTo("review")
+        assertThat(ids(body["reportIds"])).containsExactly(reportId.toString())
+        val event = runBlocking { admins.auditEventsFor(review) }.single()
+        val payload = jsonMapper.readTree(event.payload)
+        assertThat(payload["target"]["type"].asString()).isEqualTo("REPRESENTATIVE_REVIEW")
+        assertThat(payload["details"]["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
+    }
+
+    @Test
     @DisplayName("해제하면 201이고 원래 제한에 종료 시각과 종료 후 90일 보관 기한을 기록하며, 해제 기록도 같은 기한이다")
     fun releasesRestriction() {
         val f = fixture()
