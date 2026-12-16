@@ -16,9 +16,9 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 관리자 초대와 초대 링크 재발급(`POST /admin-invitations`, `POST /admins/{adminId}/invitations`, 메일 접수 확인 후 링크 활성화)
 - 메일 발송 기반(SMTP·Mailpit, 발송 대기 제한). 운영 발송(Amazon SES)은 아직 없다
 - 초대 링크 사전 확인과 초대 수락(`POST /auth/link-validations`, `POST /auth/invitation-acceptances`, 관리자 비밀번호 15~128자·흔한 비밀번호 차단)
-- 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
+- 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-비밀번호 재설정, 노출 제한 기록·신고 증빙, 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
+비밀번호 재설정(#64, 요청 한도 저장소 #65), 신고 증빙, 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
 
 ## 로컬 실행
 
