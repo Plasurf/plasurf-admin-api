@@ -57,9 +57,10 @@ class AdminInvitationAcceptanceService(
         policy.check(command.password)?.let { throw PasswordInvalidException(it) }
         val passwordHash = passwords.hash(InputNormalization.password(command.password))
         transactions.inTransaction {
-            // 사전 확인 뒤 링크가 폐기·사용됐거나 발급자가 권한을 잃었을 수 있다. 잠근 뒤 다시 본다.
-            val before = usableInvitation(command.token)
-            links.lockAccounts(setOfNotNull(before.adminId, before.issuedBy))
+            // 잠글 계정 행(대상, 발급자)을 알려고 먼저 찾기만 한다. 사용 가능 여부는 잠근 뒤에 본다: 앞선 확인 뒤
+            // 링크가 폐기·사용됐거나 발급자가 권한을 잃었을 수 있다.
+            val found = invitationOf(command.token)
+            links.lockAccounts(setOfNotNull(found.adminId, found.issuedBy))
             val link = usableInvitation(command.token)
             val now = now()
             val revoked = links.acceptInvitation(link.adminId, link.tokenId, passwordHash, now)
@@ -74,13 +75,18 @@ class AdminInvitationAcceptanceService(
         }
     }
 
-    /** 쓸 수 있는 초대 링크. 형식이 틀린 토큰은 저장소를 조회하지 않는다. 그 밖의 모든 실패는 `404 LINK_INVALID`다. */
+    /** 쓸 수 있는 초대 링크. 그 밖의 모든 실패는 `404 LINK_INVALID`다. */
     private suspend fun usableInvitation(token: String): InvitationLinkState {
-        if (!OneTimeToken.isWellFormed(token)) throw LinkInvalidException()
-        val link = links.findInvitation(OneTimeToken.hashOf(token)) ?: throw LinkInvalidException()
+        val link = invitationOf(token)
         val issuerRoles = link.issuedBy?.let { links.activeRolesOf(it) }.orEmpty()
         if (!InvitationLinkRules.usable(link, issuerRoles, now())) throw LinkInvalidException()
         return link
+    }
+
+    /** 토큰의 초대 링크. 쓸 수 있는지는 보지 않는다. 형식이 틀린 토큰은 저장소를 조회하지 않는다. */
+    private suspend fun invitationOf(token: String): InvitationLinkState {
+        if (!OneTimeToken.isWellFormed(token)) throw LinkInvalidException()
+        return links.findInvitation(OneTimeToken.hashOf(token)) ?: throw LinkInvalidException()
     }
 
     private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
