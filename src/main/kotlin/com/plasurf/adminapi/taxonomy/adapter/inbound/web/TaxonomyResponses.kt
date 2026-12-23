@@ -3,6 +3,8 @@ package com.plasurf.adminapi.taxonomy.adapter.inbound.web
 import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceCategoryResult
 import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceLabelResult
 
+// CONTRACT-GAP(#75): description과 레이블 type은 저장할 컬럼이 아직 없어 응답에 넣지 않는다.
+
 /** OpenAPI: AdminCategory. 목록 항목과 등록·수정 응답이 같은 모양이다. */
 data class PlaceCategoryResponse(
     val code: String,
