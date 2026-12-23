@@ -43,8 +43,8 @@ data class ReportSnapshotResponse(
     ) : ContentView
 
     /**
-     * CONTRACT-GAP(#69): `accessPath`는 회원 API의 `MediaRef.accessPath`와 같은 규칙으로 API 기본 주소(`/api/v1`) 뒤에 붙는
-     * 경로다. 근거: plasurf-docs design/api/places-and-records.md "파일 전송과 열람 순서"
+     * CONTRACT-GAP(#69): 관리자 증빙 사진의 `accessPath` 기준 주소가 계약에 없어, 임시로 회원 API의 `MediaRef.accessPath`처럼 API 기본
+     * 주소(`/api/v1`) 뒤에 붙는 경로로 둔다. 근거: plasurf-docs design/api/places-and-records.md "파일 전송과 열람 순서"
      */
     data class PhotoView(
         val id: UUID,
