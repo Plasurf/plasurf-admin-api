@@ -167,7 +167,7 @@ class AdminSignInApiTest {
         assertThat(runBlocking { fixtures.sessionsOf(admin.id) + fixtures.sessionsOf(invited.id) }).isEmpty()
     }
 
-    // plasurf-docs design/authentication.md "로그인 실패 제한". 관리자 기준은 CONTRACT-GAP(#23)의 제안값인 15분 5회 → 5분이다.
+    // plasurf-docs design/authentication.md "로그인 실패 제한". 관리자 계정 기준은 15분 5회 → 5분이다.
     @Test
     @DisplayName("같은 이메일로 5번 실패하면 맞는 비밀번호도 429 LOGIN_RATE_LIMITED와 5분의 Retry-After를 받고, 집계는 HMAC 키의 ADMIN 행이다")
     fun accountIsBlockedAfterThreshold() {
