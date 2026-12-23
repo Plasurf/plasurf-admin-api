@@ -159,6 +159,7 @@ class ModerationFixtures(
         reason: String = "SPAM",
         description: String? = null,
         retainUntil: Instant = createdAt.plus(90, ChronoUnit.DAYS),
+        snapshotPayload: String = "{}",
     ): StoredReport {
         val reportId = UUID.randomUUID()
         val snapshotId =
@@ -166,8 +167,15 @@ class ModerationFixtures(
                 val tx = TransactionManager.current()
                 tx.exec(
                     "INSERT INTO report_snapshots (id, target_type, target_id, target_version, payload, created_at) " +
-                        "VALUES (?, ?, ?, ?, '{}'::jsonb, ?) ON CONFLICT (target_type, target_id, target_version) DO NOTHING",
-                    listOf(uuid(UUID.randomUUID()), text(targetType), uuid(targetId), LongColumnType() to version, time(createdAt)),
+                        "VALUES (?, ?, ?, ?, ?::jsonb, ?) ON CONFLICT (target_type, target_id, target_version) DO NOTHING",
+                    listOf(
+                        uuid(UUID.randomUUID()),
+                        text(targetType),
+                        uuid(targetId),
+                        LongColumnType() to version,
+                        text(snapshotPayload),
+                        time(createdAt),
+                    ),
                     StatementType.INSERT,
                 )
                 tx
