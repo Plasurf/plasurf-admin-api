@@ -38,7 +38,7 @@ class SmtpMailTransport(
      * 서버가 받았다고 답하면 접수, 오류 코드로 거절하거나 본문을 넘기기 전에 끊기면 실패, 본문을 넘기기 시작한 뒤 답을 받지
      * 못하면 접수 미확인이다.
      *
-     * CONTRACT-GAP(#44): 계약은 SES 메시지 ID만 접수로 정한다. SMTP는 회원 API와 같은 위 기준으로 판정한다.
+     * 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"(SMTP는 본문 전송 뒤의 최종 `250`이 접수)
      */
     override fun send(message: MailMessage): MailDeliveryStatus {
         val mime = compose(message)

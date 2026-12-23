@@ -85,7 +85,7 @@ export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADM
 - `ADMIN_MAIL_SENDER`: 메일 발송기. `smtp`면 `ADMIN_SMTP_*`의 서버로 보낸다. 비우면 앱은 뜨지만 초대·재설정 메일은 늘 실패로 기록된다. 다른 값이거나 `smtp`인데 `ADMIN_SMTP_HOST`가 없으면 앱이 시작하지 않는다. 운영 발송(Amazon SES)은 아직 없다.
 - `ADMIN_SMTP_HOST`, `ADMIN_SMTP_PORT`(기본 `587`), `ADMIN_SMTP_USERNAME`, `ADMIN_SMTP_PASSWORD`: SMTP 서버. 사용자명이 비어 있으면 인증하지 않는다. 비밀번호는 비밀값이다.
 - `ADMIN_SMTP_STARTTLS`: 기본 `true`(켜고 필수). TLS가 없는 Mailpit을 쓰는 로컬에서만 `false`로 둔다.
-- `ADMIN_MAIL_SEND_TIMEOUT`(기본 `5s`), `ADMIN_SMTP_TIMEOUT_MILLIS`(기본 `5000`): 발송 접수를 기다리는 시간과 SMTP 연결·읽기·쓰기 시간 제한. 계약에 값이 없어 회원 API와 같게 둔다(#44). 시간 안에 답이 없으면 접수 미확인이다.
+- `ADMIN_MAIL_SEND_TIMEOUT`(기본 `5s`), `ADMIN_SMTP_TIMEOUT_MILLIS`(기본 `5000`): 발송 접수를 기다리는 시간과 SMTP 연결·읽기·쓰기 시간 제한. 기본값은 계약의 5초다. 시간 안에 답이 없으면 접수 미확인이다.
 - `ADMIN_MAIL_FROM`: 발신 주소. 기본 `no-reply@plasurf.com`.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대 메일 링크의 관리자 웹 주소(`{값}/invitation?token=…`, #59). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.

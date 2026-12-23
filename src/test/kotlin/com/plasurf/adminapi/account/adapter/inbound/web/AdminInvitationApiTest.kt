@@ -35,7 +35,7 @@ import java.util.UUID
 
 // 관리자 초대와 초대 링크 재발급을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다. 메일은 테스트용 발송기로 받는다.
 // plasurf-docs design/api/admin.md "관리자 초대", "관리자 초대 링크 재발급", design/authentication.md "초대와 활성화",
-// CONTRACT-GAP(#44, #59)
+// CONTRACT-GAP(#59)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(RecordingMailSender.Config::class)
 class AdminInvitationApiTest {
@@ -195,7 +195,9 @@ class AdminInvitationApiTest {
     }
 
     @Test
-    @DisplayName("roleCodes가 비면 ADMIN_INVALID·REQUIRED, OWNER·알 수 없는 값·중복이면 ADMIN_INVALID·INVALID, 형식이 틀리면 VALIDATION_FAILED이고 계정을 만들지 않는다")
+    @DisplayName(
+        "roleCodes가 비면 ADMIN_INVALID·REQUIRED, OWNER·알 수 없는 값은 UNSUPPORTED_VALUE, 중복은 DUPLICATE, 형식이 틀리면 VALIDATION_FAILED이고 계정을 만들지 않는다",
+    )
     fun rejectsInvalidRequest() {
         val token = sessionOf(superadmin().id)
         val email = newEmail()
@@ -214,9 +216,15 @@ class AdminInvitationApiTest {
             }
 
         assertThat(errorOf("""{"email":"$email","roleCodes":[]}""")).containsExactly("ADMIN_INVALID", "roleCodes:REQUIRED")
-        listOf("""["OWNER"]""", """["superadmin"]""", """["SUPERADMIN","SUPERADMIN"]""", """["SUPERADMIN","OWNER"]""").forEach {
-            assertThat(errorOf("""{"email":"$email","roleCodes":$it}""")).`as`(it).containsExactly("ADMIN_INVALID", "roleCodes:INVALID")
+        listOf("""["OWNER"]""", """["superadmin"]""", """["SUPERADMIN","OWNER"]""").forEach {
+            assertThat(errorOf("""{"email":"$email","roleCodes":$it}"""))
+                .`as`(it)
+                .containsExactly("ADMIN_INVALID", "roleCodes:UNSUPPORTED_VALUE")
         }
+        assertThat(errorOf("""{"email":"$email","roleCodes":["SUPERADMIN","SUPERADMIN"]}"""))
+            .containsExactly("ADMIN_INVALID", "roleCodes:DUPLICATE")
+        assertThat(errorOf("""{"email":"$email","roleCodes":["OWNER","OWNER"]}"""))
+            .containsExactly("ADMIN_INVALID", "roleCodes:UNSUPPORTED_VALUE", "roleCodes:DUPLICATE")
         listOf(
             """{"email":"$email","roleCodes":[1]}""",
             """{"email":"$email","roleCodes":"SUPERADMIN"}""",
@@ -342,18 +350,20 @@ class AdminInvitationApiTest {
     }
 
     @Test
-    @DisplayName("확인 시한(1분)이 지난 PENDING은 목록과 상세에서 unknown이고, 시한 안의 PENDING은 pending이다")
+    @DisplayName("시작 1분이 지난 PENDING은 상세에서 unknown이고 updatedAt은 시작 1분 뒤이며, 그 전의 PENDING은 pending이다")
     fun showsStalePendingAsUnknown() {
         val token = sessionOf(superadmin().id)
         val stale = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
         val fresh = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
+        val startedAt = Instant.now().minus(Duration.ofMinutes(2)).truncatedTo(ChronoUnit.MICROS)
         runBlocking {
-            invitations.setDelivery(stale.id, "PENDING", Instant.now().minus(Duration.ofMinutes(2)))
+            invitations.setDelivery(stale.id, "PENDING", startedAt)
             invitations.setDelivery(fresh.id, "PENDING", Instant.now())
         }
 
-        assertThat(call(HttpMethod.GET, "/api/v1/admins/${stale.id}", token).json(200)["invitationDelivery"]["status"].asString())
-            .isEqualTo("unknown")
+        val delivery = call(HttpMethod.GET, "/api/v1/admins/${stale.id}", token).json(200)["invitationDelivery"]
+        assertThat(delivery["status"].asString()).isEqualTo("unknown")
+        assertThat(Instant.parse(delivery["updatedAt"].asString())).isEqualTo(startedAt.plus(Duration.ofMinutes(1)))
         assertThat(call(HttpMethod.GET, "/api/v1/admins/${fresh.id}", token).json(200)["invitationDelivery"]["status"].asString())
             .isEqualTo("pending")
     }

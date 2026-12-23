@@ -26,7 +26,7 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 관리자 목록·상세·역할 이력 조회를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
-// plasurf-docs design/api/admin.md "관리자 초대와 역할", design/api/README.md "페이지 조회", CONTRACT-GAP(#38)
+// plasurf-docs design/api/admin.md "관리자 초대와 역할", design/api/README.md "페이지 조회"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminAccountQueryApiTest {
     @LocalServerPort

@@ -33,7 +33,6 @@ import java.util.UUID
 /** 관리자 계정·역할·초대 링크 읽기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
 @Component
 class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
-    // CONTRACT-GAP(#38): 목록 정렬 순서가 계약에 없어 created_at DESC, id DESC로 둔다.
     override suspend fun findPage(
         email: String?,
         after: TimeIdPosition?,
@@ -90,7 +89,6 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
                 val expiresAt = row[AccountTokensTable.expiresAt] ?: return@mapNotNull null
                 row[AccountTokensTable.adminAccountId] to
                     InvitationLink(
-                        // CONTRACT-GAP(#38): issuedAt이 발급 시각인지 활성화 시각인지 계약에 없어 발급 시각(issued_at)을 쓴다.
                         issuedAt = row[AccountTokensTable.issuedAt].toInstant(),
                         expiresAt = expiresAt.toInstant(),
                         issuedByAdminId = row[AccountTokensTable.issuedByAdminId],

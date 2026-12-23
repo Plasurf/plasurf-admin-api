@@ -33,8 +33,7 @@ object AdminRoleChangeRules {
         if (role == AdminRole.OWNER) throw AdminPermissionDeniedException()
         if (AdminRole.OWNER in actorRoles) return
         if (AdminRole.OWNER in targetRoles) throw AdminPermissionDeniedException()
-        // CONTRACT-GAP(#41): OWNER가 아닌 SUPERADMIN이 자기 SUPERADMIN을 해제할 수 있는지 계약이 모호하다.
-        // 정책 표의 "다른 SUPERADMIN"을 따라 막는다. 되돌릴 수 없는 권한 상실을 막는 보수적 선택이다.
+        // OWNER가 아닌 관리자는 자기 SUPERADMIN을 해제할 수 없다.
         if (change == RoleChange.REVOKE && actorId == targetId) throw AdminPermissionDeniedException()
     }
 

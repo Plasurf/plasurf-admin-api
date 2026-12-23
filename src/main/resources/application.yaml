@@ -22,7 +22,7 @@ spring:
             enable: ${ADMIN_SMTP_STARTTLS:true}
             required: ${ADMIN_SMTP_STARTTLS:true}
           # 연결·읽기·쓰기 시간 제한(밀리초). 발송 대기를 그만둔 뒤에도 소켓이 끝없이 붙잡히지 않게 한다.
-          # CONTRACT-GAP(#44): 접수 대기와 같은 5초로 둔다.
+          # 접수 대기(plasurf.mail.send-timeout)와 같은 5초로 둔다.
           connectiontimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
           timeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
           writetimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
@@ -62,7 +62,7 @@ plasurf:
   mail:
     # 메일 발송기. smtp면 spring.mail 서버로 보낸다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
     sender: ${ADMIN_MAIL_SENDER:}
-    # 발송 접수를 기다리는 시간. CONTRACT-GAP(#44): 계약에 값이 없어 회원 API와 같은 5초로 둔다.
+    # 발송 접수를 기다리는 시간. 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
     send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
     # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Amazon SES"
     from: ${ADMIN_MAIL_FROM:no-reply@plasurf.com}

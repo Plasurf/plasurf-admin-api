@@ -9,6 +9,7 @@ import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.account.application.port.outbound.InvitationTarget
 import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.InvitationAttempt
+import com.plasurf.adminapi.account.domain.InvitationDelivery
 import com.plasurf.adminapi.account.domain.InvitationDeliveryStatus
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
@@ -26,7 +27,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -39,7 +42,8 @@ class AdminInvitationServiceTest {
     /** 잠근 뒤 다시 읽은 행위자 역할이 [actorRoles]인 저장소. */
     private fun rolesPort(actorRoles: Set<AdminRole>) =
         object : ChangeAdminRolesPort {
-            override suspend fun lockAccounts(adminIds: Set<UUID>) = adminIds
+            // 시도를 저장한 뒤의 잠금은 결과 반영 단계의 잠금이다.
+            override suspend fun lockAccounts(adminIds: Set<UUID>) = adminIds.also { if (lastAttempt != null) now = now.plus(lockWait) }
 
             override suspend fun activeAssignmentsOf(adminIds: Set<UUID>) =
                 mapOf(actorId to actorRoles.associateWith { UUID.randomUUID() }).filterKeys { it in adminIds }
@@ -91,7 +95,9 @@ class AdminInvitationServiceTest {
             }
 
             override suspend fun attemptOf(adminId: UUID): InvitationAttempt? =
-                lastAttempt?.let { (id, at) -> InvitationAttempt(AdminAccountStatus.INVITED, id, at, false, null) }
+                lastAttempt?.let { (id, at) ->
+                    InvitationAttempt(AdminAccountStatus.INVITED, id, at, false, InvitationDelivery(InvitationDeliveryStatus.PENDING, at))
+                }
 
             override suspend fun activate(
                 adminId: UUID,
@@ -114,6 +120,20 @@ class AdminInvitationServiceTest {
 
     private val mailSent = mutableListOf<String>()
 
+    /** 서비스가 보는 현재 시각. 발송과 결과 반영 잠금이 걸린 시간만큼 흐른다. */
+    private var now = Instant.parse("2026-12-15T00:00:00Z")
+    private var mailTakes = Duration.ZERO
+    private var lockWait = Duration.ZERO
+
+    private val clock =
+        object : Clock() {
+            override fun instant() = now
+
+            override fun getZone() = ZoneOffset.UTC
+
+            override fun withZone(zone: ZoneId) = this
+        }
+
     /** 메일 발송이 시작되면 완료되고, [releaseMail]이 완료될 때까지 발송을 붙잡는다. */
     private val mailStarted = CompletableDeferred<Unit>()
     private var releaseMail: CompletableDeferred<Unit>? = null
@@ -134,6 +154,7 @@ class AdminInvitationServiceTest {
                         mailStarted.complete(Unit)
                         releaseMail?.await()
                         mailFailure?.let { throw it }
+                        now = now.plus(mailTakes)
                         return MailDeliveryStatus.ACCEPTED
                     }
                 },
@@ -154,7 +175,7 @@ class AdminInvitationServiceTest {
                 object : TransactionPort {
                     override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
                 },
-            clock = Clock.fixed(Instant.parse("2026-12-15T00:00:00Z"), ZoneOffset.UTC),
+            clock = clock,
         )
 
     /** 세션 확인 때는 SUPERADMIN이었던 행위자. */
@@ -204,6 +225,30 @@ class AdminInvitationServiceTest {
         assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
         assertThat(recorded).containsExactly(InvitationDeliveryStatus.UNKNOWN)
         assertThat(writes).contains("attempt", "delivery").doesNotContain("activate")
+    }
+
+    // plasurf-docs design/authentication.md "초대 메일 접수 확인": 시도 시작부터 5초 안에 받은 응답만 반영한다.
+    @Test
+    @DisplayName("접수 응답을 5초 뒤에 받으면 UNKNOWN이고 링크를 활성화하지 않는다")
+    fun lateResponseIsUnknown() {
+        mailTakes = Duration.ofSeconds(6)
+
+        val delivery = runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
+        assertThat(writes).doesNotContain("activate")
+    }
+
+    @Test
+    @DisplayName("접수 응답을 5초 안에 받았으면 반영할 때 잠금을 오래 기다려도 접수로 기록하고 링크를 활성화한다")
+    fun lockWaitDoesNotCountTowardDeadline() {
+        mailTakes = Duration.ofSeconds(4)
+        lockWait = Duration.ofSeconds(3)
+
+        val delivery = runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.ACCEPTED)
+        assertThat(writes).contains("activate")
     }
 
     // 범위 규칙도 행위자 역할을 보지만 대상 확인 뒤에 돈다. 다시 읽은 역할로 먼저 막아야 없는 대상이 404로 드러나지 않는다.

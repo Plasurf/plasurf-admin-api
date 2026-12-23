@@ -54,14 +54,17 @@ class AdminInvitationController(
     }
 
     // OpenAPI: roleCodes는 SUPERADMIN만, 1개 이상, 중복 없음. 원소가 문자열이 아니면 형식 오류(400 VALIDATION_FAILED)이고,
-    // 비었거나 부여할 수 없는 역할(OWNER, 알 수 없는 값)이 있으면 400 ADMIN_INVALID와 roleCodes 필드 오류다.
-    // CONTRACT-GAP(#59): 필드 오류 코드가 계약에 없어 빈 배열은 REQUIRED, 부여할 수 없는 역할·중복은 INVALID로 둔다.
+    // 비었으면 REQUIRED, 부여할 수 없는 역할(OWNER, 알 수 없는 값)은 UNSUPPORTED_VALUE, 중복은 DUPLICATE로 400 ADMIN_INVALID다.
+    // 둘 다 해당하면 함께 알린다.
     private fun rolesOf(node: JsonNode): Set<AdminRole> {
         val codes = (0 until node.size()).map { node[it].takeIf { element -> element.isString }?.stringValue() ?: throw validationFailed() }
         if (codes.isEmpty()) throw AdminInvalidException(listOf(FieldError(ROLE_CODES, "REQUIRED")))
-        if (codes.any { it !in GRANTABLE } || codes.toSet().size != codes.size) {
-            throw AdminInvalidException(listOf(FieldError(ROLE_CODES, "INVALID")))
-        }
+        val errors =
+            buildList {
+                if (codes.any { it !in GRANTABLE }) add(FieldError(ROLE_CODES, "UNSUPPORTED_VALUE"))
+                if (codes.toSet().size != codes.size) add(FieldError(ROLE_CODES, "DUPLICATE"))
+            }
+        if (errors.isNotEmpty()) throw AdminInvalidException(errors)
         return codes.map(AdminRole::valueOf).toSet()
     }
 

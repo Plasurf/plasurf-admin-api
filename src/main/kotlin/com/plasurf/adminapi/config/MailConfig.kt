@@ -25,7 +25,7 @@ class MailConfig {
     @Bean
     fun sendMailPort(
         @Value("\${plasurf.mail.sender:}") sender: String,
-        // CONTRACT-GAP(#44): 접수 대기 시간이 계약에 없어 회원 API와 같은 5초로 둔다.
+        // 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
         @Value("\${plasurf.mail.send-timeout:5s}") timeout: Duration,
         transports: ObjectProvider<MailTransport>,
     ): SendMailPort {

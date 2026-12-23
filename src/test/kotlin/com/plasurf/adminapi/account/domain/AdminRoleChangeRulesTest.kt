@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
-// plasurf-docs policies/product-policy.md "관리자 계정과 역할"의 역할 변경 범위. CONTRACT-GAP(#41)
+// plasurf-docs policies/product-policy.md "관리자 계정과 역할"의 역할 변경 범위
 class AdminRoleChangeRulesTest {
     private val actor = UUID.randomUUID()
     private val other = UUID.randomUUID()
@@ -57,7 +57,7 @@ class AdminRoleChangeRulesTest {
     }
 
     @Test
-    @DisplayName("OWNER가 아닌 SUPERADMIN은 자기 SUPERADMIN을 해제할 수 없다 (#41 임시)")
+    @DisplayName("OWNER가 아닌 SUPERADMIN은 자기 SUPERADMIN을 해제할 수 없다")
     fun superadminCannotRevokeItself() {
         assertThat(allowed(setOf(SUPERADMIN), actor, emptySet(), RoleChange.REVOKE)).isFalse()
     }
