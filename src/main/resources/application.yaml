@@ -22,7 +22,7 @@ spring:
             enable: ${ADMIN_SMTP_STARTTLS:true}
             required: ${ADMIN_SMTP_STARTTLS:true}
           # 연결·읽기·쓰기 시간 제한(밀리초). 발송 대기를 그만둔 뒤에도 소켓이 끝없이 붙잡히지 않게 한다.
-          # CONTRACT-GAP(#44): 접수 대기와 같은 5초로 둔다.
+          # 접수 대기(plasurf.mail.send-timeout)와 같은 5초로 둔다.
           connectiontimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
           timeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
           writetimeout: ${ADMIN_SMTP_TIMEOUT_MILLIS:5000}
@@ -62,28 +62,27 @@ plasurf:
   mail:
     # 메일 발송기. smtp면 spring.mail 서버로 보낸다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
     sender: ${ADMIN_MAIL_SENDER:}
-    # 발송 접수를 기다리는 시간. CONTRACT-GAP(#44): 계약에 값이 없어 회원 API와 같은 5초로 둔다.
+    # 발송 접수를 기다리는 시간. 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
     send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
     # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Amazon SES"
     from: ${ADMIN_MAIL_FROM:no-reply@plasurf.com}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}
   # 관리자 로그인 실패 제한 (plasurf-docs design/authentication.md "로그인 실패 제한").
-  # CONTRACT-GAP(#23): 관리자 기준 수치·동시 처리 한도가 계약에 없다. 회원 기준보다 계정 대기를 길게(관리자는 권한이 크고
-  # 2단계 인증이 없다), 출처 기준을 낮게(관리자 주소는 관리자만 쓴다) 둔 제안값으로 임시 구현한다.
-  # 수치는 배포 설정에서 바꿀 수 있다(예: PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD).
+  # account·source 수치는 계약의 ADMIN 기준이다. 동시 처리 한도(concurrency)는 계약이 수치를 정하지 않아 이 앱이 정한다.
+  # 배포 설정에서 바꿀 수 있다(예: PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD).
   login-throttle:
     hmac-key: ${ADMIN_LOGIN_THROTTLE_HMAC_KEY}
     account:
       threshold: 5
       window: 15m
       first-wait: 5m
-      max-wait: 1h
+      max-wait: 30m
     source:
       threshold: 20
       window: 15m
       first-wait: 15m
-      max-wait: 2h
+      max-wait: 1h
     # 연결 풀(DB_POOL_MAX_SIZE 기본 5)의 절반 이상을 다른 API에 남긴다.
     concurrency:
       max-concurrent: 2

@@ -11,8 +11,7 @@ import kotlin.time.toKotlinDuration
 /**
  * 발송기를 제한 시간 안에서만 기다린다. 시간이 지나면 기다리기를 그만두고 접수 미확인으로 본다.
  *
- * 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3
- * CONTRACT-GAP(#44): 기다리는 시간이 계약에 없어 회원 API(plasurf-api)와 같은 5초로 둔다.
+ * 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3, "초대 메일 접수 확인"(5초)
  *
  * 시간 제한을 발송기 구현마다 맡기면 구현 하나가 빠뜨렸을 때 요청이 끝없이 걸린다. 여기 한 곳에서 지킨다.
  *

@@ -37,34 +37,42 @@ sealed interface InvitationSettlement {
 
 /**
  * 관리자 초대 링크와 발송 상태 규칙.
- * 근거: plasurf-docs design/authentication.md "초대와 활성화" 2, design/data-model.md `admin_accounts`, `admin_account_tokens`,
+ * 근거: plasurf-docs design/authentication.md "초대와 활성화" 2, "초대 메일 접수 확인", design/data-model.md `admin_accounts`, `admin_account_tokens`,
  * design/api/admin.md "관리자 목록 응답 형식"
  */
 object AdminInvitationRules {
     /** 초대 링크는 활성화부터 24시간 뒤 만료한다. */
     val LINK_VALIDITY: Duration = Duration.ofHours(24)
 
-    /**
-     * 발송 접수 확인 시한. 시도부터 이 시간이 지나 받은 결과로는 링크를 활성화하지 않고 `UNKNOWN`으로 기록하며, 이 시간이 지난
-     * `PENDING`은 `UNKNOWN`으로 보여 준다. CONTRACT-GAP(#44): 시한이 계약에 없어 임시로 1분이다(발송 대기 5초보다 넉넉하게).
-     */
-    val ACCEPTANCE_DEADLINE: Duration = Duration.ofMinutes(1)
+    /** 접수 확인 시한. 시도를 `PENDING`으로 저장한 시점부터 이 시간 안에 받은 응답만 반영한다. */
+    val ACCEPTANCE_DEADLINE: Duration = Duration.ofSeconds(5)
+
+    /** 시도 시작부터 이 시간이 지나도 남아 있는 `PENDING`(서버 중단 등)은 조회와 재발급에서 `UNKNOWN`으로 본다. */
+    val PENDING_LIMIT: Duration = Duration.ofMinutes(1)
 
     /**
-     * 발송 결과를 반영하는 방법. 결과는 그 시도가 여전히 최근 시도일 때만 반영한다(data-model `admin_accounts`).
+     * 발송 결과를 반영하는 방법. 결과는 그 시도가 여전히 최신 `PENDING`일 때만 반영한다(data-model `admin_accounts`).
+     * 응답을 시한([ACCEPTANCE_DEADLINE]) 뒤에 받았거나, 시한 안에 받았어도 반영이 늦어 이미 `UNKNOWN`으로 보이는 시도는
+     * `UNKNOWN`으로 기록한다.
      * 접수가 확인돼도 계정이 아직 `INVITED`이고, 링크가 폐기되지 않았고, 발급자에게 초대 권한이 있을 때만 링크를 활성화한다.
      * 메일은 실제로 접수됐으므로 상태는 그대로 `ACCEPTED`로 기록한다.
+     *
+     * @param receivedAt 발송 결과를 받은 시각. 계정 행 잠금을 기다린 시간은 시한에 넣지 않는다
+     * @param now 결과를 반영하는 시각
      */
     fun settle(
         attempt: InvitationAttempt,
         attemptId: UUID,
         mail: MailDeliveryStatus,
         issuerRoles: Set<AdminRole>,
+        receivedAt: Instant,
         now: Instant,
     ): InvitationSettlement {
-        if (attempt.lastAttemptId != attemptId) return InvitationSettlement.Stale
+        if (attempt.lastAttemptId != attemptId || attempt.delivery?.status != InvitationDeliveryStatus.PENDING) {
+            return InvitationSettlement.Stale
+        }
         val issuedAt = attempt.attemptIssuedAt ?: return InvitationSettlement.Stale
-        if (now.isAfter(issuedAt.plus(ACCEPTANCE_DEADLINE))) {
+        if (receivedAt.isAfter(issuedAt.plus(ACCEPTANCE_DEADLINE)) || !now.isBefore(issuedAt.plus(PENDING_LIMIT))) {
             return InvitationSettlement.Record(InvitationDeliveryStatus.UNKNOWN, activate = false)
         }
         return when (mail) {
@@ -88,14 +96,17 @@ object AdminInvitationRules {
         }
     }
 
-    /** 화면에 보여 줄 발송 상태. 시한이 지난 `PENDING`은 결과를 받지 못한 것이라 `UNKNOWN`이다. */
+    /** 화면에 보여 줄 발송 상태. 시작 1분 뒤에도 남은 `PENDING`은 `UNKNOWN`이고, 그 시각은 시도 시작 1분 뒤다. */
     fun displayed(
         delivery: InvitationDelivery,
         now: Instant,
-    ): InvitationDelivery =
-        if (delivery.status == InvitationDeliveryStatus.PENDING && now.isAfter(delivery.updatedAt.plus(ACCEPTANCE_DEADLINE))) {
-            delivery.copy(status = InvitationDeliveryStatus.UNKNOWN)
+    ): InvitationDelivery {
+        // PENDING의 updatedAt은 시도 시작 시각이다(data-model `invitation_delivery_updated_at`).
+        val limit = delivery.updatedAt.plus(PENDING_LIMIT)
+        return if (delivery.status == InvitationDeliveryStatus.PENDING && !now.isBefore(limit)) {
+            InvitationDelivery(InvitationDeliveryStatus.UNKNOWN, limit)
         } else {
             delivery
         }
+    }
 }

@@ -29,8 +29,8 @@ class AdminEmailInUseException :
     )
 
 /**
- * 초대 상태가 아닌 계정에 초대 링크를 재발급하려 했다: `409`.
- * CONTRACT-GAP(#59): 계약이 `409`만 정하고 `code`가 없어 임시로 `ADMIN_NOT_INVITED`다.
+ * 초대 상태가 아닌 계정에 초대 링크를 재발급하려 했다: `409 ADMIN_NOT_INVITED`.
+ * 근거: plasurf-docs design/api/admin.md "관리자 초대 링크 재발급"
  */
 class AdminNotInvitedException :
     DomainException(

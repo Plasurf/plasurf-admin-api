@@ -158,7 +158,8 @@ class AdminInvitationService(
         issuerId: UUID,
     ): InvitationDelivery =
         withContext(NonCancellable) {
-            settle(adminId, attemptId, send(email, token), issuerId)
+            val sent = send(email, token)
+            settle(adminId, attemptId, sent, receivedAt = now(), issuerId)
         }
 
     /**
@@ -183,6 +184,7 @@ class AdminInvitationService(
         adminId: UUID,
         attemptId: UUID,
         sent: MailDeliveryStatus,
+        receivedAt: Instant,
         issuerId: UUID,
     ): InvitationDelivery =
         transactions.inTransaction {
@@ -190,7 +192,7 @@ class AdminInvitationService(
             val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
             val issuerRoles = roles.activeAssignmentsOf(setOf(issuerId))[issuerId]?.keys.orEmpty()
             val now = now()
-            when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, now)) {
+            when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, receivedAt, now)) {
                 // 더 최근 시도가 이미 PENDING 이상을 기록했다. 그 상태를 그대로 돌려준다.
                 InvitationSettlement.Stale -> {
                     checkNotNull(attempt.delivery) { "최근 초대 시도에 발송 상태가 없음" }

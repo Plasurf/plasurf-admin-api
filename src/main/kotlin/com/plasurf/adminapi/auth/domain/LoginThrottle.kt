@@ -79,7 +79,7 @@ class LoginThrottleKeys(
 
 /**
  * 로그인 시도 제한 중. [retryAfter]는 `Retry-After`(초 올림)로 나간다.
- * CONTRACT-GAP(#23): 관리자 로그인 429의 코드가 계약에 없어 회원과 같은 `LOGIN_RATE_LIMITED`를 쓴다.
+ * 근거: plasurf-docs design/api/admin.md "관리자 로그인"
  */
 class LoginRateLimitedException(
     retryAfter: Duration,

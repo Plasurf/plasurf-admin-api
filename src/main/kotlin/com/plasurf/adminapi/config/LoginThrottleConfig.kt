@@ -13,8 +13,8 @@ import java.time.Duration
 /**
  * 관리자 로그인 실패 제한 설정. 근거: plasurf-docs design/authentication.md "로그인 실패 제한"
  *
- * CONTRACT-GAP(#23): 관리자 기준 수치와 동시 처리 한도가 계약에서 미결정이다. 기본값(`application.yaml`)은 #23의 제안값
- * (계정 15분 5회 → 5분·두 배·최대 1시간, 출처 15분 20회 → 15분·두 배·최대 2시간)이고, 환경 변수로 바꿀 수 있게 설정값으로 둔다.
+ * 기본값(`application.yaml`)은 계약의 `ADMIN` 기준(계정 15분 5회 → 5분·두 배·최대 30분, 출처 15분 20회 → 15분·두 배·최대
+ * 1시간)이다. 동시 처리 한도는 계약이 수치를 정하지 않아 이 앱이 정한다. 모두 환경 변수로 바꿀 수 있다.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(LoginThrottleProperties::class)

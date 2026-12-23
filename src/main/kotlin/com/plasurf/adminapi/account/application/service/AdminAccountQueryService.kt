@@ -92,7 +92,6 @@ class AdminAccountQueryService(
         val ids = records.map { it.id }
         val roles = accounts.activeRolesOf(ids)
         val invitations = accounts.displayedInvitationsOf(records.filter { it.status == AdminAccountStatus.INVITED }.map { it.id })
-        // CONTRACT-GAP(#44): 확인 시한(1분)이 지난 PENDING은 결과를 받지 못한 것이라 unknown으로 보여 준다.
         val now = Instant.now(clock)
         return records.associate { account ->
             account.id to

@@ -10,7 +10,7 @@ import java.util.UUID
 /** 관리자 계정 조회. 목록은 한 페이지를 읽은 뒤 역할·초대 링크·관리자 참조를 ID 묶음으로 한 번씩 읽는다(N+1 없음). */
 interface LoadAdminAccountsPort {
     /**
-     * CONTRACT-GAP(#38): 정렬 순서가 계약에 없어 계정 발급 시각 최신순 `created_at DESC, id DESC`로 둔다.
+     * 계정 생성 시각 최신순 `created_at DESC, id DESC`. 근거: plasurf-docs design/api/admin.md "관리자 목록 조회"
      *
      * @param email 정규화 이메일. 대소문자를 구분하지 않는 고유 인덱스와 같은 식으로 찾는다
      * @param after 이 위치 다음부터 읽는다

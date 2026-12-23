@@ -12,7 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.time.measureTimedValue
 
-// 발송 대기 제한. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3, CONTRACT-GAP(#44)
+// 발송 대기 제한. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3, "초대 메일 접수 확인"
 class TimeLimitedMailSenderTest {
     private val message = MailMessage("user@example.com", "제목", "본문")
 

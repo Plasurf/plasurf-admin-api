@@ -26,7 +26,7 @@ import java.net.ServerSocket
 import java.time.Clock
 import java.time.Duration
 
-// SMTP 발송의 접수·실패·미확인 판정. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 3, CONTRACT-GAP(#44)
+// SMTP 발송의 접수·실패·미확인 판정. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 3, "초대 메일 접수 확인"
 // 앱 전체 대신 메일 자동 설정만 띄워 application.yaml의 spring.mail 값이 실제로 들어가는지 본다.
 @SpringBootTest(classes = [SmtpMailTransportTest.MailOnly::class])
 @ExtendWith(OutputCaptureExtension::class)

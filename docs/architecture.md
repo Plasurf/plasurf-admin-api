@@ -112,7 +112,7 @@ flowchart LR
 | `taxonomy/` 카테고리·레이블 | `List`·`Create`·`UpdatePlaceCategoryUseCase`, `List`·`Create`·`UpdatePlaceLabelUseCase`. 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 코드 형식·아이콘 허용 목록은 `taxonomy/domain`, 필드별 오류(`VALIDATION_FAILED`·`TAXONOMY_INVALID`) 판정은 `adapter/inbound/web/TaxonomyInput`. 등록은 `ON CONFLICT DO NOTHING`으로 동시 등록도 `409`, 카테고리 비활성화는 행을 잠그고 대표 연결을 다시 센다. 코드 정렬은 `COLLATE "C"`(코드 포인트 순). 커서 정렬 위치 규칙은 `adapter/inbound/web/TaxonomyCursorKeys` |
 | `moderation/` 노출 제한·해제 기록 | `RecordModerationActionUseCase`(`ModerationActionService`). 근거 정규화와 연결 가능한 신고 판정은 `ModerationActionRules`(순수). 한 트랜잭션에서 대상 종류·ID별 advisory lock → 근거 신고 공유 잠금과 보관 확인 → 대상 상태(삭제·활성 제한)나 원래 제한 확인 → 조치·원래 제한 종료(종료 + 90일 보관)·근거 연결·감사 이벤트를 쓴다(`ModerationActionWriteAdapter`) |
 | `moderation/` 신고 증빙 조회 | `GetReportSnapshotUseCase`(`ModerationQueryService`). 보관 중인 신고가 하나라도 참조하는 증빙만 읽고(`ModerationSql.retainedReports`), 아니면 `404`. `payload`(jsonb)는 `SnapshotPayload`가 schemaVersion 1로 해석하고, 모르는 버전·형식은 서버 오류다(CONTRACT-GAP #69). 객체 키·버전은 도메인(`SnapshotPhoto`)에만 두고 응답에는 열람 경로만 넣는다(`ReportSnapshotPersistenceAdapter`, `ReportSnapshotResponse`) |
-| `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`, `CONTRACT-GAP(#23)`)와 HMAC 키로 빈을 만든다 |
+| `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
 | `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
 | `shared/persistence/TransactionPort.kt`, `shared/persistence/exposed/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
