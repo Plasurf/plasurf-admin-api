@@ -25,7 +25,7 @@ import java.util.UUID
 /** 레이블 읽기·쓰기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
 @Component
 class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
-    // CONTRACT-GAP(#51): 레이블 목록 정렬이 계약에 없어 code(코드 포인트 순) 오름차순으로 둔다.
+    // code 오름차순(design/api/admin.md "레이블 목록 조회"). 비교는 DB 정렬 규칙이 아니라 코드 포인트 순이다.
     override suspend fun findPage(
         after: PlaceLabelPosition?,
         count: Int,

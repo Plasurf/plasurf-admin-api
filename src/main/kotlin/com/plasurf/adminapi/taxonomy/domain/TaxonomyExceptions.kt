@@ -5,15 +5,15 @@ import com.plasurf.adminapi.shared.error.ErrorKind
 import com.plasurf.adminapi.shared.error.FieldError
 
 /**
- * 본문의 분류 코드 형식이나 카테고리 아이콘이 틀렸다: `400 TAXONOMY_INVALID`.
- * 근거: plasurf-docs design/api/admin.md "분류 코드 형식과 오류", "카테고리 아이콘 코드", openapi/admin/taxonomy.yaml
+ * 본문의 분류 코드·이름·카테고리 아이콘 값이 규칙을 어겼다: `400 TAXONOMY_INVALID`.
+ * 근거: plasurf-docs design/api/admin.md "분류 이름과 활성 여부", "분류 코드 형식과 오류", "카테고리 아이콘 코드"
  */
 class TaxonomyInvalidException(
     fieldErrors: List<FieldError>,
 ) : DomainException(
         kind = ErrorKind.INVALID,
         code = "TAXONOMY_INVALID",
-        clientMessage = "분류 코드나 아이콘을 확인해 주세요.",
+        clientMessage = "분류 입력값을 확인해 주세요.",
         fieldErrors = fieldErrors,
     )
 

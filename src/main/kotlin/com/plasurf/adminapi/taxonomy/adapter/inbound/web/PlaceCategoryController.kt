@@ -76,7 +76,7 @@ class PlaceCategoryController(
                 icon = icon!!,
                 // 기본값 0은 OpenAPI AdminCategoryCreate.sortOrder default다.
                 sortOrder = sortOrder ?: 0,
-                // CONTRACT-GAP(#51): active 생략 시 값이 계약에 없어 true(바로 부여할 수 있음)로 둔다.
+                // 생략하면 활성으로 등록한다(design/api/admin.md "분류 이름과 활성 여부").
                 active = active ?: true,
             )
         return respond(HttpStatus.CREATED, PlaceCategoryResponse.from(createCategory.create(command)))
@@ -88,7 +88,7 @@ class PlaceCategoryController(
         @PathVariable categoryCode: String,
         @RequestBody request: UpdatePlaceCategoryRequest,
     ): ResponseEntity<PlaceCategoryResponse> {
-        val code = TaxonomyInput.pathCode(categoryCode, "categoryCode")
+        val code = TaxonomyInput.pathCode(categoryCode)
         val errors = TaxonomyInput.Errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)

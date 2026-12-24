@@ -2,12 +2,10 @@ package com.plasurf.adminapi.taxonomy.adapter.inbound.web
 
 import tools.jackson.databind.JsonNode
 
-// 필드를 JsonNode로 받는다. 계약이 필드마다 오류를 다르게 정해서다. 본문 code가 없거나 문자열이 아니면 VALIDATION_FAILED에
-// code 필드 오류, 형식이 틀리면 TAXONOMY_INVALID, iconCode는 생략·타입·값 모두 TAXONOMY_INVALID다
-// (plasurf-docs design/api/admin.md "분류 코드 형식과 오류", "카테고리 아이콘 코드"). 타입이 있는 필드로 받으면 타입 오류가
-// 프레임워크 단계의 fieldErrors 없는 400이 되고, 숫자 필드는 Jackson이 "1"이나 1.5를 정수로 바꿔 받는다.
-// 생략한 필드는 Kotlin null, 값이 null인 필드는 NullNode로 들어와 부분 갱신의 생략과 null을 구분한다.
+// 필드를 JsonNode로 받는다. 생략한 필드는 Kotlin null, 값이 null인 필드는 NullNode로 들어와 부분 갱신의 생략(유지)과
+// null(VALIDATION_FAILED)을 구분한다. 타입이 있는 필드로 받으면 둘이 같아지고, Jackson이 "1"이나 1.5를 정수로 바꿔 받는다.
 // 해석과 검사는 TaxonomyInput이 한다.
+// CONTRACT-GAP(#75): description과 레이블 type은 저장할 컬럼이 아직 없어 받지 않는다. 보내면 모르는 필드처럼 무시한다.
 
 /** OpenAPI: AdminCategoryCreate */
 data class CreatePlaceCategoryRequest(

@@ -28,7 +28,7 @@ import java.util.UUID
 
 // 카테고리 목록·등록·수정을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "카테고리 목록 조회", "카테고리 등록", "카테고리 수정", "카테고리 아이콘 코드",
-// "분류 코드 형식과 오류", "분류 사용 장소 수", openapi/admin/taxonomy.yaml, CONTRACT-GAP(#51)
+// "분류 코드 형식과 오류", "분류 사용 장소 수", "분류 이름과 활성 여부", openapi/admin/taxonomy.yaml
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PlaceCategoryApiTest {
     @LocalServerPort
@@ -168,21 +168,18 @@ class PlaceCategoryApiTest {
     }
 
     @Test
-    @DisplayName("본문 code가 없거나 문자열이 아니면 VALIDATION_FAILED와 code 오류, 형식이 틀리면 TAXONOMY_INVALID와 code·FORMAT이다")
+    @DisplayName("본문 code가 없거나 문자열이 아니면 fieldErrors 없는 VALIDATION_FAILED, 형식이 틀리면 TAXONOMY_INVALID와 code·INVALID_FORMAT이다")
     fun rejectsInvalidBodyCode() {
-        assertThat(api.fieldErrors(createError("""{"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
-            .containsExactly("code:REQUIRED")
-        assertThat(api.fieldErrors(createError("""{"code":null,"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
-            .containsExactly("code:REQUIRED")
-        listOf("123", "true", "[\"cafe\"]", "{}").forEach { code ->
+        assertThat(api.fieldErrors(createError("""{"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED"))).isEmpty()
+        listOf("null", "123", "true", "[\"cafe\"]", "{}").forEach { code ->
             assertThat(api.fieldErrors(createError("""{"code":$code,"name":"카페","iconCode":"coffee"}""", 400, "VALIDATION_FAILED")))
                 .`as`(code)
-                .containsExactly("code:FORMAT")
+                .isEmpty()
         }
         // 입력값 그대로 검사한다. 공백을 지우거나 소문자로 바꾸지 않는다.
         listOf("a", "Cafe", "1cafe", "_cafe", "ca-fe", " cafe", "cafe ", "카페", "", "a".repeat(33), "ca\\u0000fe").forEach { code ->
             val error = createError("""{"code":"$code","name":"카페","iconCode":"coffee"}""", 400, "TAXONOMY_INVALID")
-            assertThat(api.fieldErrors(error)).`as`(code).containsExactly("code:FORMAT")
+            assertThat(api.fieldErrors(error)).`as`(code).containsExactly("code:INVALID_FORMAT")
         }
         // 경계: 2자와 32자는 받는다.
         // 2자 코드는 겹치기 쉬워 이 테스트만 쓰는 고정 값이다. 테스트 DB는 JVM마다 새로 만든다.
@@ -229,21 +226,25 @@ class PlaceCategoryApiTest {
     }
 
     @Test
-    @DisplayName("iconCode를 등록에서 생략하거나 허용 목록 밖의 값을 보내면 TAXONOMY_INVALID와 iconCode 오류다")
+    @DisplayName(
+        "iconCode를 등록에서 생략하거나 문자열이 아니면 fieldErrors 없는 VALIDATION_FAILED, 지원하지 않는 문자열이면 TAXONOMY_INVALID와 iconCode·UNSUPPORTED_VALUE다",
+    )
     fun rejectsInvalidIcon() {
         val code = uniqueCode()
-        assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페"}""", 400, "TAXONOMY_INVALID")))
-            .containsExactly("iconCode:REQUIRED")
-        assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페","iconCode":null}""", 400, "TAXONOMY_INVALID")))
-            .containsExactly("iconCode:REQUIRED")
-        listOf("\"heart\"", "\"Coffee\"", "\"\"", "1", "true").forEach { icon ->
+        assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페"}""", 400, "VALIDATION_FAILED"))).isEmpty()
+        listOf("null", "1", "true", "[\"coffee\"]").forEach { icon ->
+            assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페","iconCode":$icon}""", 400, "VALIDATION_FAILED")))
+                .`as`(icon)
+                .isEmpty()
+        }
+        listOf("\"heart\"", "\"Coffee\"", "\"\"").forEach { icon ->
             assertThat(api.fieldErrors(createError("""{"code":"$code","name":"카페","iconCode":$icon}""", 400, "TAXONOMY_INVALID")))
                 .`as`(icon)
-                .containsExactly("iconCode:INVALID")
+                .containsExactly("iconCode:UNSUPPORTED_VALUE")
         }
-        // 코드 형식과 아이콘이 함께 틀리면 둘 다 알린다.
-        assertThat(api.fieldErrors(createError("""{"code":"Bad","name":"카페","iconCode":"heart"}""", 400, "TAXONOMY_INVALID")))
-            .containsExactlyInAnyOrder("code:FORMAT", "iconCode:INVALID")
+        // 값 오류가 여럿이면 모두 알린다.
+        assertThat(api.fieldErrors(createError("""{"code":"Bad","name":" ","iconCode":"heart"}""", 400, "TAXONOMY_INVALID")))
+            .containsExactlyInAnyOrder("code:INVALID_FORMAT", "name:REQUIRED", "iconCode:UNSUPPORTED_VALUE")
         assertThat(stored(code)).isNull()
     }
 
@@ -254,9 +255,7 @@ class PlaceCategoryApiTest {
         listOf(
             """{"code":"$code","iconCode":"coffee"}""",
             """{"code":"$code","name":null,"iconCode":"coffee"}""",
-            """{"code":"$code","name":"   ","iconCode":"coffee"}""",
             """{"code":"$code","name":123,"iconCode":"coffee"}""",
-            """{"code":"$code","name":"카\u0000페","iconCode":"coffee"}""".replace("\u0000", "\\u0000"),
             """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":null}""",
             """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":"1"}""",
             """{"code":"$code","name":"카페","iconCode":"coffee","sortOrder":1.5}""",
@@ -265,12 +264,44 @@ class PlaceCategoryApiTest {
             """{"code":"$code","name":"카페","iconCode":"coffee","active":"true"}""",
             """{"code":"$code","name":"카페","iconCode":"coffee","active":1}""",
             // 형식 오류와 업무 검증 오류가 함께 있으면 형식 오류만 알린다.
-            """{"code":"Bad","name":"   ","iconCode":"heart"}""",
+            """{"code":"Bad","name":"   ","iconCode":"heart","active":null}""",
+            """{"code":"Bad","name":"카페"}""",
+            """{"name":"카페","iconCode":"heart"}""",
         ).forEach { body ->
             assertThat(api.fieldErrors(createError(body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty()
         }
         listOf("", "[]", "\"cafe\"", "{").forEach { body -> createError(body, 400, "VALIDATION_FAILED") }
         assertThat(stored(code)).isNull()
+    }
+
+    @Test
+    @DisplayName("name은 정리한 뒤 1~50 코드 포인트다. 비면 REQUIRED, 넘으면 TOO_LONG, 저장할 수 없는 문자는 INVALID_FORMAT이다")
+    fun validatesName() {
+        val code = uniqueCode()
+        runBlocking { taxonomy.createCategory(code = code, name = "기존") }
+        // 짝이 없는 서로게이트와 널 문자는 JSON 이스케이프로 보낸다.
+        mapOf(
+            "" to "REQUIRED",
+            " \\t\\n " to "REQUIRED",
+            "가".repeat(51) to "TOO_LONG",
+            "😀".repeat(51) to "TOO_LONG",
+            "이\\u0000름" to "INVALID_FORMAT",
+            "이\\ud800름" to "INVALID_FORMAT",
+        ).forEach { (name, reason) ->
+            val created = createError("""{"code":"${uniqueCode()}","name":"$name","iconCode":"coffee"}""", 400, "TAXONOMY_INVALID")
+            assertThat(api.fieldErrors(created)).`as`(name).containsExactly("name:$reason")
+            assertThat(api.fieldErrors(updateError(code, """{"name":"$name"}""", 400, "TAXONOMY_INVALID")))
+                .`as`(name)
+                .containsExactly("name:$reason")
+        }
+        assertThat(stored(code)!!.name).isEqualTo("기존")
+
+        // 길이는 앞뒤 공백 제거와 NFC 뒤에 코드 포인트로 센다. 이모지는 UTF-16으로는 두 글자, 풀어 쓴 "가"는 두 코드 포인트다.
+        listOf("😀".repeat(50) to "😀".repeat(50), "  ${"\\u1100\\u1161".repeat(50)}  " to "가".repeat(50), "넓은  마당" to "넓은  마당")
+            .forEach { (input, expected) ->
+                assertThat(update(code, """{"name":"$input"}""")["name"].asString()).isEqualTo(expected)
+                assertThat(stored(code)!!.name).isEqualTo(expected)
+            }
     }
 
     @Test
@@ -329,36 +360,34 @@ class PlaceCategoryApiTest {
     }
 
     @Test
-    @DisplayName("수정 경로의 형식이 틀리면 VALIDATION_FAILED와 categoryCode·FORMAT, 형식이 맞고 없으면 404 NOT_FOUND다")
+    @DisplayName("수정 경로의 형식이 틀리면 fieldErrors 없는 VALIDATION_FAILED, 형식이 맞고 없으면 404 NOT_FOUND다")
     fun rejectsInvalidPathCode() {
         listOf("Cafe", "a", "1cafe", "ca-fe", "a".repeat(33), "%20cafe").forEach { path ->
             assertThat(api.fieldErrors(updateError(path, """{"name":"카페"}""", 400, "VALIDATION_FAILED")))
                 .`as`(path)
-                .containsExactly("categoryCode:FORMAT")
+                .isEmpty()
         }
         updateError(uniqueCode(), """{"name":"카페"}""", 404, "NOT_FOUND")
     }
 
     @Test
-    @DisplayName("수정 본문에서 null이나 타입이 틀린 값은 VALIDATION_FAILED, 허용하지 않는 iconCode(null 포함)는 TAXONOMY_INVALID다")
+    @DisplayName("수정 본문에서 null이나 타입이 틀린 값은 fieldErrors 없는 VALIDATION_FAILED, 지원하지 않는 iconCode 문자열은 TAXONOMY_INVALID다")
     fun rejectsInvalidUpdateBody() {
         val code = uniqueCode()
         runBlocking { taxonomy.createCategory(code = code, name = "카페") }
 
         listOf(
             """{"name":null}""",
-            """{"name":""}""",
             """{"name":1}""",
             """{"sortOrder":null}""",
             """{"sortOrder":"1"}""",
             """{"active":null}""",
             """{"active":"false"}""",
+            """{"iconCode":null}""",
+            """{"iconCode":1}""",
         ).forEach { body -> assertThat(api.fieldErrors(updateError(code, body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty() }
-        listOf("null", "\"heart\"", "1").forEach { icon ->
-            assertThat(api.fieldErrors(updateError(code, """{"iconCode":$icon}""", 400, "TAXONOMY_INVALID")))
-                .`as`(icon)
-                .containsExactly("iconCode:INVALID")
-        }
+        assertThat(api.fieldErrors(updateError(code, """{"iconCode":"heart"}""", 400, "TAXONOMY_INVALID")))
+            .containsExactly("iconCode:UNSUPPORTED_VALUE")
         assertThat(stored(code)!!.name).isEqualTo("카페")
     }
 

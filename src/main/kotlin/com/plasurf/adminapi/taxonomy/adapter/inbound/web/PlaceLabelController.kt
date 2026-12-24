@@ -65,7 +65,7 @@ class PlaceLabelController(
         val name = TaxonomyInput.name(request.name, required = true, errors)
         val active = TaxonomyInput.active(request.active, errors)
         errors.throwIfAny()
-        // CONTRACT-GAP(#51): active 생략 시 값이 계약에 없어 true(바로 부여할 수 있음)로 둔다.
+        // active를 생략하면 활성으로 등록한다(design/api/admin.md "분류 이름과 활성 여부").
         val command = CreatePlaceLabelCommand(actor = admin, code = code!!, name = name!!, active = active ?: true)
         return respond(HttpStatus.CREATED, PlaceLabelResponse.from(createLabel.create(command)))
     }
@@ -76,7 +76,7 @@ class PlaceLabelController(
         @PathVariable labelCode: String,
         @RequestBody request: UpdatePlaceLabelRequest,
     ): ResponseEntity<PlaceLabelResponse> {
-        val code = TaxonomyInput.pathCode(labelCode, "labelCode")
+        val code = TaxonomyInput.pathCode(labelCode)
         val errors = TaxonomyInput.Errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val active = TaxonomyInput.active(request.active, errors)

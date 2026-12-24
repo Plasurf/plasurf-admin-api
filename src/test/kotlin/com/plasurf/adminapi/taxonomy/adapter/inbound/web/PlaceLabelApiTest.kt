@@ -25,7 +25,7 @@ import java.util.UUID
 
 // 레이블 목록·등록·수정을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "레이블 목록 조회", "레이블 등록", "레이블 수정", "분류 코드 형식과 오류",
-// "분류 사용 장소 수", openapi/admin/taxonomy.yaml, CONTRACT-GAP(#51)
+// "분류 사용 장소 수", "분류 이름과 활성 여부", openapi/admin/taxonomy.yaml
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PlaceLabelApiTest {
     @LocalServerPort
@@ -119,18 +119,18 @@ class PlaceLabelApiTest {
     }
 
     @Test
-    @DisplayName("본문 code 누락·타입 오류는 VALIDATION_FAILED와 code 오류, 형식 오류는 TAXONOMY_INVALID, 중복은 비활성 포함 409 CODE_DUPLICATE다")
+    @DisplayName("본문 code 누락·타입 오류는 fieldErrors 없는 VALIDATION_FAILED, 형식 오류는 TAXONOMY_INVALID, 중복은 비활성 포함 409 CODE_DUPLICATE다")
     fun rejectsInvalidOrDuplicateCode() {
-        assertThat(api.fieldErrors(createError("""{"name":"주차"}""", 400, "VALIDATION_FAILED"))).containsExactly("code:REQUIRED")
-        assertThat(api.fieldErrors(createError("""{"code":1,"name":"주차"}""", 400, "VALIDATION_FAILED"))).containsExactly("code:FORMAT")
+        assertThat(api.fieldErrors(createError("""{"name":"주차"}""", 400, "VALIDATION_FAILED"))).isEmpty()
+        assertThat(api.fieldErrors(createError("""{"code":1,"name":"주차"}""", 400, "VALIDATION_FAILED"))).isEmpty()
         listOf("P", "pet-friendly", "9pet", "a".repeat(33)).forEach { code ->
             assertThat(api.fieldErrors(createError("""{"code":"$code","name":"주차"}""", 400, "TAXONOMY_INVALID")))
                 .`as`(code)
-                .containsExactly("code:FORMAT")
+                .containsExactly("code:INVALID_FORMAT")
         }
         listOf(
             """{"code":"${uniqueCode()}"}""",
-            """{"code":"${uniqueCode()}","name":" "}""",
+            """{"code":"${uniqueCode()}","name":null}""",
             """{"code":"${uniqueCode()}","name":"주차","active":null}""",
             """{"code":"Bad","name":"주차","active":"yes"}""",
         ).forEach { body -> assertThat(api.fieldErrors(createError(body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty() }
@@ -147,6 +147,45 @@ class PlaceLabelApiTest {
     }
 
     @Test
+    @DisplayName("name은 정리한 뒤 1~50 코드 포인트다. 비면 REQUIRED, 넘으면 TOO_LONG, 저장할 수 없는 문자는 INVALID_FORMAT이다")
+    fun validatesName() {
+        val code = uniqueCode()
+        runBlocking { taxonomy.createLabel(code = code, name = "기존") }
+        // 짝이 없는 서로게이트와 널 문자는 JSON 이스케이프로 보낸다.
+        mapOf(
+            "" to "REQUIRED",
+            " \\t\\n " to "REQUIRED",
+            "가".repeat(51) to "TOO_LONG",
+            "😀".repeat(51) to "TOO_LONG",
+            "이\\u0000름" to "INVALID_FORMAT",
+            "이\\ud800름" to "INVALID_FORMAT",
+        ).forEach { (name, reason) ->
+            val created = createError("""{"code":"${uniqueCode()}","name":"$name"}""", 400, "TAXONOMY_INVALID")
+            assertThat(api.fieldErrors(created)).`as`(name).containsExactly("name:$reason")
+            assertThat(api.fieldErrors(updateError(code, """{"name":"$name"}""", 400, "TAXONOMY_INVALID")))
+                .`as`(name)
+                .containsExactly("name:$reason")
+        }
+        assertThat(stored(code)!!.name).isEqualTo("기존")
+
+        // 길이는 앞뒤 공백 제거와 NFC 뒤에 코드 포인트로 센다. 이모지는 UTF-16으로는 두 글자, 풀어 쓴 "가"는 두 코드 포인트다.
+        listOf("😀".repeat(50) to "😀".repeat(50), "  ${"\\u1100\\u1161".repeat(50)}  " to "가".repeat(50), "넓은  마당" to "넓은  마당")
+            .forEach { (input, expected) ->
+                assertThat(update(code, """{"name":"$input"}""")["name"].asString()).isEqualTo(expected)
+                assertThat(stored(code)!!.name).isEqualTo(expected)
+            }
+    }
+
+    // CONTRACT-GAP(#75): 저장할 컬럼이 생기면 저장·검증하는 테스트로 바꾼다.
+    @Test
+    @DisplayName("아직 저장할 수 없는 description과 type은 받아도 무시하고 응답에 넣지 않는다")
+    fun ignoresFieldsWithoutColumn() {
+        val code = uniqueCode()
+        assertLabel(create("""{"code":"$code","name":"주차","type":"amenity","description":"설명"}"""), code, "주차", true, 0)
+        assertLabel(update(code, """{"type":"menu","description":null}"""), code, "주차", true, 0)
+    }
+
+    @Test
     @DisplayName("수정은 보낸 필드만 바꾸고, 비활성화해도 기존 연결과 placeCount를 유지한다")
     fun updatesLabel() {
         val code = uniqueCode()
@@ -160,18 +199,18 @@ class PlaceLabelApiTest {
     }
 
     @Test
-    @DisplayName("수정 경로 형식 오류는 VALIDATION_FAILED와 labelCode·FORMAT, 없으면 404, 본문의 null·타입 오류는 VALIDATION_FAILED다")
+    @DisplayName("수정 경로 형식 오류는 fieldErrors 없는 VALIDATION_FAILED, 없으면 404, 본문의 null·타입 오류는 VALIDATION_FAILED다")
     fun rejectsInvalidUpdate() {
         listOf("Parking", "p", "pet-friendly").forEach { path ->
             assertThat(api.fieldErrors(updateError(path, """{"name":"주차"}""", 400, "VALIDATION_FAILED")))
                 .`as`(path)
-                .containsExactly("labelCode:FORMAT")
+                .isEmpty()
         }
         updateError(uniqueCode(), """{"name":"주차"}""", 404, "NOT_FOUND")
 
         val code = uniqueCode()
         runBlocking { taxonomy.createLabel(code = code, name = "주차") }
-        listOf("""{"name":null}""", """{"name":"\t"}""", """{"active":null}""", """{"active":0}""").forEach { body ->
+        listOf("""{"name":null}""", """{"name":1}""", """{"active":null}""", """{"active":0}""").forEach { body ->
             assertThat(api.fieldErrors(updateError(code, body, 400, "VALIDATION_FAILED"))).`as`(body).isEmpty()
         }
         assertThat(stored(code)!!.name).isEqualTo("주차")
