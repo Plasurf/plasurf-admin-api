@@ -5,8 +5,8 @@ import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminUseCase
 import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.input.InputNormalization
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import jakarta.validation.Validator
-import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.http.server.reactive.ServerHttpRequest
@@ -31,7 +31,7 @@ class AdminSignInController(
         val result = signIn.signIn(toCommand(request, sourceOf(httpRequest)))
         return ResponseEntity
             .ok()
-            .cacheControl(CacheControl.noStore().cachePrivate())
+            .cacheControl(PRIVATE_NO_STORE)
             .header(HttpHeaders.SET_COOKIE, AdminSessionCookie.issued(result.sessionToken).toString())
             .body(AdminSessionResponse.from(result.admin))
     }

@@ -77,7 +77,7 @@ flowchart LR
 | `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
 | `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
-| `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
+| `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |

@@ -8,7 +8,7 @@ import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.input.web.RequestBodyErrors
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -63,7 +63,7 @@ class ModerationActionController(
         val action = recordAction.record(command)
         return ResponseEntity
             .status(HttpStatus.CREATED)
-            .cacheControl(CacheControl.noStore().cachePrivate())
+            .cacheControl(PRIVATE_NO_STORE)
             .body(ModerationActionResponse.from(action))
     }
 

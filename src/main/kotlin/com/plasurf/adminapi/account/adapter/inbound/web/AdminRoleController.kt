@@ -6,7 +6,7 @@ import com.plasurf.adminapi.account.application.port.inbound.RevokeAdminRoleUseC
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.error.ValidationFailedException
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -50,5 +50,5 @@ class AdminRoleController(
         AdminRole.SUPERADMIN.takeIf { it.name == roleCode }
             ?: throw ValidationFailedException()
 
-    private fun noContent(): ResponseEntity<Void> = ResponseEntity.noContent().cacheControl(CacheControl.noStore().cachePrivate()).build()
+    private fun noContent(): ResponseEntity<Void> = ResponseEntity.noContent().cacheControl(PRIVATE_NO_STORE).build()
 }

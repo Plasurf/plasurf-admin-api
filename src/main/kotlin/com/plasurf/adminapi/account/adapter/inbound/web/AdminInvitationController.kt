@@ -9,7 +9,7 @@ import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.error.FieldError
 import com.plasurf.adminapi.shared.error.ValidationFailedException
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -74,7 +74,7 @@ class AdminInvitationController(
     private fun <T : Any> respond(
         status: HttpStatus,
         body: T,
-    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate()).body(body)
+    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(PRIVATE_NO_STORE).body(body)
 
     private companion object {
         const val ROLE_CODES = "roleCodes"

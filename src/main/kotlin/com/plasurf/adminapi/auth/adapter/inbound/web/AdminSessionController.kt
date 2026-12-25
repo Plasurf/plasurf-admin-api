@@ -2,7 +2,7 @@ package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.application.port.inbound.SignOutAdminUseCase
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -38,9 +38,5 @@ class AdminSessionController(
             .cacheControl(PRIVATE_NO_STORE)
             .header(HttpHeaders.SET_COOKIE, AdminSessionCookie.expired().toString())
             .build()
-    }
-
-    private companion object {
-        val PRIVATE_NO_STORE: CacheControl = CacheControl.noStore().cachePrivate()
     }
 }

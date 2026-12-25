@@ -4,7 +4,7 @@ import com.plasurf.adminapi.dashboard.application.port.inbound.DashboardSummaryR
 import com.plasurf.adminapi.dashboard.application.port.inbound.GetDashboardSummaryQuery
 import com.plasurf.adminapi.dashboard.application.port.inbound.GetDashboardSummaryUseCase
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -21,7 +21,7 @@ class DashboardController(
     ): ResponseEntity<AdminDashboardSummaryResponse> =
         ResponseEntity
             .ok()
-            .cacheControl(CacheControl.noStore().cachePrivate())
+            .cacheControl(PRIVATE_NO_STORE)
             .body(AdminDashboardSummaryResponse.from(summary.get(GetDashboardSummaryQuery(admin))))
 }
 
