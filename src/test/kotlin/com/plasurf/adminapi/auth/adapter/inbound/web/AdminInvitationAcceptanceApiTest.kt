@@ -206,7 +206,12 @@ class AdminInvitationAcceptanceApiTest {
         val event = runBlocking { fixtures.auditEventsFor(invited.adminId) }.single()
         assertThat(event.type).isEqualTo("ADMIN_ACTIVATED")
         assertThat(event.payload).doesNotContain(invited.email)
-        assertThat(jsonMapper.readTree(event.payload)["details"]["revokedInvitationCount"].asInt()).isEqualTo(1)
+        val payload = jsonMapper.readTree(event.payload)
+        assertThat(payload["details"]["revokedInvitationCount"].asInt()).isEqualTo(1)
+        // 활성화의 행위자와 대상은 초대받은 관리자 자신이다.
+        assertThat(payload["actor"]["type"].asString()).isEqualTo("ADMIN")
+        assertThat(payload["actor"]["id"].asString()).isEqualTo(invited.adminId.toString())
+        assertThat(payload["target"]["type"].asString()).isEqualTo("ADMIN_ACCOUNT")
         // 같은 링크는 다시 쓸 수 없다.
         assertThat(accept(invited.token).code(404)).isEqualTo("LINK_INVALID")
         assertThat(validate(invited.token).code(404)).isEqualTo("LINK_INVALID")

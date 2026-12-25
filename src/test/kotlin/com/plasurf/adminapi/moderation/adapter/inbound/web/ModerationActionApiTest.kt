@@ -177,9 +177,12 @@ class ModerationActionApiTest {
         val event = runBlocking { admins.auditEventsFor(f.postId) }.single()
         assertThat(event.type).isEqualTo("MODERATION_VISIBILITY_RESTRICTED")
         assertThat(event.payload).doesNotContain("반복 스팸")
-        val details = jsonMapper.readTree(event.payload)["details"]
-        assertThat(details["actionId"].asString()).isEqualTo(body["id"].asString())
-        assertThat(details["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
+        val payload = jsonMapper.readTree(event.payload)
+        assertThat(payload["actor"]["type"].asString()).isEqualTo("ADMIN")
+        assertThat(payload["actor"]["id"].asString()).isEqualTo(operator.id.toString())
+        assertThat(payload["target"]["type"].asString()).isEqualTo("POST")
+        assertThat(payload["details"]["actionId"].asString()).isEqualTo(body["id"].asString())
+        assertThat(payload["details"]["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
     }
 
     @Test
@@ -299,6 +302,8 @@ class ModerationActionApiTest {
         val postReport = report(f, "POST", f.postId, reporter = runBlocking { content.createMember() })
         val body = restrict("profile", f.owner.profileId, reportIds = listOf(profileReport, postReport)).body(201)
         assertThat(ids(body["reportIds"])).containsExactlyInAnyOrder(profileReport.toString(), postReport.toString())
+        val event = runBlocking { admins.auditEventsFor(f.owner.profileId) }.single()
+        assertThat(jsonMapper.readTree(event.payload)["target"]["type"].asString()).isEqualTo("PROFILE")
         // 다른 사람의 프로필 조치에는 연결할 수 없다.
         val stranger = runBlocking { content.createMember() }
         assertThat(restrict("profile", stranger.profileId, reportIds = listOf(postReport)).body(400).fieldErrors())

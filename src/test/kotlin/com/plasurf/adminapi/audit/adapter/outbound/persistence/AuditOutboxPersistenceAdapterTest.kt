@@ -4,6 +4,7 @@ import com.plasurf.adminapi.audit.application.port.inbound.AuditActor
 import com.plasurf.adminapi.audit.application.port.inbound.AuditDetails
 import com.plasurf.adminapi.audit.application.port.inbound.AuditEventType
 import com.plasurf.adminapi.audit.application.port.inbound.AuditTarget
+import com.plasurf.adminapi.audit.application.port.inbound.AuditTargetType
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
 import com.plasurf.adminapi.shared.auth.AdminRole
@@ -121,45 +122,99 @@ class AuditOutboxPersistenceAdapterTest {
         assertThat(payload["details"]["revokedInvitationCount"].asInt()).isEqualTo(2)
     }
 
+    /** 계약 표의 한 행. 행위자가 `null`이면 시스템 작업이다. */
+    private data class ContractRow(
+        val eventType: String,
+        val actorId: UUID?,
+        val target: AuditTarget,
+        val details: AuditDetails,
+        val expectedDetails: String,
+    )
+
     @Test
-    @DisplayName("종류마다 event_type과 details의 키·값이 계약 표와 같다")
-    fun recordsDetailsOfEachType() {
+    @DisplayName("종류마다 event_type, 행위자, 대상, details의 키·값이 계약 표와 같다")
+    fun recordsEachTypeAsContract() {
+        val admin = UUID.randomUUID()
+        val invited = UUID.randomUUID()
         val id = UUID.randomUUID()
         val other = UUID.randomUUID()
-        val expected =
-            mapOf(
-                AuditDetails.AdminInvited(setOf(AdminRole.SUPERADMIN)) to
-                    ("ADMIN_INVITED" to """{"roleCodes":["SUPERADMIN"]}"""),
-                AuditDetails.AdminActivated(1) to ("ADMIN_ACTIVATED" to """{"revokedInvitationCount":1}"""),
-                AuditDetails.AdminRoleGranted(AdminRole.SUPERADMIN, id) to
-                    ("ADMIN_ROLE_GRANTED" to """{"roleCode":"SUPERADMIN","assignmentId":"$id"}"""),
-                AuditDetails.AdminRoleRevoked(AdminRole.SUPERADMIN, id, 0) to
-                    ("ADMIN_ROLE_REVOKED" to """{"roleCode":"SUPERADMIN","assignmentId":"$id","revokedInvitationCount":0}"""),
-                AuditDetails.AdminPasswordReset(2) to ("ADMIN_PASSWORD_RESET" to """{"revokedSessionCount":2}"""),
-                AuditDetails.AdminAccessRecovered(emailChanged = true, revokedSessionCount = 2, revokedLinkCount = 3) to
-                    ("ADMIN_ACCESS_RECOVERED" to """{"emailChanged":true,"revokedSessionCount":2,"revokedLinkCount":3}"""),
-                AuditDetails.ModerationVisibilityRestricted(id, other, listOf(id)) to
-                    ("MODERATION_VISIBILITY_RESTRICTED" to """{"actionId":"$id","subjectProfileId":"$other","reportIds":["$id"]}"""),
-                AuditDetails.ModerationVisibilityReleased(id, other, other, emptyList()) to
-                    (
-                        "MODERATION_VISIBILITY_RELEASED" to
-                            """{"actionId":"$id","reversesActionId":"$other","subjectProfileId":"$other","reportIds":[]}"""
-                    ),
-            )
-        assertThat(expected.keys.map { it.type }).containsExactlyInAnyOrderElementsOf(AuditEventType.entries)
-
-        expected.forEach { (details, row) ->
-            val eventId =
-                runBlocking {
-                    audit.record(
-                        RecordAuditEventCommand(occurredAt, AuditActor.system(), AuditTarget.adminAccount(id), details),
+        val account = AuditTarget.adminAccount(invited)
+        val role = AdminRole.SUPERADMIN
+        val restricted = """{"actionId":"$id","subjectProfileId":"$other","reportIds":["$id"]}"""
+        val released = """{"actionId":"$id","reversesActionId":"$other","subjectProfileId":"$other","reportIds":[]}"""
+        val rows =
+            listOf(
+                ContractRow("ADMIN_INVITED", admin, account, AuditDetails.AdminInvited(setOf(role)), """{"roleCodes":["SUPERADMIN"]}"""),
+                // 최초 OWNER 발급은 시스템 작업이다.
+                ContractRow(
+                    "ADMIN_INVITED",
+                    null,
+                    account,
+                    AuditDetails.AdminInvited(setOf(AdminRole.OWNER)),
+                    """{"roleCodes":["OWNER"]}""",
+                ),
+                // 활성화와 비밀번호 재설정은 행위자와 대상이 같은 계정이다.
+                ContractRow("ADMIN_ACTIVATED", invited, account, AuditDetails.AdminActivated(1), """{"revokedInvitationCount":1}"""),
+                ContractRow("ADMIN_PASSWORD_RESET", invited, account, AuditDetails.AdminPasswordReset(2), """{"revokedSessionCount":2}"""),
+                ContractRow(
+                    "ADMIN_ROLE_GRANTED",
+                    admin,
+                    account,
+                    AuditDetails.AdminRoleGranted(role, id),
+                    """{"roleCode":"SUPERADMIN","assignmentId":"$id"}""",
+                ),
+                ContractRow(
+                    "ADMIN_ROLE_REVOKED",
+                    admin,
+                    account,
+                    AuditDetails.AdminRoleRevoked(role, id, 0),
+                    """{"roleCode":"SUPERADMIN","assignmentId":"$id","revokedInvitationCount":0}""",
+                ),
+                // 운영 복구는 관리자 계정으로 식별한 행위자가 없어 시스템 작업으로 둔다.
+                ContractRow(
+                    "ADMIN_ACCESS_RECOVERED",
+                    null,
+                    account,
+                    AuditDetails.AdminAccessRecovered(emailChanged = true, revokedSessionCount = 2, revokedLinkCount = 3),
+                    """{"emailChanged":true,"revokedSessionCount":2,"revokedLinkCount":3}""",
+                ),
+            ) +
+                listOf(AuditTargetType.PROFILE, AuditTargetType.POST, AuditTargetType.REPRESENTATIVE_REVIEW).flatMap { type ->
+                    val target = AuditTarget(type, UUID.randomUUID())
+                    listOf(
+                        ContractRow(
+                            "MODERATION_VISIBILITY_RESTRICTED",
+                            admin,
+                            target,
+                            AuditDetails.ModerationVisibilityRestricted(id, other, listOf(id)),
+                            restricted,
+                        ),
+                        ContractRow(
+                            "MODERATION_VISIBILITY_RELEASED",
+                            admin,
+                            target,
+                            AuditDetails.ModerationVisibilityReleased(id, other, other, emptyList()),
+                            released,
+                        ),
                     )
                 }
+        assertThat(rows.map { it.details.type }.toSet()).containsExactlyInAnyOrderElementsOf(AuditEventType.entries)
+
+        rows.forEach { row ->
+            val actor = row.actorId?.let(AuditActor::admin) ?: AuditActor.system()
+            val eventId = runBlocking { audit.record(RecordAuditEventCommand(occurredAt, actor, row.target, row.details)) }
 
             val stored = stored(eventId)!!
-            assertThat(stored.type).isEqualTo(row.first)
-            assertThat(stored.payload["details"]).isEqualTo(jsonMapper.readTree(row.second))
+            assertThat(stored.type).isEqualTo(row.eventType)
+            val expectedActor = row.actorId?.let { """{"type":"ADMIN","id":"$it"}""" } ?: """{"type":"SYSTEM","id":null}"""
+            assertThat(stored.payload["actor"]).isEqualTo(jsonMapper.readTree(expectedActor))
+            assertThat(stored.payload["target"])
+                .isEqualTo(jsonMapper.readTree("""{"type":"${row.target.type.name}","id":"${row.target.id}"}"""))
+            assertThat(stored.payload["details"]).isEqualTo(jsonMapper.readTree(row.expectedDetails))
         }
+        // 대상 유형 이름도 계약 값이다. ACCOUNT는 worker가 쓴다.
+        assertThat(AuditTargetType.entries.map { it.name })
+            .containsExactlyInAnyOrder("ADMIN_ACCOUNT", "PROFILE", "POST", "REPRESENTATIVE_REVIEW")
     }
 
     @Test
