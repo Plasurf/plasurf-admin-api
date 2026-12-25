@@ -1,11 +1,19 @@
 package com.plasurf.adminapi.moderation.adapter.inbound.web
 
 import com.plasurf.adminapi.moderation.adapter.outbound.persistence.ModerationActionWriteAdapter
+import com.plasurf.adminapi.moderation.application.port.outbound.NewModerationAction
+import com.plasurf.adminapi.moderation.domain.ModerationActionType
+import com.plasurf.adminapi.moderation.domain.ReportTarget
+import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.ModerationFixtures
 import com.plasurf.adminapi.support.ModerationFixtures.Member
+import com.plasurf.adminapi.support.ModerationFixtures.MemberDeletion
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -431,6 +439,117 @@ class ModerationActionApiTest {
 
         assertThat(status).isEqualTo(409)
     }
+
+    // 이슈 #88. 회원의 삭제는 커밋 전이라 보이지 않으므로, 기다리지 않으면 지워진 대상에 진행 중인 제한이 남는다.
+    @Test
+    @DisplayName("회원이 지우는 중인 글·대표 리뷰·프로필을 제한하면, 삭제가 끝나기를 기다린 뒤 409이고 제한이 남지 않는다")
+    fun restrictionWaitsForDeletion() {
+        val f = fixture()
+        val review = runBlocking { content.createReview(f.owner, content.createPlace(), BigDecimal("4.0")) }
+        val deletions =
+            listOf<Triple<String, UUID, suspend MemberDeletion.() -> Unit>>(
+                Triple("post", f.postId) { deletePost(f.postId) },
+                Triple("review", review) { deleteReview(review) },
+                Triple("profile", f.owner.profileId) { deleteProfile(f.owner.profileId) },
+            )
+        deletions.forEach { (type, id, delete) ->
+            val status =
+                raceWithMember({ restrict(type, id) }) { request ->
+                    delete()
+                    awaitBlockedByThisTransaction(request())
+                }
+
+            assertThat(status).`as`(type).isEqualTo(409)
+            assertThat(history(type, id).size()).`as`(type).isZero()
+        }
+    }
+
+    @Test
+    @DisplayName("제한이 먼저면 회원의 삭제가 기다렸다가 그 제한까지 끝낸다")
+    fun deletionWaitsForRestriction() {
+        val f = fixture()
+        val review = runBlocking { content.createReview(f.owner, content.createPlace(), BigDecimal("4.0")) }
+        val deletions =
+            listOf<Triple<ReportTarget, String, suspend MemberDeletion.() -> Unit>>(
+                Triple(ReportTarget(ReportTargetType.POST, f.postId), "post") { deletePost(f.postId) },
+                Triple(ReportTarget(ReportTargetType.REPRESENTATIVE_REVIEW, review), "review") { deleteReview(review) },
+                Triple(ReportTarget(ReportTargetType.PROFILE, f.owner.profileId), "profile") { deleteProfile(f.owner.profileId) },
+            )
+        val actions = ModerationActionWriteAdapter()
+        deletions.forEach { (target, type, delete) ->
+            runBlocking {
+                val deletion =
+                    suspendTransaction(db = database) {
+                        actions.lockTarget(target)
+                        val subject = actions.lockSubjectProfileOf(target)!!
+                        val deletion = this@runBlocking.async(Dispatchers.IO) { content.memberTransaction { delete() } }
+                        awaitBlockedByThisTransaction(deletion)
+                        actions.insertAction(restrictionOf(target, subject))
+                        deletion
+                    }
+                deletion.await()
+            }
+
+            val restriction = history(type, target.id).single()
+            assertThat(restriction["endedAt"].isNull).`as`(type).isFalse()
+            assertThat(Instant.parse(restriction["retainUntil"].asString()))
+                .`as`(type)
+                .isEqualTo(Instant.parse(restriction["endedAt"].asString()).plus(Duration.ofDays(90)))
+        }
+    }
+
+    // 회원의 프로필 삭제는 프로필 행 → 글 → 제한 행 순서로 잠근다. 관리자가 반대로 잠그면 교착이 나서 한쪽이 실패한다.
+    @Test
+    @DisplayName("회원이 프로필을 지우는 동안 그 글을 제한하거나 해제해도 교착 없이 삭제가 끝나고 409다")
+    fun profileDeletionDoesNotDeadlock() {
+        val f = fixture()
+        val restricted = runBlocking { content.createPost(f.owner, content.createPlace()) }
+        val restrictionId = UUID.fromString(restrict("post", restricted).body(201)["id"].asString())
+
+        val statuses =
+            listOf<Pair<UUID, () -> WebTestClient.ResponseSpec>>(
+                f.postId to { restrict("post", f.postId) },
+                restricted to { release("post", restricted, restrictionId) },
+            ).map { (postId, call) ->
+                raceWithMember(call) { request ->
+                    lockProfile(f.owner.profileId)
+                    awaitBlockedByThisTransaction(request())
+                    deletePost(postId)
+                }
+            }
+
+        assertThat(statuses).containsExactly(409, 409)
+        assertThat(history("post", f.postId).size()).isZero()
+        assertThat(history("post", restricted).single()["endedAt"].isNull).isFalse()
+    }
+
+    /** 회원 트랜잭션 안에서 관리자 요청을 시작하고([member]에 넘긴 함수), 회원이 커밋한 뒤의 응답 상태를 돌려준다. */
+    private fun raceWithMember(
+        call: () -> WebTestClient.ResponseSpec,
+        member: suspend MemberDeletion.(request: () -> Deferred<Int>) -> Unit,
+    ): Int =
+        runBlocking {
+            val request = async(Dispatchers.IO, CoroutineStart.LAZY) { call().returnResult(String::class.java).status.value() }
+            content.memberTransaction { member { request.apply { start() } } }
+            request.await()
+        }
+
+    private fun restrictionOf(
+        target: ReportTarget,
+        subject: UUID,
+    ) = NewModerationAction(
+        id = UUID.randomUUID(),
+        target = target,
+        subjectProfileId = subject,
+        actionType = ModerationActionType.RESTRICT_VISIBILITY,
+        reason = "판단 근거",
+        actorAdminId = operator.id,
+        reversesActionId = null,
+        createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS),
+        retainUntil = null,
+    )
+
+    private fun JsonNode.single(): JsonNode = also { assertThat(it.size()).isEqualTo(1) }[0]
 
     @Test
     @DisplayName("근거 신고 조회에 빈 목록을 넘기면 SQL을 만들지 않고 빈 목록이다")

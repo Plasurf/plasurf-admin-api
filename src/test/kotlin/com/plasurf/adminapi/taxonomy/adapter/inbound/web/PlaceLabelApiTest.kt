@@ -234,19 +234,6 @@ class PlaceLabelApiTest {
         assertThat(stored(code)!!.type).isEqualTo("menu")
     }
 
-    // CONTRACT-GAP(#75): plasurf-infra가 type에 필수 제약을 걸면 지운다.
-    @Test
-    @DisplayName("타입이 없는 기존 레이블은 type을 null로 보여 주고, 다른 필드를 고쳐도 되며, 타입을 지정할 수 있다")
-    fun showsLabelWithoutTypeAsNull() {
-        val code = uniqueCode()
-        runBlocking { taxonomy.createLabel(code = code, type = null) }
-
-        assertThat(allItems().getValue(code)["type"].isNull).isTrue()
-        assertThat(update(code, """{"name":"주차"}""")["type"].isNull).isTrue()
-        assertThat(update(code, """{"type":"amenity"}""")["type"].asString()).isEqualTo("amenity")
-        assertThat(stored(code)!!.type).isEqualTo("amenity")
-    }
-
     @Test
     @DisplayName("수정은 보낸 필드만 바꾸고, 비활성화해도 기존 연결과 placeCount를 유지한다")
     fun updatesLabel() {

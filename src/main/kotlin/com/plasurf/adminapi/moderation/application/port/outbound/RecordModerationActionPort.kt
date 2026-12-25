@@ -14,13 +14,17 @@ interface RecordModerationActionPort {
     /** 같은 대상의 제한·해제를 트랜잭션 끝까지 줄 세운다("대상별 제한과 해제를 직렬화"). */
     suspend fun lockTarget(target: ReportTarget)
 
-    /** 대상이 있고 삭제되지 않았으면 그 소유 프로필(`subject_profile_id`), 아니면 `null`. */
-    suspend fun subjectProfileOf(target: ReportTarget): UUID?
+    /**
+     * 대상이 있고 삭제되지 않았으면 그 소유 프로필(`subject_profile_id`), 아니면 `null`.
+     * 소유 프로필과 대상을 이 순서로 트랜잭션 끝까지 잠근다. 회원이 지우는 중이면 끝나기를 기다린 뒤 판정하고, 먼저 잠갔으면 회원의
+     * 삭제가 기다렸다가 이 제한까지 끝낸다. 잠그지 않으면 지워진 대상에 진행 중인 제한이 남는다.
+     */
+    suspend fun lockSubjectProfileOf(target: ReportTarget): UUID?
 
     /** 대상에 지금 적용 중인 제한. 없으면 `null`. */
     suspend fun activeRestrictionOf(target: ReportTarget): UUID?
 
-    /** 조치 한 건을 잠그고 읽는다. 없으면 `null`. */
+    /** 조치 한 건을 잠그고 읽는다. 없으면 `null`. 회원의 프로필 삭제와 교착하지 않게 대상 프로필을 먼저 잠근다. */
     suspend fun findActionForUpdate(actionId: UUID): StoredModerationAction?
 
     /**

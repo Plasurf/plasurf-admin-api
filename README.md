@@ -91,7 +91,7 @@ set -a; source .env; set +a     # 셸을 새로 열 때마다
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.
 
-스키마 마이그레이션은 `plasurf-infra` 저장소에서 Flyway로 관리하며, 서브모듈 `plasurf-infra/migrations/sql`에 초안(V1~V17)이 있다. 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. 로컬 DB는 위 "로컬 DB"처럼 `plasurf-infra` Compose의 `migrate`로 준비한다. 업무 트랜잭션은 `TransactionPort`를 Exposed R2DBC `suspendTransaction`으로 구현해 관리하고, Spring 트랜잭션(`@Transactional`)은 쓰지 않는다.
+스키마 마이그레이션은 `plasurf-infra` 저장소에서 Flyway로 관리하며, 서브모듈 `plasurf-infra/migrations/sql`에 초안(V1~V18)이 있다. 이 애플리케이션은 스키마를 생성하거나 변경하지 않는다. 로컬 DB는 위 "로컬 DB"처럼 `plasurf-infra` Compose의 `migrate`로 준비한다. 업무 트랜잭션은 `TransactionPort`를 Exposed R2DBC `suspendTransaction`으로 구현해 관리하고, Spring 트랜잭션(`@Transactional`)은 쓰지 않는다.
 
 ## 검증
 

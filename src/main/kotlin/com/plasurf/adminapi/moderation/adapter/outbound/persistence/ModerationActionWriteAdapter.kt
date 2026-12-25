@@ -40,14 +40,30 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
     }
 
     // 삭제 표시: 프로필은 status = DELETED, 게시글은 영구 삭제로 행이 없고, 대표 리뷰는 삭제하면 review_id가 비워진다.
-    override suspend fun subjectProfileOf(target: ReportTarget): UUID? {
+    // 리뷰 삭제와 프로필 삭제는 행을 지우지 않는 UPDATE라 대상 행에는 FOR SHARE를 쓴다. 기다린 뒤에는 조건을 다시 본다(READ COMMITTED).
+    override suspend fun lockSubjectProfileOf(target: ReportTarget): UUID? {
         val sql =
             when (target.type) {
                 ReportTargetType.PROFILE -> "SELECT id AS subject FROM profiles WHERE id = ? AND status = 'ACTIVE'"
                 ReportTargetType.POST -> "SELECT author_profile_id AS subject FROM posts WHERE id = ?"
                 ReportTargetType.REPRESENTATIVE_REVIEW -> "SELECT profile_id AS subject FROM profile_places WHERE review_id = ?"
             }
-        return query(SqlPart(sql, listOf(uuid(target.id)))) { it.uuid("subject") }.singleOrNull()
+        val args = listOf(uuid(target.id))
+        if (target.type != ReportTargetType.PROFILE) {
+            // 글과 리뷰의 소유 프로필은 바뀌지 않으므로 잠그기 전에 읽어도 된다.
+            val owner = query(SqlPart(sql, args)) { it.uuid("subject") }.singleOrNull() ?: return null
+            holdProfile(owner)
+        }
+        return query(SqlPart("$sql FOR SHARE", args)) { it.uuid("subject") }.singleOrNull()
+    }
+
+    /**
+     * 프로필 행을 트랜잭션 끝까지 붙잡는다. 회원 API의 프로필 삭제는 프로필 행을 `FOR UPDATE`로 잠근 뒤 글·리뷰와 제한 행을 바꾼다.
+     * 글이나 제한 행을 먼저 잠그면, 조치 행을 넣을 때의 외래 키 확인이 프로필 행을 기다리면서 서로 막힌다.
+     * `FOR KEY SHARE`는 그 외래 키 확인과 같은 잠금이라 프로필 수정은 막지 않는다.
+     */
+    private suspend fun holdProfile(profileId: UUID) {
+        query(SqlPart("SELECT id FROM profiles WHERE id = ? FOR KEY SHARE", listOf(uuid(profileId)))) { it.uuid("id") }
     }
 
     override suspend fun activeRestrictionOf(target: ReportTarget): UUID? =
@@ -58,8 +74,14 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
             ),
         ) { it.uuid("id") }.singleOrNull()
 
-    override suspend fun findActionForUpdate(actionId: UUID): StoredModerationAction? =
-        query(
+    override suspend fun findActionForUpdate(actionId: UUID): StoredModerationAction? {
+        // 조치의 대상 프로필은 바뀌지 않으므로 잠그기 전에 읽어도 된다.
+        val subject =
+            query(SqlPart("SELECT subject_profile_id FROM moderation_actions WHERE id = ?", listOf(uuid(actionId)))) {
+                it.uuid("subject_profile_id")
+            }.singleOrNull() ?: return null
+        holdProfile(subject)
+        return query(
             SqlPart(
                 "SELECT id, target_type, target_id, action_type, subject_profile_id, ended_at FROM moderation_actions WHERE id = ? FOR UPDATE",
                 listOf(uuid(actionId)),
@@ -73,6 +95,7 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
                 endedAt = it.instant("ended_at"),
             )
         }.singleOrNull()
+    }
 
     override suspend fun retainedReports(
         reportIds: Set<UUID>,

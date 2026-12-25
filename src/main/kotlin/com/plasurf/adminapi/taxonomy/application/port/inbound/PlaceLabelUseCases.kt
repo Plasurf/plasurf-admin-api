@@ -55,7 +55,7 @@ data class PlaceLabelResult(
     val code: String,
     val name: String,
     val description: String?,
-    val type: String?,
+    val type: String,
     val active: Boolean,
     val placeCount: Long,
 )
