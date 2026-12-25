@@ -64,6 +64,8 @@ class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
                 it[id] = label.id
                 it[code] = label.code
                 it[name] = label.name
+                it[description] = label.description
+                it[type] = label.type
                 it[active] = label.active
                 it[createdAt] = now
                 it[updatedAt] = now
@@ -86,6 +88,8 @@ class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
         val updated =
             PlaceLabelsTable.update({ PlaceLabelsTable.id eq label.id }) {
                 it[name] = label.name
+                it[description] = label.description
+                it[type] = label.type
                 it[active] = label.active
                 it[updatedAt] = at.toUtcOffset()
             }
@@ -98,6 +102,8 @@ class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
             id = this[PlaceLabelsTable.id],
             code = this[PlaceLabelsTable.code],
             name = this[PlaceLabelsTable.name],
+            description = this[PlaceLabelsTable.description],
+            type = this[PlaceLabelsTable.type],
             active = this[PlaceLabelsTable.active],
         )
 }

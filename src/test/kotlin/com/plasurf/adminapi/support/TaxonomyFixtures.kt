@@ -50,6 +50,7 @@ class TaxonomyFixtures(
     suspend fun createLabel(
         code: String = uniqueCode(),
         name: String = "레이블",
+        type: String? = "amenity",
         active: Boolean = true,
     ): UUID {
         val id = UUID.randomUUID()
@@ -59,6 +60,7 @@ class TaxonomyFixtures(
                 it[LabelsTable.id] = id
                 it[LabelsTable.code] = code
                 it[LabelsTable.name] = name
+                it[LabelsTable.type] = type
                 it[LabelsTable.active] = active
                 it[createdAt] = at
                 it[updatedAt] = at
@@ -116,6 +118,7 @@ class TaxonomyFixtures(
             CategoriesTable.selectAll().where { CategoriesTable.code eq code }.singleOrNull()?.let {
                 StoredCategory(
                     name = it[CategoriesTable.name],
+                    description = it[CategoriesTable.description],
                     iconCode = it[CategoriesTable.iconCode],
                     sortOrder = it[CategoriesTable.sortOrder],
                     active = it[CategoriesTable.active],
@@ -130,6 +133,8 @@ class TaxonomyFixtures(
             LabelsTable.selectAll().where { LabelsTable.code eq code }.singleOrNull()?.let {
                 StoredLabel(
                     name = it[LabelsTable.name],
+                    description = it[LabelsTable.description],
+                    type = it[LabelsTable.type],
                     active = it[LabelsTable.active],
                     createdAt = it[LabelsTable.createdAt].toInstant(),
                     updatedAt = it[LabelsTable.updatedAt].toInstant(),
@@ -139,6 +144,7 @@ class TaxonomyFixtures(
 
     data class StoredCategory(
         val name: String,
+        val description: String?,
         val iconCode: String,
         val sortOrder: Int,
         val active: Boolean,
@@ -148,6 +154,8 @@ class TaxonomyFixtures(
 
     data class StoredLabel(
         val name: String,
+        val description: String?,
+        val type: String?,
         val active: Boolean,
         val createdAt: Instant,
         val updatedAt: Instant,
@@ -158,6 +166,7 @@ class TaxonomyFixtures(
         val id = javaUUID("id")
         val code = text("code")
         val name = text("name")
+        val description = text("description").nullable()
         val iconCode = text("icon_code")
         val sortOrder = integer("sort_order")
         val active = bool("active")
@@ -169,6 +178,8 @@ class TaxonomyFixtures(
         val id = javaUUID("id")
         val code = text("code")
         val name = text("name")
+        val description = text("description").nullable()
+        val type = text("type").nullable()
         val active = bool("active")
         val createdAt = timestampWithTimeZone("created_at")
         val updatedAt = timestampWithTimeZone("updated_at")

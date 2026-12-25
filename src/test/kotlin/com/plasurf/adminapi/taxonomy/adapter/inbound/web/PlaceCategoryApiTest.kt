@@ -84,7 +84,16 @@ class PlaceCategoryApiTest {
         primaryPlaceCount: Int,
     ) {
         assertThat(body.propertyNames().asSequence().toSet())
-            .containsExactlyInAnyOrder("code", "name", "active", "sortOrder", "iconCode", "placeCount", "primaryPlaceCount")
+            .containsExactlyInAnyOrder(
+                "code",
+                "name",
+                "description",
+                "active",
+                "sortOrder",
+                "iconCode",
+                "placeCount",
+                "primaryPlaceCount",
+            )
         assertThat(body["code"].asString()).isEqualTo(code)
         assertThat(body["name"].asString()).isEqualTo(name)
         assertThat(body["active"].asBoolean()).isEqualTo(active)
@@ -298,6 +307,29 @@ class PlaceCategoryApiTest {
                 assertThat(update(code, """{"name":"$input"}""")["name"].asString()).isEqualTo(expected)
                 assertThat(stored(code)!!.name).isEqualTo(expected)
             }
+    }
+
+    @Test
+    @DisplayName("설명은 등록·수정에서 저장하고, 생략하면 유지하며, null이나 빈 문자열이면 비운다")
+    fun storesDescription() {
+        val code = uniqueCode()
+        val created = create("""{"code":"$code","name":"카페","iconCode":"coffee","description":" 음료를 파는 곳 "}""")
+        assertThat(created["description"].asString()).isEqualTo("음료를 파는 곳")
+        assertThat(update(code, """{"name":"찻집"}""")["description"].asString()).isEqualTo("음료를 파는 곳")
+        assertThat(allItems().getValue(code)["description"].asString()).isEqualTo("음료를 파는 곳")
+
+        listOf("null", "\"  \"").forEach { empty ->
+            update(code, """{"description":"다시 채움"}""")
+            assertThat(stored(code)!!.description).isEqualTo("다시 채움")
+            assertThat(update(code, """{"description":$empty}""")["description"].isNull).`as`(empty).isTrue()
+            assertThat(stored(code)!!.description).isNull()
+        }
+        val omitted = uniqueCode()
+        assertThat(create("""{"code":"$omitted","name":"카페","iconCode":"coffee"}""")["description"].isNull).isTrue()
+
+        assertThat(api.fieldErrors(updateError(code, """{"description":1}""", 400, "VALIDATION_FAILED"))).isEmpty()
+        val tooLong = """{"code":"${uniqueCode()}","name":"카페","iconCode":"coffee","description":"${"가".repeat(501)}"}"""
+        assertThat(api.fieldErrors(createError(tooLong, 400, "TAXONOMY_INVALID"))).containsExactly("description:TOO_LONG")
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.plasurf.adminapi.taxonomy.application.port.inbound
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.PageSlice
+import com.plasurf.adminapi.taxonomy.domain.LabelType
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyCode
 
 /** `GET /place-labels`. */
@@ -35,6 +36,8 @@ data class CreatePlaceLabelCommand(
     val actor: AuthenticatedAdmin,
     val code: TaxonomyCode,
     val name: String,
+    val description: String?,
+    val type: LabelType,
     val active: Boolean,
 )
 
@@ -43,12 +46,16 @@ data class UpdatePlaceLabelCommand(
     val actor: AuthenticatedAdmin,
     val code: TaxonomyCode,
     val name: String?,
+    val description: DescriptionChange?,
+    val type: LabelType?,
     val active: Boolean?,
 )
 
 data class PlaceLabelResult(
     val code: String,
     val name: String,
+    val description: String?,
+    val type: String?,
     val active: Boolean,
     val placeCount: Long,
 )

@@ -37,16 +37,21 @@ data class CreatePlaceCategoryCommand(
     val actor: AuthenticatedAdmin,
     val code: TaxonomyCode,
     val name: String,
+    val description: String?,
     val icon: CategoryIcon,
     val sortOrder: Int,
     val active: Boolean,
 )
 
-/** `null`인 필드는 요청에서 생략한 것이고 기존 값을 유지한다. 계약이 `null` 값을 허용하지 않아 어댑터가 먼저 거절한다. */
+/**
+ * `null`인 필드는 요청에서 생략한 것이고 기존 값을 유지한다. 설명만 `null` 값으로 비울 수 있고([DescriptionChange]), 다른 필드의
+ * `null` 값은 계약이 허용하지 않아 어댑터가 먼저 거절한다.
+ */
 data class UpdatePlaceCategoryCommand(
     val actor: AuthenticatedAdmin,
     val code: TaxonomyCode,
     val name: String?,
+    val description: DescriptionChange?,
     val icon: CategoryIcon?,
     val sortOrder: Int?,
     val active: Boolean?,
@@ -55,6 +60,7 @@ data class UpdatePlaceCategoryCommand(
 data class PlaceCategoryResult(
     val code: String,
     val name: String,
+    val description: String?,
     val active: Boolean,
     val sortOrder: Int,
     val iconCode: String,

@@ -64,6 +64,7 @@ class PlaceCategoryController(
         val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
+        val description = TaxonomyInput.description(request.description, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
         val active = TaxonomyInput.active(request.active, errors)
         val icon = TaxonomyInput.icon(request.iconCode, required = true, errors)
@@ -73,6 +74,7 @@ class PlaceCategoryController(
                 actor = admin,
                 code = code!!,
                 name = name!!,
+                description = description?.value,
                 icon = icon!!,
                 // 기본값 0은 OpenAPI AdminCategoryCreate.sortOrder default다.
                 sortOrder = sortOrder ?: 0,
@@ -91,11 +93,12 @@ class PlaceCategoryController(
         val code = TaxonomyInput.pathCode(categoryCode)
         val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
+        val description = TaxonomyInput.description(request.description, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
         val active = TaxonomyInput.active(request.active, errors)
         val icon = TaxonomyInput.icon(request.iconCode, required = false, errors)
         errors.throwIfAny()
-        val result = updateCategory.update(UpdatePlaceCategoryCommand(admin, code, name, icon, sortOrder, active))
+        val result = updateCategory.update(UpdatePlaceCategoryCommand(admin, code, name, description, icon, sortOrder, active))
         return respond(HttpStatus.OK, PlaceCategoryResponse.from(result))
     }
 
