@@ -53,12 +53,7 @@ class ModerationActionApiTest {
     private val content by lazy { ModerationFixtures(database) }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
-    private val operatorToken by lazy { sessionOf(operator.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
+    private val operatorToken by lazy { admins.sessionOf(operator.id) }
 
     private fun call(
         method: HttpMethod,
@@ -390,7 +385,7 @@ class ModerationActionApiTest {
     @DisplayName("SUPERADMIN이 아니면(OWNER만 가진 관리자 포함) 403이고, Origin이 없으면 403이다")
     fun requiresOperatePermissionAndOrigin() {
         val f = fixture()
-        val noRole = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val noRole = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
         val body = mapOf("targetType" to "post", "targetId" to f.postId, "actionType" to "restrictVisibility", "reason" to "근거")
 
         assertThat(record(body, token = noRole).body(403)["code"].asString()).isEqualTo("FORBIDDEN")

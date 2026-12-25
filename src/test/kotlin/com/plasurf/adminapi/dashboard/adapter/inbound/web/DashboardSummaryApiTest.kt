@@ -20,10 +20,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.URLEncoder
-import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 // 관리자 홈 운영 요약을 실제 PostgreSQL로 확인한다. 집계는 DB 전체를 세므로 같은 요청 사이의 차이와 목록 API와의 일치를 본다.
 // plasurf-docs design/api/admin.md "관리자 홈 운영 요약", design/data-model.md `moderation_actions` "관리자 홈 집계"
@@ -42,12 +39,7 @@ class DashboardSummaryApiTest {
     private val content by lazy { ModerationFixtures(database) }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
-    private val operatorToken by lazy { sessionOf(operator.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
+    private val operatorToken by lazy { admins.sessionOf(operator.id) }
 
     private fun get(
         uri: String,
@@ -143,7 +135,7 @@ class DashboardSummaryApiTest {
     @Test
     @DisplayName("SUPERADMIN이 아니면 403 FORBIDDEN이다")
     fun rejectsWithoutOperatePermission() {
-        val token = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val token = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
 
         get("/api/v1/dashboard/summary", token).expectStatus().isForbidden
     }

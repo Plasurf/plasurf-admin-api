@@ -22,7 +22,6 @@ import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 import java.net.URI
 import java.net.URLEncoder
-import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -46,12 +45,7 @@ class ModerationQueryApiTest {
     private val content by lazy { ModerationFixtures(database) }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
-    private val operatorToken by lazy { sessionOf(operator.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
+    private val operatorToken by lazy { admins.sessionOf(operator.id) }
 
     private fun get(
         uri: String,
@@ -138,7 +132,7 @@ class ModerationQueryApiTest {
         val owner = member()
         val post = runBlocking { content.createPost(owner, content.createPlace()) }
         val report = runBlocking { content.report("POST", post, owner, member(), Instant.parse("9100-01-01T00:00:00Z")) }
-        val token = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val token = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
 
         listOf(
             "/api/v1/report-targets",
@@ -523,7 +517,7 @@ class ModerationQueryApiTest {
 
         val targetCursor = json("/api/v1/report-targets?restricted=false&limit=1")["nextCursor"].asString()
         val reportCursor = json("/api/v1/reports?limit=1")["nextCursor"].asString()
-        val otherToken = sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id)
+        val otherToken = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id)
         listOf(
             "/api/v1/report-targets?restricted=true&limit=1&cursor=${encode(targetCursor)}",
             "/api/v1/report-targets?limit=1&cursor=${encode(targetCursor)}",

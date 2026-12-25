@@ -10,6 +10,7 @@ import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.shared.auth.AdminRole
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.and
@@ -26,6 +27,7 @@ import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.r2dbc.update
 import java.security.SecureRandom
+import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -260,6 +262,12 @@ class AdminFixtures(
                 .orEmpty()
                 .filterNotNull()
         }
+
+    /** 방금 로그인한 것과 같은 유효한 세션(유휴 30분, 최대 8시간)의 토큰 원문. 세션 상태가 관심사가 아닌 API 테스트가 쓴다. */
+    fun sessionOf(adminId: UUID): String {
+        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        return runBlocking { createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
+    }
 
     /** 세션 행을 넣고 브라우저에 줄 토큰 원문을 돌려준다. */
     suspend fun createSession(

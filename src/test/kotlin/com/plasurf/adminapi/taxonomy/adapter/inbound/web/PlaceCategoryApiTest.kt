@@ -21,9 +21,6 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.time.Duration
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 카테고리 목록·등록·수정을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -44,11 +41,10 @@ class PlaceCategoryApiTest {
     private val taxonomy by lazy { TaxonomyFixtures(database) }
     private val api by lazy { TaxonomyApiClient(port, jsonMapper) }
 
-    private val superadminToken by lazy { sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
+    private val superadminToken by lazy {
+        admins.sessionOf(
+            runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id,
+        )
     }
 
     private fun create(
@@ -397,7 +393,7 @@ class PlaceCategoryApiTest {
     fun withoutSuperadminIsForbidden() {
         val existing = uniqueCode()
         runBlocking { taxonomy.createCategory(code = existing, name = "카페") }
-        val noRole = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val noRole = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
         val owner = runBlocking { admins.activeOwner() }.id
         val newCode = uniqueCode()
 
@@ -447,7 +443,7 @@ class PlaceCategoryApiTest {
         runBlocking { repeat(2) { taxonomy.createLabel() } }
         val cursor = api.success(200, HttpMethod.GET, "/api/v1/place-categories?limit=1", superadminToken)["nextCursor"].asString()
         val labelCursor = api.success(200, HttpMethod.GET, "/api/v1/place-labels?limit=1", superadminToken)["nextCursor"].asString()
-        val otherToken = sessionOf(runBlocking { admins.createAdmin() }.id)
+        val otherToken = admins.sessionOf(runBlocking { admins.createAdmin() }.id)
 
         listOf("0", "101", "1.5", "x").forEach { limit ->
             api.error(400, "VALIDATION_FAILED", HttpMethod.GET, "/api/v1/place-categories?limit=$limit", superadminToken)
@@ -483,7 +479,7 @@ class PlaceCategoryApiTest {
     /** 공유 OWNER 계정은 다른 테스트에서 SUPERADMIN을 받았을 수 있다. OWNER만 가진 경우에만 권한 없음 확인에 쓴다. */
     private fun ownerIfOnlyOwner(ownerId: UUID): List<String> {
         val active = runBlocking { admins.roleAssignmentsOf(ownerId) }.filter { it.revokedAt == null }.map { it.roleCode }
-        return if (active == listOf(AdminRole.OWNER.name)) listOf(sessionOf(ownerId)) else emptyList()
+        return if (active == listOf(AdminRole.OWNER.name)) listOf(admins.sessionOf(ownerId)) else emptyList()
     }
 
     companion object {

@@ -21,7 +21,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 신고 증빙 조회를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -42,12 +41,7 @@ class ReportSnapshotApiTest {
     private val content by lazy { ModerationFixtures(database) }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
-    private val operatorToken by lazy { sessionOf(operator.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
+    private val operatorToken by lazy { admins.sessionOf(operator.id) }
 
     private fun get(
         snapshotId: UUID,
@@ -200,7 +194,7 @@ class ReportSnapshotApiTest {
         val placeId = runBlocking { content.createPlace() }
         val post = runBlocking { content.createPost(owner, placeId) }
         val stored = report("POST", post, """{"schemaVersion":1,"content":{"placeId":"$placeId","text":"본문"},"photos":[]}""")
-        val noRole = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val noRole = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
 
         val (body, raw) = body(stored.snapshotId, 403, noRole)
 
