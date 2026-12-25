@@ -64,7 +64,7 @@ plasurf:
     sender: ${ADMIN_MAIL_SENDER:}
     # 발송 접수를 기다리는 시간. 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
     send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
-    # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Amazon SES"
+    # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Resend"
     from: ${ADMIN_MAIL_FROM:no-reply@plasurf.com}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}

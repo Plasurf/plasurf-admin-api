@@ -19,7 +19,7 @@ data class MailMessage(
  * (실패는 `FAILED`, 접수 미확인이나 시한 경과는 `UNKNOWN`)
  */
 enum class MailDeliveryStatus {
-    /** 발송 서비스가 받았다. SES는 메시지 ID를 돌려준 경우다 (infrastructure/deployment.md "이메일 발송 · Amazon SES"). */
+    /** 발송 서비스가 받았다. Resend는 이메일 `id`를, SMTP는 본문 전송 뒤 최종 `250`을 돌려준 경우다. */
     ACCEPTED,
 
     /** 받지 않은 것이 확실하다. 같은 메일을 다시 보내도 중복이 생기지 않는다. */

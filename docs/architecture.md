@@ -32,7 +32,7 @@ com.plasurf.adminapi
         ├── inbound/web/         컨트롤러, 요청·응답 DTO
         └── outbound/
             ├── persistence/     Exposed 테이블·쿼리
-            └── <외부 서비스>/   mail(SES), geocoding(SGIS), storage(GCS)
+            └── <외부 서비스>/   mail(Resend), geocoding(SGIS), storage(GCS)
 ```
 
 Kotlin에서 `in`은 예약어라 패키지명에 `inbound`·`outbound`를 쓴다.
@@ -136,7 +136,7 @@ flowchart LR
     ctl --> uc[유스케이스<br/>업무 규칙·역할·트랜잭션]
     uc --> out[outbound 어댑터]
     out --> db[(PostgreSQL)]
-    out --> ext[SES · SGIS · GCS]
+    out --> ext[Resend · SGIS · GCS]
 ```
 
 - 요청 출처 확인이 세션 확인보다 먼저다. 출처가 틀린 변경 요청은 세션과 관계없이 `403`이고 DB를 조회하지 않는다. [쿠키와 요청 출처 검증](../plasurf-docs/infrastructure/deployment.md#쿠키와-요청-출처-검증)
@@ -156,7 +156,7 @@ flowchart LR
 
 | 대상 | 용도 | 어댑터 위치 | 기준 |
 |---|---|---|---|
-| Amazon SES | 초대·비밀번호 재설정 메일 | `auth`, `account`의 `adapter/outbound/mail` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--amazon-ses) |
+| Resend | 초대·비밀번호 재설정 메일 | `auth`, `account`의 `adapter/outbound/mail` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--resend) |
 | SGIS | 장소 좌표의 행정구역 조회 | `place/adapter/outbound/geocoding` | [외부 서비스 연동](../plasurf-docs/design/external-integrations.md#장소-행정구역-조회) |
 | Cloud Storage | 공용 장소 사진 업로드 URL, 증빙 사진 서명 URL | `place`, `moderation`의 `adapter/outbound/storage` | [객체 저장소](../plasurf-docs/infrastructure/deployment.md#객체-저장소--cloud-storage) |
 
