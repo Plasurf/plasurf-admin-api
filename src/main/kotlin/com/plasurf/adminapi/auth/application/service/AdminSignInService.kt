@@ -75,7 +75,7 @@ class AdminSignInService(
             return null
         }
 
-        throttle.clearAccount(keys)
+        throttle.clearAccount(keys.account)
         val session = AdminSession.startedAt(UUID.randomUUID(), account.id, now)
         val token = AdminSessionToken.generate()
         sessions.create(session, token.hash)

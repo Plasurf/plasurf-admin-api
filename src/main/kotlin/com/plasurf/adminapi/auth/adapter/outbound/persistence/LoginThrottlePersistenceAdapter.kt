@@ -83,11 +83,11 @@ class LoginThrottlePersistenceAdapter(
         }
     }
 
-    override suspend fun clearAccount(keys: LoginThrottleKeys) {
+    override suspend fun clearAccount(accountKey: ByteArray) {
         LoginThrottlesTable.deleteWhere {
             (LoginThrottlesTable.realm eq REALM) and
                 (LoginThrottlesTable.scopeType eq LoginThrottleScope.ACCOUNT.name) and
-                (LoginThrottlesTable.scopeKey eq keys.account)
+                (LoginThrottlesTable.scopeKey eq accountKey)
         }
     }
 

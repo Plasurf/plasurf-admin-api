@@ -223,7 +223,9 @@ class AdminSignInServiceTest {
         override fun keysOf(
             email: String,
             source: SourceAddress,
-        ) = LoginThrottleKeys(email.toByteArray(), source.value.toByteArray())
+        ) = LoginThrottleKeys(accountKeyOf(email), source.value.toByteArray())
+
+        override fun accountKeyOf(email: String) = email.toByteArray()
     }
 
     /** 호출 순서를 기록한다. 잠금 → 차단 확인 → 기록이나 초기화 순서여야 한다. */
@@ -250,7 +252,7 @@ class AdminSignInServiceTest {
             events += "recordFailure"
         }
 
-        override suspend fun clearAccount(keys: LoginThrottleKeys) {
+        override suspend fun clearAccount(accountKey: ByteArray) {
             events += "clearAccount"
         }
     }

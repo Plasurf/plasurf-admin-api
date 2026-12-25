@@ -7,6 +7,8 @@ import com.plasurf.adminapi.auth.application.port.inbound.AdminLinkPurpose
 import com.plasurf.adminapi.auth.application.port.inbound.ResetAdminPasswordCommand
 import com.plasurf.adminapi.auth.application.port.inbound.ValidateAdminLinkQuery
 import com.plasurf.adminapi.auth.application.port.outbound.AdminLinkPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottlePort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetLinkPort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetTarget
@@ -14,7 +16,9 @@ import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminPasswordPolicy
 import com.plasurf.adminapi.auth.domain.InvitationLinkState
 import com.plasurf.adminapi.auth.domain.LinkInvalidException
+import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.auth.domain.PasswordResetLinkState
+import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.OneTimeToken
@@ -64,7 +68,33 @@ class AdminLinkExpiryTest {
                 return UUID.randomUUID()
             }
         }
-    private val service = AdminPasswordResetService(finder, accounts, resets, passwords, policy, audit, transactions)
+    private val throttleKeys =
+        object : LoginThrottleKeyPort {
+            override fun keysOf(
+                email: String,
+                source: SourceAddress,
+            ): LoginThrottleKeys = error("재설정은 접속 출처 집계를 다루지 않는다")
+
+            override fun accountKeyOf(email: String) = email.toByteArray()
+        }
+    private val throttle =
+        object : LoginThrottlePort {
+            override suspend fun lock(keys: LoginThrottleKeys) = error("재설정은 로그인 잠금을 잡지 않는다")
+
+            override suspend fun latestBlockEnd(
+                keys: LoginThrottleKeys,
+                now: Instant,
+            ): Instant? = error("재설정은 차단을 확인하지 않는다")
+
+            override suspend fun recordFailure(
+                keys: LoginThrottleKeys,
+                now: Instant,
+            ) = error("재설정은 로그인 실패를 기록하지 않는다")
+
+            override suspend fun clearAccount(accountKey: ByteArray) = Unit
+        }
+    private val service =
+        AdminPasswordResetService(finder, accounts, resets, passwords, policy, throttleKeys, throttle, audit, transactions)
     private val acceptance = AdminInvitationAcceptanceService(finder, accounts, passwords, policy, audit, transactions)
 
     private suspend fun validate() = validation.validate(ValidateAdminLinkQuery(AdminLinkPurpose.PASSWORD_RESET, token.value))
@@ -146,7 +176,16 @@ class AdminLinkExpiryTest {
 
     private inner class FakeResets : PasswordResetLinkPort {
         val resetAt = mutableListOf<Instant>()
-        private val link = PasswordResetLinkState(UUID.randomUUID(), UUID.randomUUID(), AdminAccountStatus.ACTIVE, expiresAt, null, null)
+        private val link =
+            PasswordResetLinkState(
+                tokenId = UUID.randomUUID(),
+                adminId = UUID.randomUUID(),
+                email = "admin@example.com",
+                accountStatus = AdminAccountStatus.ACTIVE,
+                expiresAt = expiresAt,
+                consumedAt = null,
+                revokedAt = null,
+            )
 
         override suspend fun find(tokenHash: ByteArray) = link.takeIf { tokenHash.contentEquals(token.hash) }
 

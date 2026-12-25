@@ -145,7 +145,7 @@ class LoginThrottlePersistenceAdapterTest {
     fun clearAccountKeepsSource() {
         repeat(3) { fail(t0.plusSeconds(it.toLong())) }
 
-        tx { adapter.clearAccount(keys) }
+        tx { adapter.clearAccount(keys.account) }
 
         assertThat(accountRow()).isNull()
         assertThat(tx { adapter.latestBlockEnd(keys, t0.plusSeconds(5)) }).isEqualTo(t0.plusSeconds(62))
