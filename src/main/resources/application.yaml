@@ -87,6 +87,10 @@ plasurf:
     concurrency:
       max-concurrent: 2
       max-wait: 2s
+  # 관리자 비밀번호 재설정 요청 집계의 HMAC 키. 로그인 실패 집계 키와 다른 값이어야 한다.
+  # 한도(출처 10회, 이메일 3회, 60분)는 계약과 스키마 제약에 묶인 값이라 설정으로 두지 않는다.
+  password-reset:
+    hmac-key: ${ADMIN_PASSWORD_RESET_HMAC_KEY}
 
 logging:
   level:

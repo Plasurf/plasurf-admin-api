@@ -1,0 +1,220 @@
+package com.plasurf.adminapi.auth.adapter.inbound.web
+
+import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetRequestKeyPort
+import com.plasurf.adminapi.auth.domain.PasswordResetRequestKeys
+import com.plasurf.adminapi.auth.domain.SourceAddress
+import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.token.OneTimeToken
+import com.plasurf.adminapi.support.AdminFixtures
+import com.plasurf.adminapi.support.PasswordResetFixtures
+import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.RecordingMailSender
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Import
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.reactive.server.WebTestClient
+import tools.jackson.databind.json.JsonMapper
+import java.security.SecureRandom
+import java.time.Duration
+import java.util.UUID
+
+// 재설정 요청의 응답·한도·링크 발급을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
+// plasurf-docs design/api/admin.md "관리자 비밀번호 재설정 요청", design/authentication.md "비밀번호 재설정 요청 한도"
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(RecordingMailSender.Config::class)
+class AdminPasswordResetRequestApiTest {
+    @LocalServerPort
+    private var port: Int = 0
+
+    @Autowired
+    private lateinit var database: R2dbcDatabase
+
+    @Autowired
+    private lateinit var jsonMapper: JsonMapper
+
+    @Autowired
+    private lateinit var mail: RecordingMailSender
+
+    @Autowired
+    private lateinit var requestKeys: PasswordResetRequestKeyPort
+
+    private val fixtures by lazy { AdminFixtures(database) }
+    private val resets by lazy { PasswordResetFixtures(database) }
+    private val client by lazy { WebTestClient.bindToServer().baseUrl("http://localhost:$port").build() }
+    private val random = SecureRandom()
+
+    /** 출처 집계가 테스트끼리 섞이지 않게 하는 임의 접속 출처. */
+    private fun randomIp() = "10.${random.nextInt(256)}.${random.nextInt(256)}.${random.nextInt(1, 255)}"
+
+    private fun unknownEmail() = "nobody-${UUID.randomUUID()}@example.com"
+
+    private fun requestBody(
+        body: String,
+        ip: String,
+    ) = client
+        .post()
+        .uri("/api/v1/auth/password-reset-requests")
+        .header("X-Forwarded-For", "$ip, 35.191.0.1")
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(body)
+        .exchange()
+
+    private fun request(
+        email: String,
+        ip: String = randomIp(),
+    ) = requestBody(jsonMapper.writeValueAsString(mapOf("email" to email)), ip)
+
+    private fun WebTestClient.ResponseSpec.accepted() =
+        expectStatus()
+            .isAccepted
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store, private")
+            .expectBody()
+            .isEmpty
+
+    private fun keysOf(
+        email: String,
+        ip: String,
+    ): PasswordResetRequestKeys = requestKeys.keysOf(email, SourceAddress.resolve(emptyList(), ip))
+
+    /** 발송은 응답과 따로 돌아 [count]통이 올 때까지 기다린다. */
+    private fun mailsTo(
+        email: String,
+        count: Int,
+    ): List<MailMessage> =
+        runBlocking {
+            withTimeout(10_000) {
+                while (mail.sentTo(email).size < count) delay(20)
+            }
+            mail.sentTo(email)
+        }
+
+    @Test
+    @DisplayName("활성 관리자가 요청하면 202이고, 30분짜리 링크를 해시로 저장해 등록 이메일로 관리자 웹 링크를 보낸다")
+    fun sendsResetLink() {
+        val admin = runBlocking { fixtures.createAdmin() }
+
+        request("  ${admin.email.uppercase()} ").accepted()
+
+        val token = mail.resetTokenIn(mailsTo(admin.email, 1).single())
+        val link = runBlocking { resets.linksOf(admin.id) }.single()
+        assertThat(link.tokenHash).isEqualTo(OneTimeToken.hashOf(token))
+        assertThat(link.expiresAt).isEqualTo(link.issuedAt.plus(Duration.ofMinutes(30)))
+        assertThat(link.activatedAt).isNull()
+        assertThat(link.issuedBy).isNull()
+    }
+
+    @Test
+    @DisplayName("다시 요청하면 이전 미사용 링크를 폐기해 쓸 수 있는 링크가 하나만 남는다")
+    fun reissueRevokesPreviousLink() {
+        val admin = runBlocking { fixtures.createAdmin() }
+
+        request(admin.email).accepted()
+        mailsTo(admin.email, 1)
+        request(admin.email).accepted()
+        val latest = mail.resetTokenIn(mailsTo(admin.email, 2).last())
+
+        val (first, second) = runBlocking { resets.linksOf(admin.id) }
+        assertThat(first.revokedAt).isEqualTo(second.issuedAt)
+        assertThat(second.revokedAt).isNull()
+        assertThat(second.tokenHash).isEqualTo(OneTimeToken.hashOf(latest))
+    }
+
+    @Test
+    @DisplayName("없는 계정도 같은 202이고 출처와 이메일에 한 건씩 관리자 영역으로 기록한다")
+    fun unknownAccountLooksTheSame() {
+        val email = unknownEmail()
+        val ip = randomIp()
+
+        request(email, ip).accepted()
+
+        val keys = keysOf(email, ip)
+        assertThat(runBlocking { resets.requestsWith(keys.source) }).containsExactly("ADMIN" to "SOURCE")
+        assertThat(runBlocking { resets.requestsWith(keys.email) }).containsExactly("ADMIN" to "EMAIL")
+    }
+
+    @Test
+    @DisplayName("같은 출처의 동시 요청도 10번까지만 202이고, 넘으면 429 PASSWORD_RESET_RATE_LIMITED와 Retry-After이며 기록하지 않는다")
+    fun limitsSource() {
+        val ip = randomIp()
+
+        val statuses =
+            runBlocking(Dispatchers.IO) {
+                List(14) { async { request(unknownEmail(), ip).returnResult(String::class.java).status.value() } }.awaitAll()
+            }
+
+        assertThat(statuses.groupingBy { it }.eachCount()).isEqualTo(mapOf(202 to 10, 429 to 4))
+        val rejected = unknownEmail()
+        val response =
+            request(rejected, ip)
+                .expectStatus()
+                .isEqualTo(429)
+                .expectHeader()
+                .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store, private")
+                .expectBody()
+                .returnResult()
+        assertThat(jsonMapper.readTree(response.responseBodyContent)["code"].asString()).isEqualTo("PASSWORD_RESET_RATE_LIMITED")
+        assertThat(response.responseHeaders.getFirst(HttpHeaders.RETRY_AFTER)!!.toInt()).isBetween(3_500, 3_600)
+        val keys = keysOf(rejected, ip)
+        assertThat(runBlocking { resets.requestsWith(keys.source) }).hasSize(10)
+        assertThat(runBlocking { resets.requestsWith(keys.email) }).isEmpty()
+    }
+
+    @Test
+    @DisplayName("같은 이메일은 출처가 달라도 3번까지만 보내고, 넘으면 같은 202로 발송만 생략하며 출처에는 기록한다")
+    fun limitsEmail() {
+        val admin = runBlocking { fixtures.createAdmin() }
+        repeat(3) { request(admin.email).accepted() }
+        mailsTo(admin.email, 3)
+        val ip = randomIp()
+
+        request(admin.email, ip).accepted()
+
+        val keys = keysOf(admin.email, ip)
+        assertThat(runBlocking { resets.requestsWith(keys.source) }).hasSize(1)
+        assertThat(runBlocking { resets.requestsWith(keys.email) }).hasSize(3)
+        // 한도를 넘은 요청은 발송을 맡기지 않는다. 맡겼다면 이 사이에 링크가 하나 더 생긴다.
+        runBlocking { delay(500) }
+        assertThat(mail.sentTo(admin.email)).hasSize(3)
+        assertThat(runBlocking { resets.linksOf(admin.id) }).hasSize(3)
+    }
+
+    @Test
+    @DisplayName("이메일이 없거나 형식이 틀리면 400 VALIDATION_FAILED이고 집계하지 않는다")
+    fun rejectsInvalidEmail() {
+        val ip = randomIp()
+
+        listOf("{}", """{"email":null}""", """{"email":1}""", """{"email":" "}""", """{"email":"not-an-email"}""").forEach { body ->
+            val response =
+                requestBody(body, ip)
+                    .expectStatus()
+                    .isBadRequest
+                    .expectBody()
+                    .returnResult()
+            assertThat(jsonMapper.readTree(response.responseBodyContent)["code"].asString()).`as`(body).isEqualTo("VALIDATION_FAILED")
+        }
+
+        assertThat(runBlocking { resets.requestsWith(keysOf("x", ip).source) }).isEmpty()
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun database(registry: DynamicPropertyRegistry) = PostgresTestDatabase.registerR2dbc(registry)
+    }
+}

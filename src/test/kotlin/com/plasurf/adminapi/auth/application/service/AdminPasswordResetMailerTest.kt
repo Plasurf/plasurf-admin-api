@@ -1,0 +1,143 @@
+package com.plasurf.adminapi.auth.application.service
+
+import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetLinkPort
+import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetMailPort
+import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetTarget
+import com.plasurf.adminapi.auth.domain.PasswordResetLinkState
+import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
+import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.token.OneTimeToken
+import kotlinx.coroutines.delay
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+
+// plasurf-docs design/authentication.md "관리자 비밀번호 재설정". close()가 하던 발송을 기다리므로 닫은 뒤 결과를 본다.
+@ExtendWith(OutputCaptureExtension::class)
+class AdminPasswordResetMailerTest {
+    private val now = Instant.parse("2026-12-25T03:00:00Z")
+    private val target = PasswordResetTarget(UUID.randomUUID(), "Admin@example.com")
+    private val links = FakeLinks()
+    private val mail = FakeMail()
+    private val transactions = TrackingTransactions()
+    private val mailer = AdminPasswordResetMailer(links, mail, transactions, Clock.fixed(now, ZoneOffset.UTC))
+
+    @Test
+    @DisplayName("ACTIVE 계정이면 30분짜리 링크를 저장하고, 커밋한 뒤 등록 이메일로 그 토큰을 보낸다. 종료는 하던 발송을 기다린다")
+    fun issuesThenSends() {
+        links.target = target
+        mail.takes = 300
+
+        mailer.enqueue("admin@example.com")
+        mailer.close()
+
+        val (adminId, hash, validity) = links.issued.single()
+        val (email, token) = mail.sent.single()
+        assertThat(adminId).isEqualTo(target.adminId)
+        assertThat(validity).isEqualTo(now to now.plus(Duration.ofMinutes(30)))
+        assertThat(email).isEqualTo("Admin@example.com")
+        assertThat(OneTimeToken.hashOf(token)).isEqualTo(hash)
+        assertThat(mail.sentInsideTransaction).isFalse()
+    }
+
+    @Test
+    @DisplayName("ACTIVE 계정이 없으면 링크도 메일도 만들지 않는다")
+    fun ignoresUnknownAccount() {
+        mailer.enqueue("nobody@example.com")
+        mailer.close()
+
+        assertThat(transactions.count).isEqualTo(1)
+        assertThat(links.issued).isEmpty()
+        assertThat(mail.sent).isEmpty()
+    }
+
+    @Test
+    @DisplayName("접수 미확인이나 예외는 로그에 남기되 이메일과 토큰은 찍지 않고, 다음 발송을 막지 않는다")
+    fun logsFailureWithoutSecrets(output: CapturedOutput) {
+        links.target = target
+        mail.results += { MailDeliveryStatus.UNKNOWN }
+        mail.results += { error("rejected ${target.email}") }
+
+        repeat(3) { mailer.enqueue("admin@example.com") }
+        mailer.close()
+
+        assertThat(mail.sent).hasSize(3)
+        assertThat(output.all).contains(target.adminId.toString(), "UNKNOWN", "IllegalStateException")
+        assertThat(output.all.lowercase()).doesNotContain("admin@example.com")
+        mail.sent.forEach { (_, token) -> assertThat(output.all).doesNotContain(token) }
+    }
+
+    private inner class FakeLinks : PasswordResetLinkPort {
+        @Volatile
+        var target: PasswordResetTarget? = null
+        val issued = ConcurrentLinkedQueue<Triple<UUID, ByteArray, Pair<Instant, Instant>>>()
+
+        override suspend fun lockActiveAccount(email: String) = target
+
+        override suspend fun issue(
+            adminId: UUID,
+            tokenHash: ByteArray,
+            issuedAt: Instant,
+            expiresAt: Instant,
+        ) {
+            issued += Triple(adminId, tokenHash, issuedAt to expiresAt)
+        }
+
+        override suspend fun find(tokenHash: ByteArray): PasswordResetLinkState? = error("발송은 링크를 찾지 않는다")
+
+        override suspend fun reset(
+            adminId: UUID,
+            tokenId: UUID,
+            passwordHash: String,
+            at: Instant,
+        ): Int = error("발송은 비밀번호를 바꾸지 않는다")
+    }
+
+    private inner class FakeMail : PasswordResetMailPort {
+        val sent = ConcurrentLinkedQueue<Pair<String, String>>()
+        val results = ConcurrentLinkedQueue<() -> MailDeliveryStatus>()
+
+        @Volatile
+        var takes = 0L
+
+        @Volatile
+        var sentInsideTransaction = false
+
+        override suspend fun send(
+            email: String,
+            token: String,
+        ): MailDeliveryStatus {
+            if (transactions.open > 0) sentInsideTransaction = true
+            delay(takes)
+            sent += email to token
+            return results.poll()?.invoke() ?: MailDeliveryStatus.ACCEPTED
+        }
+    }
+
+    private class TrackingTransactions : TransactionPort {
+        @Volatile
+        var open = 0
+
+        @Volatile
+        var count = 0
+
+        override suspend fun <T> inTransaction(block: suspend () -> T): T {
+            count++
+            open++
+            return try {
+                block()
+            } finally {
+                open--
+            }
+        }
+    }
+}

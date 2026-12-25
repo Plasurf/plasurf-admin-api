@@ -3,3 +3,5 @@
 plasurf:
   login-throttle:
     hmac-key: test-only-login-throttle-hmac-key-0123456789
+  password-reset:
+    hmac-key: test-only-password-reset-hmac-key-0123456789
