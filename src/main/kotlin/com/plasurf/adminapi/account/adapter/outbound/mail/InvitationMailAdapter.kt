@@ -2,8 +2,8 @@ package com.plasurf.adminapi.account.adapter.outbound.mail
 
 import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
-import com.plasurf.adminapi.shared.mail.MailMessage
 import com.plasurf.adminapi.shared.mail.SendMailPort
+import com.plasurf.adminapi.shared.mail.buttonMail
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 
@@ -22,24 +22,7 @@ class InvitationMailAdapter(
     override suspend fun send(
         email: String,
         token: String,
-    ): MailDeliveryStatus {
-        val link = "$adminWebOrigin/invitation#token=$token"
-        return mail.send(MailMessage(email, SUBJECT, text = textOf(link), html = htmlOf(link)))
-    }
-
-    private fun textOf(link: String) = "$BODY\n\n$BUTTON: $link"
-
-    // 주소는 시작할 때 검사한 출처와 Base64URL 토큰이라 HTML에서 특별한 문자가 없다.
-    private fun htmlOf(link: String) =
-        """
-        |<!DOCTYPE html>
-        |<html lang="ko">
-        |<body>
-        |<p>$BODY</p>
-        |<p><a href="$link" style="$BUTTON_STYLE">$BUTTON</a></p>
-        |</body>
-        |</html>
-        """.trimMargin()
+    ): MailDeliveryStatus = mail.send(buttonMail(email, SUBJECT, BODY, BUTTON, "$adminWebOrigin/invitation#token=$token"))
 
     private companion object {
         const val SUBJECT = "[Plasurf 관리자] 관리자 계정 초대"
@@ -47,7 +30,5 @@ class InvitationMailAdapter(
             "Plasurf 관리자 계정에 초대되었습니다. 아래 버튼에서 비밀번호를 설정하면 계정이 활성화됩니다. " +
                 "링크는 발송 후 24시간 동안 유효합니다. 예상하지 못한 초대라면 이 메일을 무시해 주세요."
         const val BUTTON = "비밀번호 설정"
-        const val BUTTON_STYLE =
-            "display:inline-block;padding:12px 20px;border-radius:6px;background:#111827;color:#ffffff;text-decoration:none"
     }
 }
