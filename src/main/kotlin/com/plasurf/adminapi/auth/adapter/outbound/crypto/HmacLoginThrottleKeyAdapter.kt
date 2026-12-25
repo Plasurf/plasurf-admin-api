@@ -18,5 +18,7 @@ class HmacLoginThrottleKeyAdapter(
     override fun keysOf(
         email: String,
         source: SourceAddress,
-    ) = LoginThrottleKeys(account = digest.of(email), source = digest.of(source.value))
+    ) = LoginThrottleKeys(account = accountKeyOf(email), source = digest.of(source.value))
+
+    override fun accountKeyOf(email: String): ByteArray = digest.of(email)
 }

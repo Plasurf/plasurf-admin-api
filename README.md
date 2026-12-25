@@ -14,9 +14,9 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 역할 권한 검사와 감사 이벤트 기록(`audit_outbox`, 업무 변경과 같은 트랜잭션)
 - 관리자 목록·상세·역할 이력 조회(`GET /admins`, `GET /admins/{adminId}`, `GET /admins/{adminId}/role-assignments`)와 역할 부여·해제(`PUT`·`DELETE /admins/{adminId}/roles/{roleCode}`)
 - 관리자 초대와 초대 링크 재발급(`POST /admin-invitations`, `POST /admins/{adminId}/invitations`, 메일 접수 확인 후 링크 활성화)
-- 메일 발송 기반(SMTP·Mailpit, 발송 대기 제한). 운영 발송(Amazon SES)은 아직 없다
+- 메일 발송 기반(SMTP·Mailpit, 발송 대기 제한). 운영 발송(Resend)은 아직 없다
 - 초대·재설정 링크 사전 확인과 초대 수락(`POST /auth/link-validations`, `POST /auth/invitation-acceptances`, 관리자 비밀번호 15~128자·흔한 비밀번호 차단)
-- 비밀번호 재설정 요청과 재설정(`POST /auth/password-reset-requests`, `POST /auth/password-resets`, 60분 요청 한도, 재설정 뒤 모든 세션 폐기)
+- 비밀번호 재설정 요청과 재설정(`POST /auth/password-reset-requests`, `POST /auth/password-resets`, 60분 요청 한도, 재설정 뒤 모든 세션 폐기와 이메일 단위 로그인 제한 초기화)
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
 증빙 사진 열람(서명 URL), 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
@@ -85,12 +85,12 @@ export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADM
 - `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
 - `ADMIN_PASSWORD_RESET_HMAC_KEY`: **필수.** 비밀번호 재설정 요청 집계(`password_reset_requests`)에 이메일과 IP 대신 저장하는 HMAC의 키. `ADMIN_LOGIN_THROTTLE_HMAC_KEY`와 다른 값으로 두고, 조건은 같다(32바이트 이상, 없거나 짧으면 시작하지 않음, 운영은 Secret Manager).
 - 로그인 실패 제한 수치(`plasurf.login-throttle.*`): 기본값은 계약의 관리자 기준이다(`plasurf-docs/design/authentication.md` "로그인 실패 제한"). 같은 이메일은 15분 안에 5번 실패하면 5분부터 두 배씩 최대 30분, 같은 출처는 15분 안에 20번 실패하면 15분부터 두 배씩 최대 1시간 막힌다. 바꿀 때는 `PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD`처럼 Spring 환경 변수로 넣는다. 동시 로그인은 인스턴스당 2개다.
-- `ADMIN_MAIL_SENDER`: 메일 발송기. `smtp`면 `ADMIN_SMTP_*`의 서버로 보낸다. 비우면 앱은 뜨지만 초대·재설정 메일은 늘 실패로 기록된다. 다른 값이거나 `smtp`인데 `ADMIN_SMTP_HOST`가 없으면 앱이 시작하지 않는다. 운영 발송(Amazon SES)은 아직 없다.
+- `ADMIN_MAIL_SENDER`: 메일 발송기. `smtp`면 `ADMIN_SMTP_*`의 서버로 보낸다. 비우면 앱은 뜨지만 초대·재설정 메일은 늘 실패로 기록된다. 다른 값이거나 `smtp`인데 `ADMIN_SMTP_HOST`가 없으면 앱이 시작하지 않는다. 운영 발송(Resend)은 아직 없다. **운영 발송을 켜기 전에** 메일 링크의 `#token=`을 읽는 관리자 웹을 먼저 배포한다.
 - `ADMIN_SMTP_HOST`, `ADMIN_SMTP_PORT`(기본 `587`), `ADMIN_SMTP_USERNAME`, `ADMIN_SMTP_PASSWORD`: SMTP 서버. 사용자명이 비어 있으면 인증하지 않는다. 비밀번호는 비밀값이다.
 - `ADMIN_SMTP_STARTTLS`: 기본 `true`(켜고 필수). TLS가 없는 Mailpit을 쓰는 로컬에서만 `false`로 둔다.
 - `ADMIN_MAIL_SEND_TIMEOUT`(기본 `5s`), `ADMIN_SMTP_TIMEOUT_MILLIS`(기본 `5000`): 발송 접수를 기다리는 시간과 SMTP 연결·읽기·쓰기 시간 제한. 기본값은 계약의 5초다. 시간 안에 답이 없으면 접수 미확인이다.
 - `ADMIN_MAIL_FROM`: 발신 주소. 기본 `no-reply@plasurf.com`.
-- `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대·재설정 메일 링크의 관리자 웹 주소(`{값}/invitation?token=…`, #59, `{값}/password-reset/confirm#token=…`). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
+- `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대·재설정 메일 링크의 관리자 웹 주소(`{값}/invitation#token=…`, `{값}/password-reset/confirm#token=…`). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - 비밀번호 재설정 메일은 백그라운드에서 보내고 `202` 응답은 발송을 기다리지 않는다. Cloud Run이 요청 처리 중에만 CPU를 주는 설정이면 응답 뒤에 남은 발송이 늦어지거나 끊길 수 있으므로, 관리자 API는 CPU를 항상 할당하는 설정(인스턴스 기반 청구)으로 배포해야 한다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
 - `GET /actuator/health/readiness`: 준비 상태 확인. DB 연결 여부를 배포 환경에서 어떻게 판단할지는 별도로 검토한다.

@@ -59,6 +59,20 @@ class SmtpMailTransportTest {
     }
 
     @Test
+    @DisplayName("HTML 본문이 있으면 텍스트와 함께 보내고, 없으면 텍스트만 보낸다")
+    fun sendsHtmlWithTextAlternative() {
+        transport().send(message.copy(html = "<p><a href=\"https://admin.example/invite#token-abc\">비밀번호 설정</a></p>"))
+        val withHtml = Mailpit.message(Mailpit.messages().single()["ID"].asString())
+        Mailpit.clear()
+        transport().send(message)
+        val textOnly = Mailpit.message(Mailpit.messages().single()["ID"].asString())
+
+        assertThat(withHtml["Text"].asString().trim()).isEqualTo(message.text)
+        assertThat(withHtml["HTML"].asString()).contains("href=\"https://admin.example/invite#token-abc\"", "비밀번호 설정")
+        assertThat(textOnly["HTML"].asString()).isEmpty()
+    }
+
+    @Test
     @DisplayName("설정 파일의 시간 제한 5초, STARTTLS, 서버 인증서 대조, QUIT 안 기다림, 디버그 로그 끔이 발송기에 들어간다")
     fun appliesSettings() {
         assertThat(mailSender.javaMailProperties)

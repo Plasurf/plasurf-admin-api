@@ -44,7 +44,7 @@ class RecordingMailSender : SendMailPort {
     fun sentTo(to: String): List<MailMessage> = sent.filter { it.to == to }
 
     /** 메일 본문의 초대 링크 토큰. */
-    fun tokenSentTo(to: String): String = Regex("""/invitation\?token=([A-Za-z0-9_-]+)""").find(sentTo(to).last().text)!!.groupValues[1]
+    fun tokenSentTo(to: String): String = Regex("""/invitation#token=([A-Za-z0-9_-]+)""").find(sentTo(to).last().text)!!.groupValues[1]
 
     /** 비밀번호 재설정 메일 본문의 링크 토큰. */
     fun resetTokenIn(message: MailMessage): String =

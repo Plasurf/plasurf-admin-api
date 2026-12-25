@@ -10,4 +10,7 @@ interface LoginThrottleKeyPort {
         email: String,
         source: SourceAddress,
     ): LoginThrottleKeys
+
+    /** 접속 출처 없이 `ACCOUNT` 집계만 다룰 때 쓰는 키. [keysOf]의 `account`와 같은 값이다. */
+    fun accountKeyOf(email: String): ByteArray
 }

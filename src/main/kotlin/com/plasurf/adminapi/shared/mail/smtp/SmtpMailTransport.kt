@@ -20,14 +20,14 @@ import java.time.Clock
 import java.util.Date
 
 /**
- * SMTP로 메일을 보낸다. 로컬은 Mailpit이다. 운영 발송(Amazon SES)은 인증 방식을 정한 뒤 따로 붙인다.
+ * SMTP로 메일을 보낸다. 로컬은 Mailpit이다. 운영 발송(Resend)은 따로 붙인다.
  * 회원 API(plasurf-api)의 `SmtpEmailCodeSender`와 같은 판정이다.
  *
  * 접속 설정과 시간 제한은 `application.yaml`의 `spring.mail`이다.
  * [JavaMailSenderImpl.send]를 쓰지 않는다. 연결 실패와 전송 중 응답 유실을 같은 예외로 알려 접수 미확인을 가려낼 수 없다.
  * 본문에 일회용 링크가 들어가므로 JavaMail 디버그 로그(`mail.debug`)를 켜지 않는다.
  *
- * @param from 발신 주소. 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Amazon SES"
+ * @param from 발신 주소. 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Resend"
  */
 class SmtpMailTransport(
     private val smtp: JavaMailSenderImpl,
@@ -58,11 +58,11 @@ class SmtpMailTransport(
     private fun compose(message: MailMessage): TrackedMessage =
         try {
             TrackedMessage(smtp.session).also { mime ->
-                MimeMessageHelper(mime, "UTF-8").apply {
+                MimeMessageHelper(mime, multipartModeOf(message), "UTF-8").apply {
                     setFrom(from)
                     setTo(message.to)
                     setSubject(message.subject)
-                    setText(message.text)
+                    if (message.html == null) setText(message.text) else setText(message.text, message.html)
                     setSentDate(Date.from(clock.instant()))
                 }
                 mime.saveChanges()
@@ -106,6 +106,9 @@ class SmtpMailTransport(
     }
 
     private companion object {
+        fun multipartModeOf(message: MailMessage): Int =
+            if (message.html == null) MimeMessageHelper.MULTIPART_MODE_NO else MimeMessageHelper.MULTIPART_MODE_RELATED
+
         /**
          * 서버가 오류 코드(400 이상)로 답했는지 본다. 예외 종류만 보면 안 된다. Angus Mail은 답을 받기 전에 연결이 끊겨도
          * 코드 -1의 [SMTPSendFailedException]을 던진다.

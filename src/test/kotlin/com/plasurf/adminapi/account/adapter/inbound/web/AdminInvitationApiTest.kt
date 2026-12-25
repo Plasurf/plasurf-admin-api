@@ -35,7 +35,7 @@ import java.util.UUID
 
 // 관리자 초대와 초대 링크 재발급을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다. 메일은 테스트용 발송기로 받는다.
 // plasurf-docs design/api/admin.md "관리자 초대", "관리자 초대 링크 재발급", design/authentication.md "초대와 활성화",
-// CONTRACT-GAP(#59)
+// "관리자 이메일 링크"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(RecordingMailSender.Config::class)
 class AdminInvitationApiTest {
@@ -136,8 +136,13 @@ class AdminInvitationApiTest {
         assertThat(body["invitation"]["expiresAt"].asString()).isEqualTo(link.expiresAt.toString())
         // 메일에는 토큰 원문을, 저장소에는 그 해시만 둔다.
         val message = mail.sentTo(email).single()
-        assertThat(message.subject).doesNotContain("token")
-        assertThat(message.text).contains("$ALLOWED_ORIGIN/invitation?token=")
+        val invitationLink = "$ALLOWED_ORIGIN/invitation#token=${mail.tokenSentTo(email)}"
+        val wording =
+            "Plasurf 관리자 계정에 초대되었습니다. 아래 버튼에서 비밀번호를 설정하면 계정이 활성화됩니다. " +
+                "링크는 발송 후 24시간 동안 유효합니다. 예상하지 못한 초대라면 이 메일을 무시해 주세요."
+        assertThat(message.subject).isEqualTo("[Plasurf 관리자] 관리자 계정 초대")
+        assertThat(message.text).contains(wording, invitationLink)
+        assertThat(message.html).contains(wording, "href=\"$invitationLink\"", ">비밀번호 설정</a>")
         assertThat(OneTimeToken.hashOf(mail.tokenSentTo(email))).isEqualTo(link.tokenHash)
         val roles = runBlocking { fixtures.roleAssignmentsOf(stored.id) }.single()
         assertThat(roles.roleCode).isEqualTo("SUPERADMIN")

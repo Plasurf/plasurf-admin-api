@@ -260,18 +260,59 @@ class AdminPasswordResetApiTest {
         assertThat(runBlocking { fixtures.sessionsOf(admin.id) }).isEmpty()
     }
 
-    // CONTRACT-GAP(#81): 초기화할지 정해지면 바꾼다.
     @Test
-    @DisplayName("재설정해도 로그인 실패 집계는 지우지 않는다")
-    fun keepsLoginThrottle() {
-        val admin = admin(password = OLD_PASSWORD)
-        signIn(admin.email, "wrong password").expectStatus().isUnauthorized
-        val key = throttleKeys.keysOf(admin.email, SourceAddress.resolve(emptyList(), clientIp)).account
+    @DisplayName("같은 계정의 로그인과 재설정이 겹치면 어느 쪽이 먼저든 교착 없이 끝나고, 옛 비밀번호로 만든 세션이 남지 않는다")
+    fun signInAndResetDoNotDeadlock() {
+        listOf(true to 200, false to 401).forEach { (signInFirst, signInStatus) ->
+            val admin = admin(password = OLD_PASSWORD)
+            signIn(admin.email, "wrong password").expectStatus().isUnauthorized
+            val token = link(admin.id).token
+            val signIn = { signIn(admin.email, OLD_PASSWORD).status() }
+            val reset = { reset(token).status() }
 
-        reset(link(admin.id).token).expectStatus().isNoContent
+            val (first, second) =
+                whileAccountLocked(admin.id, if (signInFirst) listOf(signIn, reset) else listOf(reset, signIn))
 
-        assertThat(runBlocking { fixtures.throttleRows(key) }).hasSize(1)
+            assertThat(if (signInFirst) first to second else second to first).isEqualTo(signInStatus to 204)
+            assertThat(runBlocking { fixtures.sessionsOf(admin.id) }.filter { (_, session) -> session.revokedAt == null }).isEmpty()
+            assertThat(signIn(admin.email, NEW_PASSWORD).status()).isEqualTo(200)
+        }
     }
+
+    @Test
+    @DisplayName("재설정하면 이메일 단위 로그인 차단이 풀려 새 비밀번호로 바로 로그인되고, 접속 출처 집계는 남는다")
+    fun clearsAccountLoginThrottle() {
+        val admin = admin(password = OLD_PASSWORD)
+        repeat(5) { signIn(admin.email, "wrong password").expectStatus().isUnauthorized }
+        assertThat(signIn(admin.email, OLD_PASSWORD).code(429)).isEqualTo("LOGIN_RATE_LIMITED")
+        val link = link(admin.id)
+        val keys = throttleKeys.keysOf(admin.email, SourceAddress.resolve(emptyList(), clientIp))
+
+        // 정책을 어긴 제출은 비밀번호를 저장하지 않으므로 차단도 풀지 않는다.
+        assertThat(reset(link.token, "short").code(400)).isEqualTo("PASSWORD_INVALID")
+        assertThat(runBlocking { fixtures.throttleRows(keys.account) }.single().penaltyLevel).isEqualTo(1)
+
+        reset(link.token).expectStatus().isNoContent
+
+        assertThat(runBlocking { fixtures.throttleRows(keys.account) }).isEmpty()
+        assertThat(runBlocking { fixtures.throttleRows(keys.source) }).hasSize(1)
+        assertThat(signIn(admin.email, NEW_PASSWORD).status()).isEqualTo(200)
+    }
+
+    /** 계정 행을 잠근 채 [requests]를 차례로 줄 세운 뒤 잠금을 풀고, 같은 순서로 상태 코드를 돌려준다. */
+    private fun whileAccountLocked(
+        adminId: UUID,
+        requests: List<() -> Int>,
+    ): List<Int> =
+        runBlocking {
+            val outer: CoroutineScope = this
+            suspendTransaction(db = database) {
+                exec("SELECT id FROM admin_accounts WHERE id = CAST(? AS uuid) FOR UPDATE", adminId.toString())
+                requests.fold(emptyList<Deferred<Int>>()) { queued, request ->
+                    (queued + outer.async(Dispatchers.IO) { request() }).also { awaitBlockedByThisTransaction(*it.toTypedArray()) }
+                }
+            }.awaitAll()
+        }
 
     /** 계정 행을 잠근 트랜잭션에서 [request]가 기다리게 해 두고 [change]를 커밋한 뒤, 요청의 상태 코드를 돌려준다. */
     private fun whileAccountLocked(

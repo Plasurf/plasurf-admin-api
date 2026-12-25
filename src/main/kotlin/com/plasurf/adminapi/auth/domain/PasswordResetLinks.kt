@@ -8,11 +8,15 @@ import java.util.UUID
 data class PasswordResetLinkState(
     val tokenId: UUID,
     val adminId: UUID,
+    val email: String,
     val accountStatus: AdminAccountStatus,
     val expiresAt: Instant?,
     val consumedAt: Instant?,
     val revokedAt: Instant?,
-)
+) {
+    // 이메일이 예외나 로그로 새지 않게 뺀다.
+    override fun toString(): String = "PasswordResetLinkState(tokenId=$tokenId, adminId=$adminId, accountStatus=$accountStatus)"
+}
 
 /** 근거: plasurf-docs design/authentication.md "관리자 비밀번호 재설정", "관리자 링크 사전 확인" */
 object PasswordResetLinkRules {

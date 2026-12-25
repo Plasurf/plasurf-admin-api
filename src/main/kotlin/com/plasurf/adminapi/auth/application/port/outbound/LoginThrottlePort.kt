@@ -4,7 +4,7 @@ import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import java.time.Instant
 
 /**
- * 관리자(`ADMIN`) 로그인 실패 집계. 모든 메서드는 로그인 유스케이스가 연 트랜잭션 안에서 부른다.
+ * 관리자(`ADMIN`) 로그인 실패 집계. 모든 메서드는 호출하는 유스케이스가 연 트랜잭션 안에서 부른다.
  * 근거: plasurf-docs design/authentication.md "로그인 실패 제한"
  */
 interface LoginThrottlePort {
@@ -26,6 +26,6 @@ interface LoginThrottlePort {
         now: Instant,
     )
 
-    /** 로그인 성공. `ACCOUNT` 집계만 지우고 `SOURCE`는 유지한다. */
-    suspend fun clearAccount(keys: LoginThrottleKeys)
+    /** 로그인이나 비밀번호 재설정 성공. `ACCOUNT` 집계·차단·반복 차단 단계만 지우고 `SOURCE`는 유지한다. */
+    suspend fun clearAccount(accountKey: ByteArray)
 }

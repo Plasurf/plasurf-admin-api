@@ -63,6 +63,7 @@ class PasswordResetLinkPersistenceAdapter : PasswordResetLinkPort {
                 AdminAccountTokensTable.expiresAt,
                 AdminAccountTokensTable.consumedAt,
                 AdminAccountTokensTable.revokedAt,
+                AdminAccountsTable.email,
                 AdminAccountsTable.status,
             ).where { (AdminAccountTokensTable.tokenHash eq tokenHash) and (AdminAccountTokensTable.purpose eq PASSWORD_RESET) }
             .firstOrNull()
@@ -70,6 +71,7 @@ class PasswordResetLinkPersistenceAdapter : PasswordResetLinkPort {
                 PasswordResetLinkState(
                     tokenId = it[AdminAccountTokensTable.id],
                     adminId = it[AdminAccountTokensTable.adminAccountId],
+                    email = it[AdminAccountsTable.email],
                     accountStatus = AdminAccountStatus.valueOf(it[AdminAccountsTable.status]),
                     expiresAt = it[AdminAccountTokensTable.expiresAt]?.toInstant(),
                     consumedAt = it[AdminAccountTokensTable.consumedAt]?.toInstant(),
