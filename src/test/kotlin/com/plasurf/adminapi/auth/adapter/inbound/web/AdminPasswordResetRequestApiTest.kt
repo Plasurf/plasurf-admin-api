@@ -207,7 +207,7 @@ class AdminPasswordResetRequestApiTest {
     }
 
     @Test
-    @DisplayName("같은 이메일은 출처가 달라도 3번까지만 보내고, 넘으면 같은 202로 발송만 생략하며 출처에는 기록한다")
+    @DisplayName("같은 이메일은 출처가 달라도 3번까지만 기록하고, 넘으면 같은 202이며 출처에는 기록한다")
     fun limitsEmail() {
         val admin = runBlocking { fixtures.createAdmin() }
         repeat(3) { request(admin.email).accepted() }
@@ -219,10 +219,7 @@ class AdminPasswordResetRequestApiTest {
         val keys = keysOf(admin.email, ip)
         assertThat(runBlocking { resets.requestsWith(keys.source) }).hasSize(1)
         assertThat(runBlocking { resets.requestsWith(keys.email) }).hasSize(3)
-        // 한도를 넘은 요청은 발송을 맡기지 않는다. 맡겼다면 이 사이에 링크가 하나 더 생긴다.
-        runBlocking { delay(500) }
-        assertThat(mail.sentTo(admin.email)).hasSize(3)
-        assertThat(runBlocking { resets.linksOf(admin.id) }).hasSize(3)
+        // 넘은 요청이 발송을 맡기지 않는 것은 AdminPasswordResetRequestServiceTest가 확인한다.
     }
 
     // 동시 요청 테스트는 타이밍에 기대므로, 집계 잠금을 직접 쥐고 그사이 한도가 차게 한다.
