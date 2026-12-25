@@ -7,8 +7,7 @@ import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitat
 import com.plasurf.adminapi.account.domain.AdminInvalidException
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.error.FieldError
-import com.plasurf.adminapi.shared.error.ValidationFailedException
+import com.plasurf.adminapi.shared.input.web.RequestBodyErrors
 import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -37,9 +36,11 @@ class AdminInvitationController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: AdminInviteRequest,
     ): ResponseEntity<AdminAccountSummaryResponse> {
-        val email = request.email?.takeIf { it.isString }?.stringValue() ?: throw ValidationFailedException()
-        val roleCodes = request.roleCodes?.takeIf { it.isArray } ?: throw ValidationFailedException()
-        val command = InviteAdminCommand(admin, emails.normalize(email), rolesOf(roleCodes))
+        val errors = RequestBodyErrors(::AdminInvalidException)
+        val email = errors.string(request.email)?.let(emails::normalize)
+        val roles = rolesOf(request.roleCodes, errors)
+        errors.throwIfAny()
+        val command = InviteAdminCommand(admin, email!!, roles!!)
         return respond(HttpStatus.CREATED, AdminAccountSummaryResponse.from(invite.invite(command)))
     }
 
@@ -55,20 +56,17 @@ class AdminInvitationController(
     // OpenAPI: roleCodes는 SUPERADMIN만, 1개 이상, 중복 없음. 원소가 문자열이 아니면 형식 오류(400 VALIDATION_FAILED)이고,
     // 비었으면 REQUIRED, 부여할 수 없는 역할(OWNER, 알 수 없는 값)은 UNSUPPORTED_VALUE, 중복은 DUPLICATE로 400 ADMIN_INVALID다.
     // 둘 다 해당하면 함께 알린다.
-    private fun rolesOf(node: JsonNode): Set<AdminRole> {
-        val codes =
-            (0 until node.size()).map {
-                node[it].takeIf { element -> element.isString }?.stringValue()
-                    ?: throw ValidationFailedException()
-            }
-        if (codes.isEmpty()) throw AdminInvalidException(listOf(FieldError(ROLE_CODES, "REQUIRED")))
-        val errors =
-            buildList {
-                if (codes.any { it !in GRANTABLE }) add(FieldError(ROLE_CODES, "UNSUPPORTED_VALUE"))
-                if (codes.toSet().size != codes.size) add(FieldError(ROLE_CODES, "DUPLICATE"))
-            }
-        if (errors.isNotEmpty()) throw AdminInvalidException(errors)
-        return codes.map(AdminRole::valueOf).toSet()
+    private fun rolesOf(
+        node: JsonNode?,
+        errors: RequestBodyErrors,
+    ): Set<AdminRole>? {
+        if (node == null || !node.isArray) return errors.malformed()
+        val codes = (0 until node.size()).map { errors.string(node[it]) ?: return null }
+        if (codes.isEmpty()) return errors.invalid(ROLE_CODES, "REQUIRED")
+        val unsupported = codes.any { it !in GRANTABLE }
+        if (unsupported) errors.invalid<Unit>(ROLE_CODES, "UNSUPPORTED_VALUE")
+        if (codes.toSet().size != codes.size) errors.invalid<Unit>(ROLE_CODES, "DUPLICATE")
+        return if (unsupported) null else codes.map(AdminRole::valueOf).toSet()
     }
 
     private fun <T : Any> respond(
