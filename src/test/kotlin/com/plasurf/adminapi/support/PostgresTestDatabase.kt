@@ -32,7 +32,7 @@ object PostgresTestDatabase {
             .withDatabaseName(DATABASE)
             .also { it.start() }
             .also(::createAppRole)
-            .also(::migrate)
+            .also { migrate(it.jdbcUrl, it) }
     }
 
     /** 테이블 소유자로 접속한 데이터베이스. 픽스처만 쓰고, 확인하려는 운영 코드에는 넘기지 않는다. */
@@ -41,16 +41,39 @@ object PostgresTestDatabase {
     /** 앱 역할로, 연결 풀 없이 연결마다 새로 여는 R2DBC 주소. Spring 빈과 다른 설정의 데이터베이스로 확인할 때 쓴다. */
     fun unpooledR2dbcUrl(): String = r2dbcUrl(APP_ROLE, APP_PASSWORD)
 
-    fun registerR2dbc(registry: DynamicPropertyRegistry) {
-        registry.add("spring.r2dbc.url") { "r2dbc:postgresql://${container.host}:${container.firstMappedPort}/$DATABASE" }
-        registry.add("spring.r2dbc.username") { APP_ROLE }
-        registry.add("spring.r2dbc.password") { APP_PASSWORD }
+    fun registerR2dbc(registry: DynamicPropertyRegistry) = appProperties(DATABASE).forEach { (name, value) -> registry.add(name) { value } }
+
+    /**
+     * 같은 컨테이너에 새로 만든 데이터베이스. 활성 OWNER처럼 DB 전체에 하나뿐인 상태를 바꾸는 테스트가 다른 테스트와 섞이지 않게 쓴다.
+     *
+     * @property owner 테이블 소유자로 접속한 데이터베이스
+     * @property appProperties 앱을 `plasurf_admin`으로 접속시키는 Spring 설정
+     */
+    class Isolated internal constructor(
+        val owner: R2dbcDatabase,
+        val appProperties: Map<String, String>,
+    )
+
+    fun isolated(name: String): Isolated {
+        DriverManager.getConnection(container.jdbcUrl, container.username, container.password).use { connection ->
+            connection.createStatement().use { it.execute("CREATE DATABASE $name") }
+        }
+        migrate("jdbc:postgresql://${container.host}:${container.firstMappedPort}/$name", container)
+        return Isolated(R2dbcDatabase.connect(url = r2dbcUrl(container.username, container.password, name)), appProperties(name))
     }
+
+    private fun appProperties(database: String) =
+        mapOf(
+            "spring.r2dbc.url" to "r2dbc:postgresql://${container.host}:${container.firstMappedPort}/$database",
+            "spring.r2dbc.username" to APP_ROLE,
+            "spring.r2dbc.password" to APP_PASSWORD,
+        )
 
     private fun r2dbcUrl(
         username: String,
         password: String,
-    ) = "r2dbc:postgresql://$username:$password@${container.host}:${container.firstMappedPort}/$DATABASE"
+        database: String = DATABASE,
+    ) = "r2dbc:postgresql://$username:$password@${container.host}:${container.firstMappedPort}/$database"
 
     /** 권한을 주는 마이그레이션보다 먼저 만든다. 역할이 없으면 마이그레이션이 권한 부여를 건너뛴다. */
     private fun createAppRole(postgres: PostgreSQLContainer) {
@@ -72,10 +95,13 @@ object PostgresTestDatabase {
         return path
     }
 
-    private fun migrate(postgres: PostgreSQLContainer) {
+    private fun migrate(
+        jdbcUrl: String,
+        postgres: PostgreSQLContainer,
+    ) {
         Flyway
             .configure()
-            .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+            .dataSource(jdbcUrl, postgres.username, postgres.password)
             .locations("filesystem:${migrationsDir()}")
             .load()
             .migrate()

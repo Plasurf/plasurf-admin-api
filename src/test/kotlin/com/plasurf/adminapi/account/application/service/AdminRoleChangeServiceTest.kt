@@ -36,7 +36,7 @@ class AdminRoleChangeServiceTest {
         override suspend fun grant(
             adminId: UUID,
             role: AdminRole,
-            grantedBy: UUID,
+            grantedBy: UUID?,
             at: Instant,
         ): UUID = UUID.randomUUID().also { writes += "grant" }
 

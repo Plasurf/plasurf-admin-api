@@ -38,13 +38,15 @@ class InvitationSender(
      *
      * 요청이 취소돼도(관리자 웹이 연결을 끊음) 끝까지 반영한다. 메일은 이미 접수됐을 수 있는데 반영하지 않으면, 받은 사람은
      * 링크를 받았지만 링크가 활성화되지 않는다. 발송 대기는 제한 시간(5초) 안에 끝나므로 취소된 요청을 오래 붙잡지 않는다.
+     *
+     * @param issuerId 발급한 관리자. 최초 OWNER 시스템 발급은 `null`
      */
     suspend fun deliver(
         adminId: UUID,
         email: String,
         attemptId: UUID,
         token: IssuedOneTimeToken,
-        issuerId: UUID,
+        issuerId: UUID?,
     ): InvitationDelivery =
         withContext(NonCancellable) {
             val sent = send(email, token)
@@ -74,12 +76,12 @@ class InvitationSender(
         attemptId: UUID,
         sent: MailDeliveryStatus,
         receivedAt: Instant,
-        issuerId: UUID,
+        issuerId: UUID?,
     ): InvitationDelivery =
         transactions.inTransaction {
-            roles.lockAccounts(setOf(adminId, issuerId))
+            roles.lockAccounts(setOfNotNull(adminId, issuerId))
             val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
-            val issuerRoles = roles.activeAssignmentsOf(setOf(issuerId))[issuerId]?.keys.orEmpty()
+            val issuerRoles = issuerId?.let { roles.activeAssignmentsOf(setOf(it))[it]?.keys.orEmpty() }
             val now = clock.nowInMicros()
             when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, receivedAt, now)) {
                 // 더 최근 시도가 이미 PENDING 이상을 기록했다. 그 상태를 그대로 돌려준다.

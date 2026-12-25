@@ -18,6 +18,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.insertIgnore
 import org.jetbrains.exposed.v1.r2dbc.select
@@ -35,14 +36,14 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * DB 테스트용 관리자 계정·역할·세션. 운영의 최초 OWNER 발급 절차가 없어 테스트가 직접 넣는다 (docs/conventions.md "테스트").
+ * DB 테스트용 관리자 계정·역할·세션. 초대와 최초 OWNER 발급을 거치지 않고 직접 넣는다 (docs/conventions.md "테스트").
  *
  * 테스트끼리 DB를 함께 쓰므로 계정마다 고유 ID·이메일을 만든다. 활성 OWNER는 전체에서 하나만 허용되므로
  * (`uq_admin_owner_active`) OWNER는 해제된 이력으로만 넣는다.
  */
-class AdminFixtures {
-    private val database = PostgresTestDatabase.owner
-
+class AdminFixtures(
+    private val database: R2dbcDatabase = PostgresTestDatabase.owner,
+) {
     suspend fun createAdmin(
         status: AdminAccountStatus = AdminAccountStatus.ACTIVE,
         activeRoles: Set<AdminRole> = setOf(AdminRole.SUPERADMIN),

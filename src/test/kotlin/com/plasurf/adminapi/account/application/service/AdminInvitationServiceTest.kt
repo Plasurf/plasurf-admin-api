@@ -51,7 +51,7 @@ class AdminInvitationServiceTest {
             override suspend fun grant(
                 adminId: UUID,
                 role: AdminRole,
-                grantedBy: UUID,
+                grantedBy: UUID?,
                 at: Instant,
             ) = UUID.randomUUID().also { writes += "grant" }
 
@@ -87,7 +87,7 @@ class AdminInvitationServiceTest {
                 adminId: UUID,
                 attemptId: UUID,
                 tokenHash: ByteArray,
-                issuedBy: UUID,
+                issuedBy: UUID?,
                 at: Instant,
             ) {
                 writes += "attempt"

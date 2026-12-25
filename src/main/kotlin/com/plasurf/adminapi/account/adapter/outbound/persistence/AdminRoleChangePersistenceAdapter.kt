@@ -49,7 +49,7 @@ class AdminRoleChangePersistenceAdapter : ChangeAdminRolesPort {
     override suspend fun grant(
         adminId: UUID,
         role: AdminRole,
-        grantedBy: UUID,
+        grantedBy: UUID?,
         at: Instant,
     ): UUID {
         val id = UUID.randomUUID()
