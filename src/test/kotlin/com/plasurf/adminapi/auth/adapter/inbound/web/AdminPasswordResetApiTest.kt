@@ -9,12 +9,12 @@ import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.InvitationFixtures
 import com.plasurf.adminapi.support.PasswordResetFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -285,8 +285,7 @@ class AdminPasswordResetApiTest {
                 suspendTransaction(db = database) {
                     exec("SELECT id FROM admin_accounts WHERE id = CAST(? AS uuid) FOR UPDATE", adminId.toString())
                     val started = outer.async(Dispatchers.IO) { request() }
-                    delay(1_500)
-                    assertThat(started.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                    awaitBlockedByThisTransaction(started)
                     change()
                     started
                 }

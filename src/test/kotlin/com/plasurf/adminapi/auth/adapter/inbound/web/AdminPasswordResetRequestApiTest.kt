@@ -11,6 +11,7 @@ import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PasswordResetFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import com.plasurf.adminapi.support.RecordingMailSender
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -231,8 +232,7 @@ class AdminPasswordResetRequestApiTest {
             suspendTransaction(db = database) {
                 requestLog.lock(scope, key)
                 val pending = outer.async(Dispatchers.IO) { send().returnResult(String::class.java).status.value() }
-                delay(1_000)
-                assertThat(pending.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                awaitBlockedByThisTransaction(pending)
                 repeat(scope.limit) { requestLog.record(scope, key, Instant.now().truncatedTo(ChronoUnit.MICROS)) }
                 pending
             }.await()
