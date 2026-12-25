@@ -54,14 +54,11 @@ docker compose --profile admin down        # 중지 (데이터 유지). 데이�
 
 ### IDE나 Gradle로 실행
 
-DB만 Compose로 띄우고 앱은 직접 실행할 때는 같은 계정 정보를 환경 변수로 전달한다. 비밀번호는 `plasurf-infra/local/.env`의 `POSTGRES_PASSWORD`다.
+DB만 Compose로 띄우고 앱은 직접 실행할 때는 `.env`에 환경 변수를 채운다. 앱이 `.env`를 자동으로 읽지 않으므로 셸에서 불러온다.
 
 ```sh
-export DB_R2DBC_URL='r2dbc:postgresql://127.0.0.1:5432/plasurf'
-export DB_USERNAME='postgres'
-export DB_PASSWORD='<plasurf-infra/local/.env의 POSTGRES_PASSWORD>'
-export ADMIN_LOGIN_THROTTLE_HMAC_KEY="$(openssl rand -base64 32)"
-export ADMIN_PASSWORD_RESET_HMAC_KEY="$(openssl rand -base64 32)"
+cp .env.example .env            # 처음 한 번. 빈 값을 채운다
+set -a; source .env; set +a     # 셸을 새로 열 때마다
 ./gradlew bootRun
 ```
 
@@ -70,12 +67,10 @@ export ADMIN_PASSWORD_RESET_HMAC_KEY="$(openssl rand -base64 32)"
 초대·비밀번호 재설정 메일은 로컬에서 `plasurf-infra` Compose의 Mailpit으로 받는다. 받은 메일은 `http://127.0.0.1:8025`에서 본다.
 
 - Compose로 실행(`--profile admin up`)하면 관리자 API가 Mailpit으로 보내도록 이미 설정돼 있다. 허용 출처는 로컬 관리자 웹 주소 `http://127.0.0.1:5173`이다.
-- 앱을 IDE·Gradle로 직접 실행할 때는 Mailpit만 띄우고 SMTP `127.0.0.1:1025`로 보낸다.
+- 앱을 IDE·Gradle로 직접 실행할 때는 Mailpit만 띄운다. `.env.example`의 메일 설정이 SMTP `127.0.0.1:1025`로 보낸다.
 
 ```sh
-cd plasurf-infra/local && docker compose up -d mailpit && cd ../..
-export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADMIN_SMTP_STARTTLS=false
-./gradlew bootRun
+cd plasurf-infra/local && docker compose up -d mailpit
 ```
 
 `plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`나 `ADMIN_PASSWORD_RESET_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 빠진 키를 다른 키와 다른 32바이트 이상 값으로 더한다.
