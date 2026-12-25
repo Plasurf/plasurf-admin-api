@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.support
 
 import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.DoubleColumnType
 import org.jetbrains.exposed.v1.core.IColumnType
 import org.jetbrains.exposed.v1.core.LongColumnType
@@ -55,8 +56,7 @@ class ModerationFixtures {
     suspend fun deleteProfile(profileId: UUID) {
         execute {
             exec(
-                "UPDATE profiles SET status = 'DELETED', is_default = false, username = NULL, nickname = NULL, bio = NULL, " +
-                    "visibility = NULL, deleted_at = ? WHERE id = ?",
+                DELETE_PROFILE,
                 listOf(time(BASE_TIME), uuid(profileId)),
                 StatementType.UPDATE,
             )
@@ -134,8 +134,7 @@ class ModerationFixtures {
     suspend fun deleteReview(reviewId: UUID) {
         execute {
             exec(
-                "UPDATE profile_places SET review_id = NULL, review_version = NULL, rating = NULL, review = NULL, " +
-                    "review_created_at = NULL, review_updated_at = NULL WHERE review_id = ?",
+                DELETE_REVIEW,
                 listOf(uuid(reviewId)),
                 StatementType.UPDATE,
             )
@@ -266,6 +265,46 @@ class ModerationFixtures {
         }
     }
 
+    /**
+     * 회원 API의 삭제 트랜잭션. 삭제와 `end_deleted_target_restriction` 호출을 함께 커밋한다. 관리자 요청과의 경합을 만들 때 쓴다.
+     * 근거: plasurf-docs design/data-model.md `moderation_actions`, plasurf-api `ProfileDeletionService`(잠금 순서)
+     */
+    suspend fun <T> memberTransaction(block: suspend MemberDeletion.() -> T): T =
+        suspendTransaction(db = database) { MemberDeletion().block() }
+
+    class MemberDeletion internal constructor() {
+        private val executor = Executor()
+
+        suspend fun lockProfile(profileId: UUID) = select("SELECT id FROM profiles WHERE id = ? FOR UPDATE", uuid(profileId))
+
+        suspend fun deletePost(postId: UUID) {
+            executor.exec("DELETE FROM posts WHERE id = ?", listOf(uuid(postId)), StatementType.DELETE)
+            endRestriction("POST", postId)
+        }
+
+        suspend fun deleteReview(reviewId: UUID) {
+            executor.exec(DELETE_REVIEW, listOf(uuid(reviewId)), StatementType.UPDATE)
+            endRestriction("REPRESENTATIVE_REVIEW", reviewId)
+        }
+
+        suspend fun deleteProfile(profileId: UUID) {
+            executor.exec(DELETE_PROFILE, listOf(time(BASE_TIME), uuid(profileId)), StatementType.UPDATE)
+            endRestriction("PROFILE", profileId)
+        }
+
+        private suspend fun endRestriction(
+            targetType: String,
+            targetId: UUID,
+        ) = select("SELECT end_deleted_target_restriction(?, ?)", text(targetType), uuid(targetId))
+
+        private suspend fun select(
+            sql: String,
+            vararg args: Pair<IColumnType<*>, Any?>,
+        ) {
+            TransactionManager.current().exec(sql, args.toList(), StatementType.SELECT) { it.get(0) }?.toList()
+        }
+    }
+
     private suspend fun execute(block: suspend Executor.() -> Unit) {
         suspendTransaction(db = database) { Executor().block() }
     }
@@ -295,6 +334,13 @@ class ModerationFixtures {
 
     private companion object {
         val BASE_TIME: Instant = Instant.parse("2026-01-01T00:00:00Z")
+
+        const val DELETE_PROFILE =
+            "UPDATE profiles SET status = 'DELETED', is_default = false, username = NULL, nickname = NULL, bio = NULL, " +
+                "visibility = NULL, deleted_at = ? WHERE id = ?"
+        const val DELETE_REVIEW =
+            "UPDATE profile_places SET review_id = NULL, review_version = NULL, rating = NULL, review = NULL, " +
+                "review_created_at = NULL, review_updated_at = NULL WHERE review_id = ?"
 
         fun Instant.utc() = atOffset(ZoneOffset.UTC)
 

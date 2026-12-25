@@ -117,7 +117,7 @@ class ModerationActionService(
         reason: String,
         now: Instant,
     ): NewModerationAction {
-        val subject = actions.subjectProfileOf(command.target) ?: throw ModerationConflictException()
+        val subject = actions.lockSubjectProfileOf(command.target) ?: throw ModerationConflictException()
         if (actions.activeRestrictionOf(command.target) != null) throw ModerationConflictException()
         return NewModerationAction(
             id = UUID.randomUUID(),
