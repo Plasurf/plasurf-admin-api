@@ -56,11 +56,6 @@ class AdminInvitationApiTest {
 
     private fun superadmin() = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
 
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { fixtures.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
-
     private fun newEmail() = "invitee-${UUID.randomUUID()}@example.com"
 
     private fun call(
@@ -122,7 +117,7 @@ class AdminInvitationApiTest {
         val actor = superadmin()
         val email = newEmail()
 
-        val body = invite(sessionOf(actor.id), "  ${email.uppercase()} ").json(201)
+        val body = invite(fixtures.sessionOf(actor.id), "  ${email.uppercase()} ").json(201)
 
         val stored = account(email)
         assertThat(body["id"].asString()).isEqualTo(stored.id.toString())
@@ -157,7 +152,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("메일이 실패하거나 접수를 확인하지 못해도 초대 계정은 남고, 링크는 활성화하지 않으며 발송 상태를 기록한다")
     fun keepsAccountWhenMailFails() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val failed = newEmail()
         val unknown = newEmail()
         mail.nextResult(failed, MailDeliveryStatus.FAILED)
@@ -177,7 +172,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("이미 쓰는 이메일(대소문자 무관)은 409 ADMIN_EMAIL_IN_USE이고 메일을 보내지 않으며, 동시에 같은 이메일을 초대해도 하나만 만든다")
     fun rejectsEmailInUse() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val email = newEmail()
         invite(token, email).json(201)
 
@@ -199,7 +194,7 @@ class AdminInvitationApiTest {
         "roleCodes가 비면 ADMIN_INVALID·REQUIRED, OWNER·알 수 없는 값은 UNSUPPORTED_VALUE, 중복은 DUPLICATE, 형식이 틀리면 VALIDATION_FAILED이고 계정을 만들지 않는다",
     )
     fun rejectsInvalidRequest() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val email = newEmail()
 
         fun errorOf(body: String) =
@@ -232,6 +227,9 @@ class AdminInvitationApiTest {
             """{"roleCodes":["SUPERADMIN"]}""",
             """{"email":1,"roleCodes":["SUPERADMIN"]}""",
             """{"email":"not-an-email","roleCodes":["SUPERADMIN"]}""",
+            // 형식 오류와 값 오류(REQUIRED, UNSUPPORTED_VALUE)가 함께 있으면 형식 오류만 알린다.
+            """{"email":1,"roleCodes":[]}""",
+            """{"email":1,"roleCodes":["OWNER"]}""",
         ).forEach { assertThat(errorOf(it)).`as`(it).containsExactly("VALIDATION_FAILED") }
         assertThat(runBlocking { invitations.accountsWithEmail(email) }).isZero()
         assertThat(mail.sentTo(email)).isEmpty()
@@ -240,7 +238,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("관리자 관리 권한이 없으면 초대·재발급 모두 403이고, Origin이 없으면 403이다")
     fun requiresPermissionAndOrigin() {
-        val noRoleToken = sessionOf(runBlocking { fixtures.createAdmin(activeRoles = emptySet()) }.id)
+        val noRoleToken = fixtures.sessionOf(runBlocking { fixtures.createAdmin(activeRoles = emptySet()) }.id)
         val email = newEmail()
 
         assertThat(invite(noRoleToken, email).error(403)["code"].asString()).isEqualTo("FORBIDDEN")
@@ -249,7 +247,7 @@ class AdminInvitationApiTest {
             call(
                 HttpMethod.POST,
                 "/api/v1/admin-invitations",
-                sessionOf(superadmin().id),
+                fixtures.sessionOf(superadmin().id),
                 """{"email":"$email","roleCodes":["SUPERADMIN"]}""",
                 origin = null,
             )
@@ -261,7 +259,7 @@ class AdminInvitationApiTest {
     @DisplayName("재발급은 202이고 새 링크의 접수가 확인되면 이전 링크를 폐기하고 새 링크를 활성화한다")
     fun reissueReplacesActiveLink() {
         val actor = superadmin()
-        val token = sessionOf(actor.id)
+        val token = fixtures.sessionOf(actor.id)
         val email = newEmail()
         val adminId = UUID.fromString(invite(token, email).json(201)["id"].asString())
 
@@ -279,7 +277,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("재발급 메일이 실패하면 이전 활성 링크는 원래 만료 시각까지 그대로 쓸 수 있다")
     fun failedReissueKeepsActiveLink() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val email = newEmail()
         val adminId = UUID.fromString(invite(token, email).json(201)["id"].asString())
         val active = tokens(adminId).single()
@@ -301,7 +299,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("활성 계정에 재발급하면 409 ADMIN_NOT_INVITED, 없는 계정은 404다")
     fun reissueRejectsActiveOrMissing() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val active = superadmin()
 
         assertThat(reissue(token, active.id).error(409)["code"].asString()).isEqualTo("ADMIN_NOT_INVITED")
@@ -317,7 +315,7 @@ class AdminInvitationApiTest {
         val email = newEmail()
         mail.duringNextSend(email) { invitations.revokeAllRolesDirectly(actor.id) }
 
-        val body = invite(sessionOf(actor.id), email).json(201)
+        val body = invite(fixtures.sessionOf(actor.id), email).json(201)
 
         // 응답 요약은 발급자 권한으로 다시 읽어서, 권한을 잃은 뒤에는 403일 수도 있다. 저장 상태로 확인한다.
         assertThat(body.isMissingNode).isFalse()
@@ -329,8 +327,8 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("발송하는 동안 재발급이 시작되면 먼저 보낸 시도의 결과는 반영하지 않는다")
     fun ignoresStaleResult() {
-        val token = sessionOf(superadmin().id)
-        val other = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
+        val other = fixtures.sessionOf(superadmin().id)
         val email = newEmail()
         mail.duringNextSend(email) {
             mail.nextResult(email, MailDeliveryStatus.FAILED)
@@ -352,7 +350,7 @@ class AdminInvitationApiTest {
     @Test
     @DisplayName("시작 1분이 지난 PENDING은 상세에서 unknown이고 updatedAt은 시작 1분 뒤이며, 그 전의 PENDING은 pending이다")
     fun showsStalePendingAsUnknown() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val stale = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
         val fresh = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
         val startedAt = Instant.now().minus(Duration.ofMinutes(2)).truncatedTo(ChronoUnit.MICROS)

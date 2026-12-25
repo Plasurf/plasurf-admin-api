@@ -12,7 +12,7 @@ import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.TimeIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -81,8 +81,7 @@ class AdminAccountQueryController(
         )
     }
 
-    private fun <T : Any> ok(body: T): ResponseEntity<T> =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(body)
+    private fun <T : Any> ok(body: T): ResponseEntity<T> = ResponseEntity.ok().cacheControl(PRIVATE_NO_STORE).body(body)
 
     private companion object {
         const val ADMINS_ROUTE = "admins"

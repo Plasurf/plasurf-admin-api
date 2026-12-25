@@ -1,7 +1,7 @@
 package com.plasurf.adminapi.shared.error.web
 
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import com.plasurf.adminapi.shared.web.RequestIdFilter
-import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
@@ -44,7 +44,7 @@ class ErrorResponseWriter(
         response.headers.apply {
             extraHeaders?.forEach { name, values -> put(name, values) }
             contentType = MediaType.APPLICATION_JSON
-            cacheControl = CacheControl.noStore().cachePrivate().headerValue
+            cacheControl = PRIVATE_NO_STORE.headerValue
             set(REQUEST_ID_HEADER, requestId)
         }
         return response.writeWith(Mono.just(response.bufferFactory().wrap(body)))

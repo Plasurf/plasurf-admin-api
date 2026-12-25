@@ -15,15 +15,14 @@ import com.plasurf.adminapi.moderation.application.port.inbound.ListReportsUseCa
 import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.page.CursorScope
 import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.TimeIdCursorKey
 import com.plasurf.adminapi.shared.page.TimeKindIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
-import org.springframework.http.CacheControl
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -138,8 +137,8 @@ class ModerationQueryController(
         val onlyActive = activeOnly?.let(::booleanOf) ?: false
         val type = targetType?.let(::targetTypeOf)
         // 기본 조회는 targetType과 targetId를 함께 보낸다. activeOnly와 관계없이 targetId에는 targetType이 필요하다(admin.md "노출 제한·해제 이력 조회").
-        if (targetId != null && type == null) throw invalid()
-        if (!onlyActive && targetId == null) throw invalid()
+        if (targetId != null && type == null) throw ValidationFailedException()
+        if (!onlyActive && targetId == null) throw ValidationFailedException()
         val pageLimit = PageLimit.parse(limit)
         val scope =
             CursorScope(
@@ -160,22 +159,19 @@ class ModerationQueryController(
         return ok(PageResponse(items, page.next?.let { cursors.encode(scope, TimeIdCursorKey, it) }))
     }
 
-    private fun targetTypeOf(value: String): ReportTargetType = ModerationApiValues.targetTypeOf(value) ?: throw invalid()
+    private fun targetTypeOf(value: String): ReportTargetType = ModerationApiValues.targetTypeOf(value) ?: throw ValidationFailedException()
 
     private fun booleanOf(value: String): Boolean =
         when (value) {
             "true" -> true
             "false" -> false
-            else -> throw invalid()
+            else -> throw ValidationFailedException()
         }
 
     private fun conditionsOf(vararg conditions: Pair<String, String?>): Map<String, String> =
         conditions.mapNotNull { (name, value) -> value?.let { name to it } }.toMap()
 
-    private fun <T : Any> ok(body: T): ResponseEntity<T> =
-        ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(body)
-
-    private fun invalid() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
+    private fun <T : Any> ok(body: T): ResponseEntity<T> = ResponseEntity.ok().cacheControl(PRIVATE_NO_STORE).body(body)
 
     private companion object {
         const val REPORT_TARGETS_ROUTE = "report-targets"

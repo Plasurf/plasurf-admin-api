@@ -1,7 +1,6 @@
 package com.plasurf.adminapi.shared.page
 
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 
 /**
  * 커서 페이지의 크기. 근거: plasurf-docs design/api/README.md "페이지 조회", design/api/openapi/common.yaml Limit
@@ -25,11 +24,9 @@ value class PageLimit private constructor(
 
         /** @param raw 쿼리의 `limit` 원문. 없으면 기본값 */
         fun parse(raw: String?): PageLimit {
-            val value = if (raw == null) DEFAULT else raw.toIntOrNull() ?: throw invalid()
-            if (value !in MIN..MAX) throw invalid()
+            val value = if (raw == null) DEFAULT else raw.toIntOrNull() ?: throw ValidationFailedException()
+            if (value !in MIN..MAX) throw ValidationFailedException()
             return PageLimit(value)
         }
-
-        private fun invalid() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
     }
 }

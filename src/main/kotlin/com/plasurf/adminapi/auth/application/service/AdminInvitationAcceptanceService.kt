@@ -20,11 +20,10 @@ import com.plasurf.adminapi.auth.domain.LinkInvalidException
 import com.plasurf.adminapi.auth.domain.PasswordInvalidException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import com.plasurf.adminapi.shared.token.OneTimeToken
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 /**
  * 초대 링크 사전 확인과 초대 수락.
@@ -63,7 +62,7 @@ class AdminInvitationAcceptanceService(
             val found = invitationOf(command.token)
             links.lockAccounts(setOfNotNull(found.adminId, found.issuedBy))
             val link = usableInvitation(command.token)
-            val now = now()
+            val now = clock.nowInMicros()
             val revoked = links.acceptInvitation(link.adminId, link.tokenId, passwordHash, now)
             audit.record(
                 RecordAuditEventCommand(
@@ -80,7 +79,7 @@ class AdminInvitationAcceptanceService(
     private suspend fun usableInvitation(token: String): InvitationLinkState {
         val link = invitationOf(token)
         val issuerRoles = link.issuedBy?.let { links.activeRolesOf(it) }.orEmpty()
-        if (!InvitationLinkRules.usable(link, issuerRoles, now())) throw LinkInvalidException()
+        if (!InvitationLinkRules.usable(link, issuerRoles, clock.nowInMicros())) throw LinkInvalidException()
         return link
     }
 
@@ -89,6 +88,4 @@ class AdminInvitationAcceptanceService(
         if (!OneTimeToken.isWellFormed(token)) throw LinkInvalidException()
         return links.findInvitation(OneTimeToken.hashOf(token)) ?: throw LinkInvalidException()
     }
-
-    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 }

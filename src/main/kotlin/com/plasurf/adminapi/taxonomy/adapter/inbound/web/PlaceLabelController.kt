@@ -6,6 +6,7 @@ import com.plasurf.adminapi.shared.page.InvalidCursorException
 import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceLabelsQuery
@@ -14,7 +15,6 @@ import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceLabelPosition
 import com.plasurf.adminapi.taxonomy.application.port.inbound.UpdatePlaceLabelCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.UpdatePlaceLabelUseCase
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyCode
-import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -60,7 +60,7 @@ class PlaceLabelController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: CreatePlaceLabelRequest,
     ): ResponseEntity<PlaceLabelResponse> {
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
         val active = TaxonomyInput.active(request.active, errors)
@@ -77,7 +77,7 @@ class PlaceLabelController(
         @RequestBody request: UpdatePlaceLabelRequest,
     ): ResponseEntity<PlaceLabelResponse> {
         val code = TaxonomyInput.pathCode(labelCode)
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val active = TaxonomyInput.active(request.active, errors)
         errors.throwIfAny()
@@ -87,7 +87,7 @@ class PlaceLabelController(
     private fun <T : Any> respond(
         status: HttpStatus,
         body: T,
-    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate()).body(body)
+    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(PRIVATE_NO_STORE).body(body)
 
     private companion object {
         const val ROUTE = "place-labels"

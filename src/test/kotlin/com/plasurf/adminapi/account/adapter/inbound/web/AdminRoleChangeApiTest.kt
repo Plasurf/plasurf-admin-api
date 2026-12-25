@@ -28,7 +28,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 관리자 역할 부여·해제를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -50,11 +49,6 @@ class AdminRoleChangeApiTest {
     private fun superadmin() = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
 
     private fun noRole() = runBlocking { fixtures.createAdmin(activeRoles = emptySet()) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { fixtures.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
 
     private fun call(
         method: HttpMethod,
@@ -111,7 +105,7 @@ class AdminRoleChangeApiTest {
         val owner = runBlocking { fixtures.activeOwner() }
         val has = AdminRole.SUPERADMIN.name in activeRoles(owner.id)
         if (has != present) {
-            val token = sessionOf(owner.id)
+            val token = fixtures.sessionOf(owner.id)
             if (present) grant(owner.id, token).expectNoContent() else revoke(owner.id, token).expectNoContent()
         }
         return owner
@@ -123,7 +117,7 @@ class AdminRoleChangeApiTest {
         val actor = superadmin()
         val target = noRole()
 
-        grant(target.id, sessionOf(actor.id)).expectNoContent()
+        grant(target.id, fixtures.sessionOf(actor.id)).expectNoContent()
 
         val assignment = assignments(target.id).single()
         assertThat(assignment.roleCode).isEqualTo("SUPERADMIN")
@@ -143,7 +137,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("이미 가진 역할의 부여와 갖지 않은 역할의 해제는 바꾸지 않고 204이며 감사 이벤트를 남기지 않는다")
     fun unchangedRequestsLeaveNoTrace() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val holder = superadmin()
         val bare = noRole()
 
@@ -160,7 +154,7 @@ class AdminRoleChangeApiTest {
     @DisplayName("해제하면 해제자·시각을 남기고, 다시 부여하면 새 이력 행이 생긴다")
     fun revokeThenRegrant() {
         val actor = superadmin()
-        val token = sessionOf(actor.id)
+        val token = fixtures.sessionOf(actor.id)
         val target = superadmin()
 
         revoke(target.id, token).expectNoContent()
@@ -181,7 +175,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("해제로 관리자 관리 권한을 모두 잃으면 그 관리자가 발급한 미사용 초대 링크를 폐기하고 수를 감사 이벤트에 담는다")
     fun revokeDropsUnusedInvitationsOfIssuer() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val issuer = superadmin()
         val otherIssuer = superadmin()
         val t = Instant.parse("2026-12-10T00:00:00Z")
@@ -214,7 +208,7 @@ class AdminRoleChangeApiTest {
     @DisplayName("OWNER는 자신의 SUPERADMIN을 부여·해제할 수 있고, 해제해도 OWNER로 초대 권한이 남아 초대 링크를 유지한다")
     fun ownerChangesOwnSuperadmin() {
         val owner = ownerWithSuperadmin(present = false)
-        val token = sessionOf(owner.id)
+        val token = fixtures.sessionOf(owner.id)
         val invitee = runBlocking { fixtures.createAdmin(status = AdminAccountStatus.INVITED) }
         val t = Instant.parse("2026-12-11T00:00:00Z")
         val link = runBlocking { fixtures.createInvitationLink(invitee.id, t, t, t.plus(Duration.ofHours(24)), owner.id) }
@@ -236,7 +230,7 @@ class AdminRoleChangeApiTest {
         val owner = ownerWithSuperadmin(present = false)
         val target = superadmin()
 
-        revoke(target.id, sessionOf(owner.id)).expectNoContent()
+        revoke(target.id, fixtures.sessionOf(owner.id)).expectNoContent()
 
         assertThat(activeRoles(target.id)).isEmpty()
     }
@@ -246,7 +240,7 @@ class AdminRoleChangeApiTest {
     fun superadminCannotTouchOwnerOrItself() {
         val owner = ownerWithSuperadmin(present = true)
         val actor = superadmin()
-        val token = sessionOf(actor.id)
+        val token = fixtures.sessionOf(actor.id)
 
         revoke(owner.id, token).expectError(403, "FORBIDDEN")
         ownerWithSuperadmin(present = false)
@@ -261,10 +255,10 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("관리자 관리 권한이 없으면 대상이 있든 없든 403이고, 권한이 있으면 없는 대상은 404다")
     fun permissionBeforeExistence() {
-        val noRoleToken = sessionOf(noRole().id)
+        val noRoleToken = fixtures.sessionOf(noRole().id)
         val target = noRole()
         val missing = UUID.randomUUID()
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
 
         grant(target.id, noRoleToken).expectError(403, "FORBIDDEN")
         grant(missing, noRoleToken).expectError(403, "FORBIDDEN")
@@ -278,7 +272,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("OWNER를 포함해 SUPERADMIN이 아닌 roleCode와 UUID가 아닌 adminId는 400 VALIDATION_FAILED다")
     fun rejectsInvalidPath() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val target = noRole()
 
         listOf("OWNER", "superadmin", "UNKNOWN").forEach { code ->
@@ -293,7 +287,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("Origin이 없거나 다르면 403이고 역할을 바꾸지 않는다")
     fun requiresAllowedOrigin() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val target = noRole()
 
         call(HttpMethod.PUT, "/api/v1/admins/${target.id}/roles/SUPERADMIN", token, origin = null).expectError(403, "FORBIDDEN")
@@ -307,10 +301,10 @@ class AdminRoleChangeApiTest {
     @DisplayName("해제한 역할은 대상의 다음 요청 권한 판정에 바로 적용된다")
     fun revokeAppliesToNextRequest() {
         val target = superadmin()
-        val targetToken = sessionOf(target.id)
+        val targetToken = fixtures.sessionOf(target.id)
         call(HttpMethod.GET, "/api/v1/admins/${target.id}", targetToken).expectStatus().isOk
 
-        revoke(target.id, sessionOf(superadmin().id)).expectNoContent()
+        revoke(target.id, fixtures.sessionOf(superadmin().id)).expectNoContent()
 
         call(HttpMethod.GET, "/api/v1/admins/${target.id}", targetToken).expectError(403, "FORBIDDEN")
     }
@@ -319,7 +313,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("같은 대상에 동시에 같은 역할을 부여하면 이력 행과 감사 이벤트는 하나다")
     fun concurrentGrantsAreSerialized() {
-        val tokens = List(4) { sessionOf(superadmin().id) }
+        val tokens = List(4) { fixtures.sessionOf(superadmin().id) }
         val target = noRole()
 
         runBlocking(Dispatchers.IO) {
@@ -334,7 +328,7 @@ class AdminRoleChangeApiTest {
     @Test
     @DisplayName("다른 트랜잭션이 대상 계정 행을 잠그고 있으면 부여 요청은 기다렸다가 커밋된 최신 역할로 판정한다")
     fun waitsForAccountLock() {
-        val token = sessionOf(superadmin().id)
+        val token = fixtures.sessionOf(superadmin().id)
         val target = noRole()
 
         runBlocking {

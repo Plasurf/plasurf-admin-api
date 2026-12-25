@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.shared.error.web
 
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import org.springframework.http.HttpStatus
 
 /**
@@ -15,7 +16,7 @@ enum class CommonError(
 ) {
     // plasurf-docs design/api/README.md "오류와 재시도", openapi/common.yaml InvalidRequest.
     // JSON 해석 실패·필수 값 누락·타입 불일치는 fieldErrors를 생략한다(같은 절). 필드 코드는 기능 검증에서만 보낸다.
-    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "입력값을 확인해 주세요."),
+    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, ValidationFailedException.CODE, ValidationFailedException.MESSAGE),
 
     // plasurf-docs design/api/admin.md "관리자 세션 응답 형식", openapi/admin/components.yaml AdminSessionUnavailable.
     SESSION_UNAVAILABLE(HttpStatus.UNAUTHORIZED, "SESSION_UNAVAILABLE", "관리자 로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요."),

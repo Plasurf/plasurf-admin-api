@@ -3,6 +3,7 @@ package com.plasurf.adminapi.taxonomy.application.service
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.page.PageSlice
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceCategoriesQuery
@@ -19,8 +20,6 @@ import com.plasurf.adminapi.taxonomy.domain.TaxonomyNotFoundException
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyUsage
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -65,7 +64,7 @@ class PlaceCategoryService(
                 active = command.active,
             )
         transactions.inTransaction {
-            if (!categories.insert(category, now())) throw TaxonomyCodeDuplicateException()
+            if (!categories.insert(category, clock.nowInMicros())) throw TaxonomyCodeDuplicateException()
         }
         // 방금 만든 카테고리라 연결된 장소가 없다.
         return resultOf(category, TaxonomyUsage.NONE)
@@ -88,12 +87,10 @@ class PlaceCategoryService(
                     sortOrder = command.sortOrder ?: current.sortOrder,
                     active = command.active ?: current.active,
                 )
-            if (updated != current) categories.update(updated, now())
+            if (updated != current) categories.update(updated, clock.nowInMicros())
             resultOf(updated, categories.usageOf(listOf(updated.id))[updated.id] ?: TaxonomyUsage.NONE)
         }
     }
-
-    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 
     private fun resultOf(
         category: PlaceCategory,

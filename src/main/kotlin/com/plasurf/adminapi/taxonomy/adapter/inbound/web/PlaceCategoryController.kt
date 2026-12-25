@@ -6,6 +6,7 @@ import com.plasurf.adminapi.shared.page.InvalidCursorException
 import com.plasurf.adminapi.shared.page.PageLimit
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
+import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceCategoryUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceCategoriesQuery
@@ -14,7 +15,6 @@ import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceCategoryPosit
 import com.plasurf.adminapi.taxonomy.application.port.inbound.UpdatePlaceCategoryCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.UpdatePlaceCategoryUseCase
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyCode
-import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -61,7 +61,7 @@ class PlaceCategoryController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: CreatePlaceCategoryRequest,
     ): ResponseEntity<PlaceCategoryResponse> {
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
@@ -89,7 +89,7 @@ class PlaceCategoryController(
         @RequestBody request: UpdatePlaceCategoryRequest,
     ): ResponseEntity<PlaceCategoryResponse> {
         val code = TaxonomyInput.pathCode(categoryCode)
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
         val active = TaxonomyInput.active(request.active, errors)
@@ -102,7 +102,7 @@ class PlaceCategoryController(
     private fun <T : Any> respond(
         status: HttpStatus,
         body: T,
-    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate()).body(body)
+    ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(PRIVATE_NO_STORE).body(body)
 
     private companion object {
         const val ROUTE = "place-categories"

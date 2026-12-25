@@ -8,6 +8,7 @@ import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import com.plasurf.adminapi.moderation.domain.SnapshotContent
 import com.plasurf.adminapi.moderation.domain.SnapshotPhoto
+import com.plasurf.adminapi.shared.input.canonicalUuidOf
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -125,9 +126,8 @@ internal object SnapshotPayload {
         fun textOrNull(name: String): String? = field(name).takeUnless { it.isNull }?.let { text(name) }
 
         fun uuid(name: String): UUID {
-            val value = text(name)
-            val parsed = runCatching { UUID.fromString(value) }.getOrNull()
-            expect(parsed != null && parsed.toString() == value.lowercase(), name)
+            val parsed = canonicalUuidOf(text(name))
+            expect(parsed != null, name)
             return parsed!!
         }
 

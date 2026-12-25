@@ -76,9 +76,10 @@
 ## 시각
 
 - 현재 시각은 주입한 `java.time.Clock`에서 읽는다(`Instant.now(clock)` 등). `Instant.now()`, `LocalDateTime.now()` 같은 인자 없는 호출과 `System.currentTimeMillis()`를 쓰지 않는다. 만료 규칙을 테스트에서 경계값으로 검증하기 위해서다.
+- DB에 저장하거나 저장한 값과 함께 내보낼 시각은 `shared/time`의 `clock.nowInMicros()`로 읽는다. `timestamptz`의 정밀도와 맞춰 저장 전후의 값이 같다. 조회 조건으로만 쓰는 시각은 `Instant.now(clock)`이어도 된다.
 - `Clock` 빈은 `config/ClockConfig.kt`의 `Clock.systemUTC()` 하나다. 다른 곳에서 시스템 시계를 만들지 않는다.
 - 테스트는 고정 시각 `Clock`(`Clock.fixed(...)`)을 생성자로 넘기거나 빈을 바꿔 쓴다.
-- 위 규칙은 `ArchitectureTest`가 검사한다.
+- `ArchitectureTest`는 인자 없는 `now()`·`System.currentTimeMillis()` 호출과 `ClockConfig` 밖의 시스템 시계 생성을 검사한다. `nowInMicros()`를 썼는지는 검사하지 않으므로 리뷰에서 본다.
 
 ## 입력 검증
 
@@ -97,7 +98,8 @@
 - 문자열 입력(비밀번호·이메일 포함)은 정리하기 전에 `hasUnstorableCharacter`로 검사하고, 걸리면 바꾸거나 지우지 않고 입력 오류로 응답한다. 기본은 `400 VALIDATION_FAILED`이고 계약이 다른 코드를 정하면 그 코드를 쓴다(plasurf-docs `policies/product-policy.md` "공통 입력 기준"). 이모지 같은 보충 평면 문자는 허용한다.
 - 정규화한 값을 저장하고, 정규화한 값으로 길이를 검사한다. 필드별 한도와 오류 코드(`TOO_LONG`, `REQUIRED` 등)는 각 기능이 계약 값으로 정한다.
 - 문자열 필드에는 JSON 문자열만 받는다. 숫자·불리언을 문자열로 바꿔 주는 Jackson 기본 동작은 `config/JacksonConfig.kt`가 전역으로 끈다. 필드마다 따로 걸지 않는다.
-- 필수 값 누락과 타입 오류는 `400 VALIDATION_FAILED`, 업무 규칙 위반은 API별 오류 코드(예: `MODERATION_INVALID`)를 쓴다.
+- 필수 값 누락과 타입 오류는 `400 VALIDATION_FAILED`, 업무 규칙 위반은 API별 오류 코드(예: `MODERATION_INVALID`)를 쓴다. `VALIDATION_FAILED`는 `ValidationFailedException`으로 던진다.
+- 필드별 오류 코드가 있는 요청 본문은 `JsonNode`로 받아 `shared/input/web/RequestBodyErrors`로 읽는다. 형식 오류가 값 오류보다 먼저라는 규칙을 여기서 한 번만 정한다([요청 형식과 필드 값 검증](../plasurf-docs/design/api/README.md#요청-형식과-필드-값-검증)).
 
 ## 오류 응답
 

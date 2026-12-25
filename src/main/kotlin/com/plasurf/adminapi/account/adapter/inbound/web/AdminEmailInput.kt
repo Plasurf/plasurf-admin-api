@@ -1,7 +1,6 @@
 package com.plasurf.adminapi.account.adapter.inbound.web
 
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import jakarta.validation.Validator
 import jakarta.validation.constraints.Email
@@ -18,13 +17,15 @@ class AdminEmailInput(
     private val validator: Validator,
 ) {
     fun normalize(raw: String): String {
-        if (InputNormalization.hasUnstorableCharacter(raw)) throw invalid()
+        if (InputNormalization.hasUnstorableCharacter(raw)) throw ValidationFailedException()
         val email = InputNormalization.email(raw)
-        if (email.isEmpty() || validator.validateValue(EmailHolder::class.java, "email", email).isNotEmpty()) throw invalid()
+        if (email.isEmpty() ||
+            validator.validateValue(EmailHolder::class.java, "email", email).isNotEmpty()
+        ) {
+            throw ValidationFailedException()
+        }
         return email
     }
-
-    private fun invalid() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
 
     /** `@Email` 검사를 값 하나에 쓰려고 둔 그릇이다. */
     private class EmailHolder(

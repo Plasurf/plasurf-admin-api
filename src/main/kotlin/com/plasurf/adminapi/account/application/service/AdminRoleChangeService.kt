@@ -16,10 +16,10 @@ import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.auth.AdminPermissionDeniedException
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -78,7 +78,7 @@ class AdminRoleChangeService(
             if (command.adminId !in existing) throw AdminAccountNotFoundException()
             val targetAssignments = assignments[command.adminId].orEmpty()
             AdminRoleChangeRules.requireAllowed(actorId, actorRoles, command.adminId, targetAssignments.keys, command.role, change)
-            apply(targetAssignments, Instant.now(clock).truncatedTo(ChronoUnit.MICROS))
+            apply(targetAssignments, clock.nowInMicros())
         }
     }
 

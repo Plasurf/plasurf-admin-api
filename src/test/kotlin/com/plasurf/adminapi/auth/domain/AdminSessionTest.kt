@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
+import java.util.HexFormat
 import java.util.UUID
 
 // plasurf-docs design/authentication.md "관리자 인증과 접근 복구", design/api/admin.md "관리자 세션 응답 형식"
@@ -96,5 +97,16 @@ class AdminSessionTest {
         assertThat(first.value).isNotEqualTo(second.value)
         assertThat(first.hash).isEqualTo(AdminSessionToken.hashOf(first.value))
         assertThat(first.toString()).doesNotContain(first.value)
+    }
+
+    @Test
+    @DisplayName("이미 발급한 세션 토큰의 해시는 바뀌지 않는다")
+    fun keepsStoredHashFormat() {
+        // 값은 `printf '<토큰>' | shasum -a 256`으로 따로 계산했다. 바뀌면 이미 저장된 로그인 세션을 찾지 못한다.
+        val token = "plasurf-fixed-token-for-hash-compat-0123456"
+
+        assertThat(AdminSessionToken.isWellFormed(token)).isTrue()
+        assertThat(HexFormat.of().formatHex(AdminSessionToken.hashOf(token)))
+            .isEqualTo("321e643527b7e14ce55c96a2aaf16f61249de6937cd30fbe45058a1154f00041")
     }
 }

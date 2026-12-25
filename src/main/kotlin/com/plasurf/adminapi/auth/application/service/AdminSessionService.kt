@@ -8,10 +8,9 @@ import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Service
@@ -26,7 +25,7 @@ class AdminSessionService(
         if (!AdminSessionToken.isWellFormed(sessionToken)) return null
         val tokenHash = AdminSessionToken.hashOf(sessionToken)
         return transactions.inTransaction {
-            val now = now()
+            val now = clock.nowInMicros()
             val session = sessions.loadByTokenHash(tokenHash)?.takeIf { it.isUsableAt(now) } ?: return@inTransaction null
             val account =
                 accounts.loadWithCurrentRoles(session.adminId)?.takeIf { it.status == AdminAccountStatus.ACTIVE }
@@ -45,9 +44,6 @@ class AdminSessionService(
     }
 
     override suspend fun signOut(sessionId: UUID) {
-        transactions.inTransaction { sessions.revoke(sessionId, now()) }
+        transactions.inTransaction { sessions.revoke(sessionId, clock.nowInMicros()) }
     }
-
-    // PostgreSQL timestamptz는 마이크로초까지 저장한다. 응답의 expiresAt과 저장된 값이 어긋나지 않게 미리 자른다.
-    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 }

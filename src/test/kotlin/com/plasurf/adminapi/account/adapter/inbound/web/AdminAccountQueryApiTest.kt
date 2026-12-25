@@ -22,7 +22,6 @@ import java.net.URI
 import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 관리자 목록·상세·역할 이력 조회를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -42,12 +41,7 @@ class AdminAccountQueryApiTest {
 
     /** 관리자 관리 권한이 있는 조회자와 그 세션 토큰. */
     private val manager by lazy { runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
-    private val managerToken by lazy { sessionOf(manager.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { fixtures.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
-    }
+    private val managerToken by lazy { fixtures.sessionOf(manager.id) }
 
     private fun get(
         uri: String,
@@ -284,7 +278,7 @@ class AdminAccountQueryApiTest {
     @DisplayName("관리자 관리 권한이 없으면 대상이 있든 없든 세 조회 모두 403 FORBIDDEN이다")
     fun withoutPermissionIsForbidden() {
         val noRole = runBlocking { fixtures.createAdmin(activeRoles = emptySet()) }
-        val token = sessionOf(noRole.id)
+        val token = fixtures.sessionOf(noRole.id)
 
         listOf(
             "/api/v1/admins",
@@ -299,7 +293,7 @@ class AdminAccountQueryApiTest {
     @DisplayName("limit·email·경로 형식이 틀리면 VALIDATION_FAILED이고, 잘못되거나 다른 범위의 커서는 INVALID_CURSOR다")
     fun rejectsInvalidPageInput() {
         val other = runBlocking { fixtures.createAdmin() }
-        val otherToken = sessionOf(other.id)
+        val otherToken = fixtures.sessionOf(other.id)
         val target = runBlocking { fixtures.createAdmin() }
         runBlocking {
             repeat(2) {

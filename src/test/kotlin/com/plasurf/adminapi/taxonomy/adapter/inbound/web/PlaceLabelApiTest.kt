@@ -18,10 +18,6 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.time.Duration
-import java.time.Instant
-import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 // 레이블 목록·등록·수정을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "레이블 목록 조회", "레이블 등록", "레이블 수정", "분류 코드 형식과 오류",
@@ -41,11 +37,10 @@ class PlaceLabelApiTest {
     private val taxonomy by lazy { TaxonomyFixtures(database) }
     private val api by lazy { TaxonomyApiClient(port, jsonMapper) }
 
-    private val superadminToken by lazy { sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id) }
-
-    private fun sessionOf(adminId: UUID): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        return runBlocking { admins.createSession(adminId, now, now.plus(Duration.ofMinutes(30)), now.plus(Duration.ofHours(8))).token }
+    private val superadminToken by lazy {
+        admins.sessionOf(
+            runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id,
+        )
     }
 
     private fun create(body: String) = api.success(201, HttpMethod.POST, "/api/v1/place-labels", superadminToken, body)
@@ -222,7 +217,7 @@ class PlaceLabelApiTest {
     fun rejectsWithoutPermissionOrOrigin() {
         val existing = uniqueCode()
         runBlocking { taxonomy.createLabel(code = existing, name = "주차") }
-        val noRole = sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
+        val noRole = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = emptySet()) }.id)
         val newCode = uniqueCode()
 
         api.error(403, "FORBIDDEN", HttpMethod.GET, "/api/v1/place-labels", noRole)
@@ -249,7 +244,7 @@ class PlaceLabelApiTest {
         runBlocking { repeat(2) { taxonomy.createCategory() } }
         val cursor = api.success(200, HttpMethod.GET, "/api/v1/place-labels?limit=1", superadminToken)["nextCursor"].asString()
         val categoryCursor = api.success(200, HttpMethod.GET, "/api/v1/place-categories?limit=1", superadminToken)["nextCursor"].asString()
-        val otherToken = sessionOf(runBlocking { admins.createAdmin() }.id)
+        val otherToken = admins.sessionOf(runBlocking { admins.createAdmin() }.id)
 
         listOf("0", "101").forEach { limit ->
             api.error(400, "VALIDATION_FAILED", HttpMethod.GET, "/api/v1/place-labels?limit=$limit", superadminToken)

@@ -6,6 +6,7 @@ import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.InvitationAttempt
 import com.plasurf.adminapi.account.domain.InvitationDelivery
 import com.plasurf.adminapi.account.domain.InvitationDeliveryStatus
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import kotlinx.coroutines.flow.firstOrNull
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -19,8 +20,6 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -44,8 +43,8 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
                 it[AccountAdminsTable.email] = email
                 it[AccountAdminsTable.passwordHash] = passwordHash
                 it[status] = AdminAccountStatus.INVITED.name
-                it[createdAt] = at.utc()
-                it[updatedAt] = at.utc()
+                it[createdAt] = at.toUtcOffset()
+                it[updatedAt] = at.toUtcOffset()
             }.insertedCount == 1
 
     override suspend fun targetOf(adminId: UUID): InvitationTarget? =
@@ -70,20 +69,20 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
                 AccountTokensTable.activatedAt.isNull() and
                 AccountTokensTable.consumedAt.isNull() and
                 AccountTokensTable.revokedAt.isNull()
-        }) { it[revokedAt] = at.utc() }
+        }) { it[revokedAt] = at.toUtcOffset() }
         AccountTokensTable.insert {
             it[id] = attemptId
             it[adminAccountId] = adminId
             it[purpose] = INVITATION
             it[AccountTokensTable.tokenHash] = tokenHash
             it[issuedByAdminId] = issuedBy
-            it[issuedAt] = at.utc()
+            it[issuedAt] = at.toUtcOffset()
         }
         AccountAdminsTable.update({ AccountAdminsTable.id eq adminId }) {
             it[lastInvitationTokenId] = attemptId
             it[invitationDeliveryStatus] = InvitationDeliveryStatus.PENDING.name
-            it[invitationDeliveryUpdatedAt] = at.utc()
-            it[updatedAt] = at.utc()
+            it[invitationDeliveryUpdatedAt] = at.toUtcOffset()
+            it[updatedAt] = at.toUtcOffset()
         }
     }
 
@@ -132,7 +131,7 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
                 AccountTokensTable.activatedAt.isNotNull() and
                 AccountTokensTable.consumedAt.isNull() and
                 AccountTokensTable.revokedAt.isNull()
-        }) { it[revokedAt] = at.utc() }
+        }) { it[revokedAt] = at.toUtcOffset() }
         val activated =
             AccountTokensTable.update({
                 (AccountTokensTable.id eq attemptId) and
@@ -140,8 +139,8 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
                     AccountTokensTable.consumedAt.isNull() and
                     AccountTokensTable.revokedAt.isNull()
             }) {
-                it[activatedAt] = at.utc()
-                it[AccountTokensTable.expiresAt] = expiresAt.utc()
+                it[activatedAt] = at.toUtcOffset()
+                it[AccountTokensTable.expiresAt] = expiresAt.toUtcOffset()
             }
         // 계정 행을 잠근 채 폐기되지 않은 것을 확인한 시도다. 어긋나면 커밋하지 않고 실패한다.
         check(activated == 1) { "초대 시도 $attemptId 를 활성화하지 못함" }
@@ -154,12 +153,10 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
     ) {
         AccountAdminsTable.update({ AccountAdminsTable.id eq adminId }) {
             it[invitationDeliveryStatus] = status.name
-            it[invitationDeliveryUpdatedAt] = at.utc()
-            it[updatedAt] = at.utc()
+            it[invitationDeliveryUpdatedAt] = at.toUtcOffset()
+            it[updatedAt] = at.toUtcOffset()
         }
     }
-
-    private fun Instant.utc(): OffsetDateTime = atOffset(ZoneOffset.UTC)
 
     private companion object {
         const val INVITATION = "INVITATION"
