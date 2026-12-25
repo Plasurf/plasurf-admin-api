@@ -166,8 +166,8 @@ class ResendMailTransportTest {
                     it.getInputStream().read(ByteArray(64 * 1024))
                     it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"id\":".toByteArray())
                     it.getOutputStream().flush()
-                    // 클라이언트가 연결을 닫아야 돌아온다.
-                    runCatching { it.getInputStream().read() }
+                    // 요청이 나뉘어 와도 남은 바이트를 종료로 보지 않게, 연결이 끝나거나(EOF) 재설정될 때까지 읽는다.
+                    runCatching { it.getInputStream().readAllBytes() }
                     clientClosed.countDown()
                 }
             }
