@@ -70,7 +70,7 @@ set -a; source .env; set +a     # 셸을 새로 열 때마다
 - 앱을 IDE·Gradle로 직접 실행할 때는 Mailpit만 띄운다. `.env.example`의 메일 설정이 SMTP `127.0.0.1:1025`로 보낸다.
 
 ```sh
-cd plasurf-infra/local && docker compose up -d mailpit
+(cd plasurf-infra/local && docker compose up -d mailpit)
 ```
 
 `plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`나 `ADMIN_PASSWORD_RESET_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 빠진 키를 다른 키와 다른 32바이트 이상 값으로 더한다.
