@@ -57,7 +57,7 @@ docker compose --profile admin down        # 중지 (데이터 유지). 데이�
 DB만 Compose로 띄우고 앱은 직접 실행할 때는 `.env`에 환경 변수를 채운다. 앱이 `.env`를 자동으로 읽지 않으므로 셸에서 불러온다.
 
 ```sh
-cp .env.example .env            # 처음 한 번. 빈 값을 채운다
+cp .env.example .env            # 처음 한 번. 빈 값을 채운다. 특수 문자가 있으면 작은따옴표로 감싼다
 set -a; source .env; set +a     # 셸을 새로 열 때마다
 ./gradlew bootRun
 ```
