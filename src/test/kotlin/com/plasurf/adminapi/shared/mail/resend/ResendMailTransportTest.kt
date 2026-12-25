@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.time.measureTimedValue
 
 // Resend 접수 판정. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송"
 @ExtendWith(OutputCaptureExtension::class)
@@ -122,6 +123,37 @@ class ResendMailTransportTest {
     }
 
     @Test
+    @DisplayName("본문이 끊기거나 오지 않아도 4xx는 실패로 확정하고, 성공 응답은 접수 미확인이다")
+    fun classifiesIncompleteBody() {
+        listOf(
+            Triple(429, true, MailDeliveryStatus.FAILED),
+            Triple(429, false, MailDeliveryStatus.FAILED),
+            Triple(200, true, MailDeliveryStatus.UNKNOWN),
+        ).forEach { (code, disconnect, expected) ->
+            ServerSocket(0, 1, loopback).use { socket ->
+                val finished = CountDownLatch(1)
+                thread(isDaemon = true) {
+                    runCatching {
+                        socket.accept().use {
+                            it.getInputStream().read(ByteArray(64 * 1024))
+                            it.getOutputStream().write("HTTP/1.1 $code X\r\nContent-Length: 100\r\n\r\n{\"id\":".toByteArray())
+                            it.getOutputStream().flush()
+                            // 끊지 않는 경우에는 판정이 끝날 때까지 본문을 마저 보내지 않고 기다린다.
+                            if (!disconnect) finished.await(10, TimeUnit.SECONDS)
+                        }
+                    }
+                }
+
+                val (status, took) = measureTimedValue { transport(socket.localPort).send(message) }
+                finished.countDown()
+
+                assertThat(status).`as`("$code disconnect=$disconnect").isEqualTo(expected)
+                assertThat(took.inWholeMilliseconds).`as`("$code disconnect=$disconnect").isLessThan(4_000)
+            }
+        }
+    }
+
+    @Test
     @DisplayName("연결하지 못하면 실패다")
     fun connectionRefusedIsFailed() {
         val closedPort = ServerSocket(0, 1, loopback).use { it.localPort }
@@ -159,15 +191,13 @@ class ResendMailTransportTest {
     }
 
     @Test
-    @DisplayName("로그에는 상태 코드와 오류 이름만 남기고, 받는 주소·링크·키·오류 메시지는 남기지 않는다")
+    @DisplayName("로그에는 상태 코드만 남기고, 받는 주소·링크·키·오류 응답의 내용은 남기지 않는다")
     fun logsNoPersonalData(output: CapturedOutput) {
         answer = { it.reply(403, """{"name":"validation_error","message":"only to ${message.to}"}""") }
         transport().send(message)
-        answer = { it.reply(422, """{"name":"${message.to}"}""") }
-        transport().send(message)
 
-        assertThat(output.all).contains("http=403, error=validation_error").contains("http=422, error=-")
-        assertThat(output.all).doesNotContain(message.to, LINK, API_KEY, "only to")
+        assertThat(output.all).contains("status=FAILED, http=403")
+        assertThat(output.all).doesNotContain(message.to, LINK, API_KEY, "validation_error", "only to")
     }
 
     private fun transport(

@@ -5,9 +5,9 @@ import com.plasurf.adminapi.shared.mail.MailMessage
 import com.plasurf.adminapi.shared.mail.MailTransport
 import org.slf4j.LoggerFactory
 import tools.jackson.core.JacksonException
-import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.io.IOException
+import java.io.InputStream
 import java.net.ConnectException
 import java.net.URI
 import java.net.http.HttpClient
@@ -22,7 +22,7 @@ import javax.net.ssl.SSLHandshakeException
  *
  * - 자동으로 다시 보내지 않는다. 접수 미확인인 메일을 다시 보내면 링크가 두 번 나갈 수 있다.
  * - 리다이렉트를 따라가지 않는다. API 키와 일회용 링크가 다른 주소로 나가지 않게 한다.
- * - 오류 응답의 `message`에는 이메일 주소가 들어 있을 수 있어 상태 코드와 오류 이름만 로그에 남긴다
+ * - 오류 응답의 본문에는 이메일 주소가 들어 있을 수 있어 읽지 않고, 상태 코드만 로그에 남긴다
  *   (plasurf-docs infrastructure/operations.md "로그").
  * - 열람·클릭 추적은 요청이 아니라 Resend 도메인 설정에서 끈다.
  *
@@ -53,23 +53,25 @@ class ResendMailTransport(
      * 근거: plasurf-docs design/authentication.md "이메일 확인과 발송"
      */
     override fun send(message: MailMessage): MailDeliveryStatus {
+        // 본문을 기다리지 않고 헤더만 받으면 돌아온다. 거절이 확인됐는데 본문이 끊겨 접수 미확인이 되지 않게 한다.
         val response =
             try {
-                http.send(requestOf(message), HttpResponse.BodyHandlers.ofByteArray())
+                http.send(requestOf(message), HttpResponse.BodyHandlers.ofInputStream())
             } catch (e: IOException) {
                 val status = if (neverSent(e)) MailDeliveryStatus.FAILED else MailDeliveryStatus.UNKNOWN
                 log.warn("Resend 응답을 받지 못했다: status={}, cause={}", status, e.javaClass.name)
                 return status
             }
-        val body = parse(response.body())
         val status =
-            when (response.statusCode()) {
-                in 200..299 -> if (body.text("id") != null) MailDeliveryStatus.ACCEPTED else MailDeliveryStatus.UNKNOWN
-                in 400..499 -> MailDeliveryStatus.FAILED
-                else -> MailDeliveryStatus.UNKNOWN
+            response.body().use { body ->
+                when (response.statusCode()) {
+                    in 200..299 -> if (hasEmailId(body)) MailDeliveryStatus.ACCEPTED else MailDeliveryStatus.UNKNOWN
+                    in 400..499 -> MailDeliveryStatus.FAILED
+                    else -> MailDeliveryStatus.UNKNOWN
+                }
             }
         if (status != MailDeliveryStatus.ACCEPTED) {
-            log.warn("Resend가 접수를 확인해 주지 않았다: status={}, http={}, error={}", status, response.statusCode(), errorName(body))
+            log.warn("Resend가 접수를 확인해 주지 않았다: status={}, http={}", status, response.statusCode())
         }
         return status
     }
@@ -94,28 +96,20 @@ class ResendMailTransport(
 
     private companion object {
         val ENDPOINT: URI = URI.create("https://api.resend.com/emails")
-        val ERROR_NAME = Regex("[a-z0-9_]{1,64}")
         val log = LoggerFactory.getLogger(ResendMailTransport::class.java)
         val json: JsonMapper = JsonMapper.builder().build()
 
         /** 연결이나 TLS 협상에서 끝나 요청을 넘기지 않은 것이 확실한 경우. */
         fun neverSent(e: IOException) = e is ConnectException || e is HttpConnectTimeoutException || e is SSLHandshakeException
 
-        fun parse(body: ByteArray): JsonNode? =
+        fun hasEmailId(body: InputStream): Boolean =
             try {
-                json.readTree(body)
+                val id = json.readTree(body.readBytes())?.get("id")
+                id != null && id.isString && id.stringValue().isNotBlank()
+            } catch (e: IOException) {
+                false
             } catch (e: JacksonException) {
-                null
+                false
             }
-
-        fun JsonNode?.text(field: String): String? =
-            this
-                ?.get(field)
-                ?.takeIf { it.isString }
-                ?.stringValue()
-                ?.takeIf { it.isNotBlank() }
-
-        /** 정해진 오류 이름 모양일 때만 돌려준다. 다른 내용이 로그에 섞이지 않게 한다. */
-        fun errorName(body: JsonNode?): String = body.text("name")?.takeIf(ERROR_NAME::matches) ?: "-"
     }
 }
