@@ -49,7 +49,7 @@ class TaxonomyFixtures {
     suspend fun createLabel(
         code: String = uniqueCode(),
         name: String = "레이블",
-        type: String? = "amenity",
+        type: String = "amenity",
         active: Boolean = true,
     ): UUID {
         val id = UUID.randomUUID()
@@ -154,7 +154,7 @@ class TaxonomyFixtures {
     data class StoredLabel(
         val name: String,
         val description: String?,
-        val type: String?,
+        val type: String,
         val active: Boolean,
         val createdAt: Instant,
         val updatedAt: Instant,
@@ -178,7 +178,7 @@ class TaxonomyFixtures {
         val code = text("code")
         val name = text("name")
         val description = text("description").nullable()
-        val type = text("type").nullable()
+        val type = text("type")
         val active = bool("active")
         val createdAt = timestampWithTimeZone("created_at")
         val updatedAt = timestampWithTimeZone("updated_at")

@@ -27,7 +27,7 @@ data class PlaceLabel(
     val code: String,
     val name: String,
     val description: String?,
-    val type: String?,
+    val type: String,
     val active: Boolean,
 )
 

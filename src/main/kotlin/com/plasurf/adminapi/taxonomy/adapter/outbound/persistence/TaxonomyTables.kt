@@ -9,7 +9,7 @@ import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
-// plasurf-infra migrations V2(테이블), V7(외래 키), V8(제약), V11(설명·타입)과 같은 정의. 이 저장소는 스키마를 바꾸지 않는다 (ADR 0006).
+// plasurf-infra migrations V2(테이블), V7(외래 키), V8(제약), V11(설명·타입), V18(타입 필수)과 같은 정의. 이 저장소는 스키마를 바꾸지 않는다 (ADR 0006).
 // 장소 쪽(place 도메인)도 같은 테이블을 쓰게 되겠지만 목적이 달라 정의를 나누지 않고 각자 둔다. 쓰는 열만 정의한다.
 
 internal object PlaceCategoriesTable : Table("place_categories") {
@@ -39,7 +39,7 @@ internal object PlaceLabelsTable : Table("place_labels") {
     val code = text("code")
     val name = text("name")
     val description = text("description").nullable()
-    val type = text("type").nullable()
+    val type = text("type")
     val active = bool("active")
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
