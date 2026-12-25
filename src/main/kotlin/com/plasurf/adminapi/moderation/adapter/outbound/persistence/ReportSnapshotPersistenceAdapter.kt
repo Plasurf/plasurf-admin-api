@@ -20,8 +20,7 @@ import java.util.UUID
  * 신고 증빙 읽기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다.
  * 근거: plasurf-docs design/data-model.md `report_snapshots`, design/api/admin.md "신고 증빙 조회", "신고와 조치의 보관 기한"
  *
- * CONTRACT-GAP(#69): `payload` 형식이 계약에 없어 제안한 schemaVersion 1(`{ schemaVersion, content, photos }`)로 읽는다.
- * 보관 중인 신고(#48 판정)가 하나도 참조하지 않는 증빙은 없는 것으로 본다(`404`).
+ * 보관 중인 신고가 하나도 참조하지 않는 증빙은 없는 것으로 본다(`404`).
  */
 @Component
 class ReportSnapshotPersistenceAdapter : LoadReportSnapshotsPort {
@@ -58,7 +57,9 @@ class ReportSnapshotPersistenceAdapter : LoadReportSnapshotsPort {
 }
 
 /**
- * `report_snapshots.payload` schemaVersion 1 해석. 형식이 맞지 않으면 계약에 없는 값을 응답에 넣지 않으려고 서버 오류로 끝낸다.
+ * `report_snapshots.payload` schemaVersion 1 해석. 근거: plasurf-docs design/data-model.md "증빙 payload v1"
+ *
+ * 회원 API가 쓰는 값이라 형식이 맞지 않으면 계약에 없는 값을 응답에 넣지 않으려고 서버 오류로 끝낸다.
  * 오류 메시지에는 증빙 ID와 필드 이름만 넣고 값(신고 증빙 원문)은 넣지 않는다.
  */
 internal object SnapshotPayload {
@@ -75,6 +76,8 @@ internal object SnapshotPayload {
         }
         val content = fields.child("content")
         val photos = fields.array("photos").map { fields.at(it).photo() }
+        // 프로필에는 당시 프로필 사진을 최대 한 장 담는다.
+        fields.expect(type != ReportTargetType.PROFILE || photos.size <= 1, "photos")
         return contentOf(type, content) to photos
     }
 

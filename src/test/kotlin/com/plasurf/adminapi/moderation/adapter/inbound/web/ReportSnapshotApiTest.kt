@@ -25,7 +25,7 @@ import java.util.UUID
 
 // 신고 증빙 조회를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "신고 증빙 조회", "신고와 증빙 응답 형식", "신고와 조치의 보관 기한",
-// design/data-model.md report_snapshots, CONTRACT-GAP(#69)
+// design/data-model.md "증빙 payload v1"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReportSnapshotApiTest {
     @LocalServerPort

@@ -43,8 +43,7 @@ data class ReportSnapshotResponse(
     ) : ContentView
 
     /**
-     * CONTRACT-GAP(#69): 관리자 증빙 사진의 `accessPath` 기준 주소가 계약에 없어, 임시로 회원 API의 `MediaRef.accessPath`처럼 API 기본
-     * 주소(`/api/v1`) 뒤에 붙는 경로로 둔다. 근거: plasurf-docs design/api/places-and-records.md "파일 전송과 열람 순서"
+     * @property accessPath 관리 API 기본 주소(`/api/v1`까지 포함) 뒤에 붙는 경로. 근거: plasurf-docs design/api/admin.md "신고 증빙 조회"
      */
     data class PhotoView(
         val id: UUID,
