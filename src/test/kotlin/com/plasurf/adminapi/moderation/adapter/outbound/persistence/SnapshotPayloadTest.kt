@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
-// CONTRACT-GAP(#69) 제안 형식 schemaVersion 1의 해석. OpenAPI ReportSnapshot의 rating(1~5, 0.5 단위)
+// plasurf-docs design/data-model.md "증빙 payload v1"의 해석
 class SnapshotPayloadTest {
     private val mapper = JsonMapper.builder().build()
     private val snapshotId = UUID.randomUUID()
@@ -62,6 +62,25 @@ class SnapshotPayloadTest {
                 mapper.readTree("""{"schemaVersion":1,"content":{"placeId":"$placeId"},"photos":[]}"""),
             )
         }.hasMessageContaining("text")
+    }
+
+    @Test
+    @DisplayName("사진의 세 필드는 모두 있어야 하고, 프로필 증빙의 사진은 한 장까지다")
+    fun validatesPhotos() {
+        fun photo(version: String = ""","objectVersion":null""") = """{"id":"${UUID.randomUUID()}","objectKey":"evidence/a"$version}"""
+
+        fun profile(vararg photos: String) =
+            SnapshotPayload.read(
+                snapshotId,
+                ReportTargetType.PROFILE,
+                mapper.readTree(
+                    """{"schemaVersion":1,"content":{"username":"u","nickname":null,"bio":null},"photos":[${photos.joinToString(",")}]}""",
+                ),
+            )
+
+        assertThat(profile(photo()).second).hasSize(1)
+        assertThatThrownBy { profile(photo(), photo()) }.hasMessageContaining("photos")
+        assertThatThrownBy { profile(photo(version = "")) }.hasMessageContaining("objectVersion")
     }
 
     @Test
