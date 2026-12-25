@@ -45,9 +45,10 @@ class ModerationActionController(
             errors.string(request.actionType)?.let {
                 ModerationApiValues.actionTypeOf(it) ?: errors.invalid(ACTION_TYPE, "UNSUPPORTED_VALUE")
             }
-        // 저장할 수 없는 문자는 바꾸거나 지우지 않고 입력 오류다. reason에 정해진 필드 코드가 없어 기본값인 VALIDATION_FAILED를 쓴다
-        // (docs/conventions.md "입력 검증").
-        val reason = errors.string(request.reason)?.let { if (InputNormalization.hasUnstorableCharacter(it)) errors.malformed() else it }
+        val reason =
+            errors.string(request.reason)?.let {
+                if (InputNormalization.hasUnstorableCharacter(it)) errors.invalid(REASON, "INVALID_FORMAT") else it
+            }
         val reportIds = reportIdsOf(request.reportIds, errors)
         val reversesActionId = reversesActionIdOf(request.reversesActionId, actionType, errors)
         errors.throwIfAny()
@@ -93,6 +94,7 @@ class ModerationActionController(
 
     private companion object {
         const val TARGET_TYPE = "targetType"
+        const val REASON = "reason"
         const val ACTION_TYPE = "actionType"
         const val REVERSES_ACTION_ID = "reversesActionId"
     }

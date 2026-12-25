@@ -269,12 +269,15 @@ class ModerationActionApiTest {
     }
 
     @Test
-    @DisplayName("판단 근거가 정리 후 비면 REQUIRED, 1,000 코드 포인트를 넘으면 TOO_LONG이고 1,000은 받는다")
+    @DisplayName("판단 근거가 정리 후 비면 REQUIRED, 1,000 코드 포인트를 넘으면 TOO_LONG, 저장할 수 없는 문자가 있으면 INVALID_FORMAT이다")
     fun validatesReason() {
         val f = fixture()
 
         assertThat(restrict("post", f.postId, reason = "   ").body(400).fieldErrors()).containsExactly("reason:REQUIRED")
         assertThat(restrict("post", f.postId, reason = "가".repeat(1001)).body(400).fieldErrors()).containsExactly("reason:TOO_LONG")
+        val unstorable = restrict("post", f.postId, reason = "근거\u0000").body(400)
+        assertThat(unstorable["code"].asString()).isEqualTo("MODERATION_INVALID")
+        assertThat(unstorable.fieldErrors()).containsExactly("reason:INVALID_FORMAT")
         assertThat(restrict("post", f.postId, reason = "😀".repeat(1000)).body(201)["reason"].asString()).hasSize(2000)
     }
 
@@ -319,7 +322,6 @@ class ModerationActionApiTest {
             listOf(
                 valid + ("targetId" to "not-a-uuid"),
                 valid + ("targetId" to "1-1-1-1-1"),
-                valid + ("reason" to "근거\u0000"),
                 valid + ("reportIds" to null),
                 valid + ("reportIds" to "x"),
                 valid + ("reportIds" to listOf("x")),
