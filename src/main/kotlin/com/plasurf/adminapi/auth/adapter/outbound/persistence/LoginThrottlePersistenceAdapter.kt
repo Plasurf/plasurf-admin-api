@@ -6,10 +6,8 @@ import com.plasurf.adminapi.auth.domain.LoginThrottleRule
 import com.plasurf.adminapi.auth.domain.LoginThrottleRules
 import com.plasurf.adminapi.auth.domain.LoginThrottleScope
 import com.plasurf.adminapi.shared.time.toUtcOffset
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.BasicBinaryColumnType
-import org.jetbrains.exposed.v1.core.LongColumnType
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -21,8 +19,6 @@ import org.jetbrains.exposed.v1.r2dbc.deleteWhere
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.springframework.stereotype.Component
-import java.nio.ByteBuffer
-import java.security.MessageDigest
 import java.time.Instant
 
 /**
@@ -40,17 +36,7 @@ class LoginThrottlePersistenceAdapter(
 
     // 트랜잭션 advisory lock. 늘 ACCOUNT → SOURCE 순서로 잡아 교착을 막는다.
     override suspend fun lock(keys: LoginThrottleKeys) {
-        LoginThrottleScope.entries.forEach { scope ->
-            TransactionManager
-                .current()
-                .exec(
-                    "SELECT 1 FROM pg_advisory_xact_lock(?)",
-                    listOf(LongColumnType() to lockKey(scope, keys.of(scope))),
-                    StatementType.SELECT,
-                ) {
-                    it.get(0)
-                }?.collect()
-        }
+        LoginThrottleScope.entries.forEach { scope -> acquireAdvisoryLock("login_throttles:$REALM:${scope.name}", keys.of(scope)) }
     }
 
     override suspend fun latestBlockEnd(
@@ -142,16 +128,6 @@ class LoginThrottlePersistenceAdapter(
                     expires_at = GREATEST(t.expires_at, EXCLUDED.expires_at, $blockedUntil)
                 WHERE t.blocked_until IS NULL OR t.blocked_until <= $now
                 """.trimIndent()
-        }
-
-        /** 잠금 키: 용도·대상 이름과 집계 키의 SHA-256 앞 8바이트. 겹쳐도 다른 키 둘이 서로 기다릴 뿐 결과는 틀리지 않는다. */
-        fun lockKey(
-            scope: LoginThrottleScope,
-            scopeKey: ByteArray,
-        ): Long {
-            val digest = MessageDigest.getInstance("SHA-256")
-            digest.update("login_throttles:$REALM:${scope.name}:".toByteArray(Charsets.UTF_8))
-            return ByteBuffer.wrap(digest.digest(scopeKey)).long
         }
     }
 }

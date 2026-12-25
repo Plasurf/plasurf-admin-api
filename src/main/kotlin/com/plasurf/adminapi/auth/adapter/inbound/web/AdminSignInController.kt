@@ -28,7 +28,7 @@ class AdminSignInController(
         @RequestBody request: SignInAdminRequest,
         httpRequest: ServerHttpRequest,
     ): ResponseEntity<AdminSessionResponse> {
-        val result = signIn.signIn(toCommand(request, sourceOf(httpRequest)))
+        val result = signIn.signIn(toCommand(request, httpRequest.sourceAddress()))
         return ResponseEntity
             .ok()
             .cacheControl(PRIVATE_NO_STORE)
@@ -41,32 +41,8 @@ class AdminSignInController(
         request: SignInAdminRequest,
         source: SourceAddress,
     ): SignInAdminCommand {
-        val rawEmail = request.email
         val password = request.password
-        if (rawEmail == null || password == null) throw ValidationFailedException()
-        // 정리하기 전에 검사한다. 저장할 수 없는 문자는 바꾸거나 지우지 않고 입력 오류다 (docs/conventions.md "입력 검증").
-        if (InputNormalization.hasUnstorableCharacter(rawEmail) ||
-            InputNormalization.hasUnstorableCharacter(password)
-        ) {
-            throw ValidationFailedException()
-        }
-        val email = InputNormalization.email(rawEmail)
-        if (email.isEmpty() ||
-            validator.validateValue(SignInAdminRequest::class.java, "email", email).isNotEmpty()
-        ) {
-            throw ValidationFailedException()
-        }
-        return SignInAdminCommand(email = email, password = password, source = source)
-    }
-
-    // 로드밸런서가 덧붙인 X-Forwarded-For를 읽는다. Spring의 전달 헤더 처리는 꺼 둬(기본값) 원격 주소는 실제 연결 상대다.
-    private fun sourceOf(request: ServerHttpRequest): SourceAddress =
-        SourceAddress.resolve(
-            forwardedFor = request.headers.getOrEmpty(FORWARDED_FOR),
-            remoteAddress = request.remoteAddress?.address?.hostAddress,
-        )
-
-    private companion object {
-        const val FORWARDED_FOR = "X-Forwarded-For"
+        if (password == null || InputNormalization.hasUnstorableCharacter(password)) throw ValidationFailedException()
+        return SignInAdminCommand(email = validator.normalizedEmail(request.email), password = password, source = source)
     }
 }
