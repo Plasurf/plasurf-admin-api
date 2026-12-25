@@ -1,0 +1,43 @@
+package com.plasurf.adminapi.config
+
+import com.plasurf.adminapi.support.PostgresTestDatabase
+import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.runBlocking
+import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+
+// 테스트의 앱이 운영과 같은 DB 역할로 도는지 확인한다. 이 전제가 깨지면 권한 부족이 테스트에서 드러나지 않는다.
+// plasurf-docs infrastructure/postgresql.md "접근과 권한"
+@SpringBootTest
+class DatabaseRoleTest {
+    @Autowired
+    private lateinit var database: R2dbcDatabase
+
+    private fun ask(sql: String): Boolean =
+        runBlocking {
+            suspendTransaction(db = database) { exec(sql) { it.get(0, java.lang.Boolean::class.java) == true }!!.single()!! }
+        }
+
+    @Test
+    @DisplayName("앱은 plasurf_admin으로 접속하고, 슈퍼유저가 아니며, 회원 글을 바꾸거나 회원 비밀번호를 읽을 수 없다")
+    fun connectsAsRestrictedRole() {
+        assertThat(ask("SELECT current_user = 'plasurf_admin'")).isTrue()
+        assertThat(ask("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")).isFalse()
+        assertThat(ask("SELECT has_table_privilege('posts', 'SELECT')")).isTrue()
+        assertThat(ask("SELECT has_table_privilege('posts', 'INSERT, UPDATE, DELETE')")).isFalse()
+        assertThat(ask("SELECT has_table_privilege('password_credentials', 'SELECT')")).isFalse()
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun database(registry: DynamicPropertyRegistry) = PostgresTestDatabase.registerR2dbc(registry)
+    }
+}

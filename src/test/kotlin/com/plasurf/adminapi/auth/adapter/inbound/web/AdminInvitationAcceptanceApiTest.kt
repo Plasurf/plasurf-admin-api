@@ -48,8 +48,8 @@ class AdminInvitationAcceptanceApiTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val fixtures by lazy { AdminFixtures(database) }
-    private val invitations by lazy { InvitationFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
+    private val invitations by lazy { InvitationFixtures() }
     private val random = SecureRandom()
 
     private val password = "correct horse battery staple"

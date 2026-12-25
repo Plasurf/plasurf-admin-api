@@ -8,7 +8,6 @@ import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.java.UUIDColumnType
 import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.javatime.JavaOffsetDateTimeColumnType
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import java.math.BigDecimal
@@ -23,9 +22,9 @@ import java.util.UUID
  *
  * 테스트끼리 DB를 함께 쓰므로 ID·사용자명은 늘 새로 만든다. 장소 휴업 수처럼 DB 전체를 세는 값은 테스트가 전후 차이로 확인한다.
  */
-class ModerationFixtures(
-    private val database: R2dbcDatabase,
-) {
+class ModerationFixtures {
+    private val database = PostgresTestDatabase.owner
+
     /** 활성 계정과 기본 프로필. */
     suspend fun createMember(
         nickname: String? = "닉네임",

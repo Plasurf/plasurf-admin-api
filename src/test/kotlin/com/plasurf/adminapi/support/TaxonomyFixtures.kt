@@ -5,7 +5,6 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
@@ -20,9 +19,9 @@ import java.util.UUID
  *
  * 테스트끼리 DB를 함께 쓰므로 코드는 [uniqueCode]로 만든다. 장소는 연결 수를 세는 데 필요한 열만 채운다.
  */
-class TaxonomyFixtures(
-    private val database: R2dbcDatabase,
-) {
+class TaxonomyFixtures {
+    private val database = PostgresTestDatabase.owner
+
     suspend fun createCategory(
         code: String = uniqueCode(),
         name: String = "카테고리",

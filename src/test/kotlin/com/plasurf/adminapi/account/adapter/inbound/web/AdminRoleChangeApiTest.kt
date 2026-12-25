@@ -44,7 +44,7 @@ class AdminRoleChangeApiTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val fixtures by lazy { AdminFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
 
     private fun superadmin() = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
 
