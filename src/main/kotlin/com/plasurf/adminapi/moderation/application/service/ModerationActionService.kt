@@ -111,7 +111,7 @@ class ModerationActionService(
         return retained.map { it.id }
     }
 
-    // CONTRACT-GAP(#66): 한 번도 없던 대상도 삭제된 대상과 같게 409다. 영구 삭제한 게시글은 행이 없어 구분할 수 없다.
+    // 생성된 적 없는 대상도 삭제된 대상과 같은 409다(admin.md "노출 제한 또는 해제 기록").
     private suspend fun restrict(
         command: RecordModerationActionCommand,
         reason: String,

@@ -61,16 +61,18 @@ object ModerationActionRules {
 
 /** `400 MODERATION_INVALID`와 필드 오류. 근거: plasurf-docs design/api/admin.md "노출 제한 또는 해제 기록" 실패 표 */
 class ModerationInvalidException(
-    fieldError: FieldError,
+    fieldErrors: List<FieldError>,
 ) : DomainException(
         kind = ErrorKind.INVALID,
         code = "MODERATION_INVALID",
         clientMessage = "조치 내용을 확인해 주세요.",
-        fieldErrors = listOf(fieldError),
-    )
+        fieldErrors = fieldErrors,
+    ) {
+    constructor(fieldError: FieldError) : this(listOf(fieldError))
+}
 
 /**
- * 이미 제한 중이거나, 삭제된 대상을 제한하려 하거나, 이미 끝난 제한을 해제하려 함: `409 MODERATION_CONFLICT`.
+ * 이미 제한 중이거나, 현재 존재하지 않는 대상(삭제됐거나 생성된 적 없음)을 제한하려 하거나, 이미 끝난 제한을 해제하려 함: `409 MODERATION_CONFLICT`.
  * 웹은 최신 조치 상태를 다시 불러온다.
  */
 class ModerationConflictException :

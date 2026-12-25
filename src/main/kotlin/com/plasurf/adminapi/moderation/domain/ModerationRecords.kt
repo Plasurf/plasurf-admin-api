@@ -23,9 +23,7 @@ data class ReportTarget(
 )
 
 /**
- * 신고 사유. 근거: plasurf-docs design/api/openapi/admin/moderation.yaml `AdminReportSummary.reason`
- *
- * CONTRACT-GAP(#47): `reports.reason_code` 저장 값이 정해져 있지 않아 API 값의 대문자 스네이크로 둔다.
+ * 신고 사유. 이름이 DB 값(`reports.reason_code`)이다. 근거: plasurf-docs design/data-model.md "신고 사유 저장 값"
  */
 enum class ReportReason {
     SPAM,

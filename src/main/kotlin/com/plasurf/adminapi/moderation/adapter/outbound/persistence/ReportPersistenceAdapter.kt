@@ -162,8 +162,8 @@ class ReportPersistenceAdapter : LoadReportsPort {
     private companion object {
         fun targetOf(row: Row) = ReportTarget(ReportTargetType.valueOf(row.get("target_type", String::class.java)!!), row.uuid("target_id"))
 
-        // CONTRACT-GAP(#47): 저장 값이 정해지지 않아 대문자 스네이크로 읽는다. 계약에 없는 사유를 응답에 넣지 않으려고 모르는 값은
-        // 서버 오류로 둔다. 값 자체는 신고 증빙이 아니지만 원문을 메시지에 넣지 않는다.
+        // 계약에 없는 사유를 응답에 넣지 않으려고 모르는 값은 서버 오류로 둔다. 값 자체는 신고 증빙이 아니지만 원문을 메시지에 넣지
+        // 않는다.
         fun reasonOf(code: String): ReportReason = ReportReason.entries.firstOrNull { it.name == code } ?: error("알 수 없는 신고 사유 코드")
     }
 }
