@@ -47,7 +47,15 @@ class PlaceLabelService(
 
     override suspend fun create(command: CreatePlaceLabelCommand): PlaceLabelResult {
         command.actor.requirePermission(AdminPermission.OPERATE)
-        val label = PlaceLabel(id = UUID.randomUUID(), code = command.code.value, name = command.name, active = command.active)
+        val label =
+            PlaceLabel(
+                id = UUID.randomUUID(),
+                code = command.code.value,
+                name = command.name,
+                description = command.description,
+                type = command.type.code,
+                active = command.active,
+            )
         transactions.inTransaction {
             if (!labels.insert(label, clock.nowInMicros())) throw TaxonomyCodeDuplicateException()
         }
@@ -59,7 +67,13 @@ class PlaceLabelService(
         command.actor.requirePermission(AdminPermission.OPERATE)
         return transactions.inTransaction {
             val current = labels.lockByCode(command.code.value) ?: throw TaxonomyNotFoundException()
-            val updated = current.copy(name = command.name ?: current.name, active = command.active ?: current.active)
+            val updated =
+                current.copy(
+                    name = command.name ?: current.name,
+                    description = if (command.description == null) current.description else command.description.value,
+                    type = command.type?.code ?: current.type,
+                    active = command.active ?: current.active,
+                )
             if (updated != current) labels.update(updated, clock.nowInMicros())
             resultOf(updated, labels.placeCountsOf(listOf(updated.id))[updated.id] ?: 0)
         }
@@ -68,5 +82,12 @@ class PlaceLabelService(
     private fun resultOf(
         label: PlaceLabel,
         placeCount: Long,
-    ) = PlaceLabelResult(code = label.code, name = label.name, active = label.active, placeCount = placeCount)
+    ) = PlaceLabelResult(
+        code = label.code,
+        name = label.name,
+        description = label.description,
+        type = label.type,
+        active = label.active,
+        placeCount = placeCount,
+    )
 }

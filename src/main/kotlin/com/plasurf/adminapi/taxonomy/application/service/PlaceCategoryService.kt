@@ -59,6 +59,7 @@ class PlaceCategoryService(
                 id = UUID.randomUUID(),
                 code = command.code.value,
                 name = command.name,
+                description = command.description,
                 iconCode = command.icon.code,
                 sortOrder = command.sortOrder,
                 active = command.active,
@@ -83,6 +84,7 @@ class PlaceCategoryService(
             val updated =
                 current.copy(
                     name = command.name ?: current.name,
+                    description = if (command.description == null) current.description else command.description.value,
                     iconCode = command.icon?.code ?: current.iconCode,
                     sortOrder = command.sortOrder ?: current.sortOrder,
                     active = command.active ?: current.active,
@@ -98,6 +100,7 @@ class PlaceCategoryService(
     ) = PlaceCategoryResult(
         code = category.code,
         name = category.name,
+        description = category.description,
         active = category.active,
         sortOrder = category.sortOrder,
         iconCode = category.iconCode,

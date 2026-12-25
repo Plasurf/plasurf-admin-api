@@ -11,16 +11,23 @@ data class PlaceCategory(
     val id: UUID,
     val code: String,
     val name: String,
+    val description: String?,
     val iconCode: String,
     val sortOrder: Int,
     val active: Boolean,
 )
 
-/** 저장된 레이블 한 건. 근거: plasurf-docs design/data-model.md `place_labels` */
+/**
+ * 저장된 레이블 한 건. 근거: plasurf-docs design/data-model.md `place_labels`
+ *
+ * @property type 저장된 [LabelType] 값. 타입이 생기기 전에 만든 레이블은 지정할 때까지 `null`이다
+ */
 data class PlaceLabel(
     val id: UUID,
     val code: String,
     val name: String,
+    val description: String?,
+    val type: String?,
     val active: Boolean,
 )
 

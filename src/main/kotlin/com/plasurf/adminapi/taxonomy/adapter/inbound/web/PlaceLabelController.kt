@@ -63,10 +63,20 @@ class PlaceLabelController(
         val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
+        val description = TaxonomyInput.description(request.description, errors)
+        val type = TaxonomyInput.labelType(request.type, required = true, errors)
         val active = TaxonomyInput.active(request.active, errors)
         errors.throwIfAny()
-        // active를 생략하면 활성으로 등록한다(design/api/admin.md "분류 이름과 활성 여부").
-        val command = CreatePlaceLabelCommand(actor = admin, code = code!!, name = name!!, active = active ?: true)
+        val command =
+            CreatePlaceLabelCommand(
+                actor = admin,
+                code = code!!,
+                name = name!!,
+                description = description?.value,
+                type = type!!,
+                // 생략하면 활성으로 등록한다(design/api/admin.md "분류 이름과 활성 여부").
+                active = active ?: true,
+            )
         return respond(HttpStatus.CREATED, PlaceLabelResponse.from(createLabel.create(command)))
     }
 
@@ -79,9 +89,12 @@ class PlaceLabelController(
         val code = TaxonomyInput.pathCode(labelCode)
         val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
+        val description = TaxonomyInput.description(request.description, errors)
+        val type = TaxonomyInput.labelType(request.type, required = false, errors)
         val active = TaxonomyInput.active(request.active, errors)
         errors.throwIfAny()
-        return respond(HttpStatus.OK, PlaceLabelResponse.from(updateLabel.update(UpdatePlaceLabelCommand(admin, code, name, active))))
+        val result = updateLabel.update(UpdatePlaceLabelCommand(admin, code, name, description, type, active))
+        return respond(HttpStatus.OK, PlaceLabelResponse.from(result))
     }
 
     private fun <T : Any> respond(

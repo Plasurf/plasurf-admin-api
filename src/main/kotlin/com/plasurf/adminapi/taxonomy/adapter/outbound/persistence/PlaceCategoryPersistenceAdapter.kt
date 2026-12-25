@@ -76,6 +76,7 @@ class PlaceCategoryPersistenceAdapter : PlaceCategoriesPort {
                 it[id] = category.id
                 it[code] = category.code
                 it[name] = category.name
+                it[description] = category.description
                 it[iconCode] = category.iconCode
                 it[sortOrder] = category.sortOrder
                 it[active] = category.active
@@ -109,6 +110,7 @@ class PlaceCategoryPersistenceAdapter : PlaceCategoriesPort {
         val updated =
             PlaceCategoriesTable.update({ PlaceCategoriesTable.id eq category.id }) {
                 it[name] = category.name
+                it[description] = category.description
                 it[iconCode] = category.iconCode
                 it[sortOrder] = category.sortOrder
                 it[active] = category.active
@@ -123,6 +125,7 @@ class PlaceCategoryPersistenceAdapter : PlaceCategoriesPort {
             id = this[PlaceCategoriesTable.id],
             code = this[PlaceCategoriesTable.code],
             name = this[PlaceCategoriesTable.name],
+            description = this[PlaceCategoriesTable.description],
             iconCode = this[PlaceCategoriesTable.iconCode],
             sortOrder = this[PlaceCategoriesTable.sortOrder],
             active = this[PlaceCategoriesTable.active],
