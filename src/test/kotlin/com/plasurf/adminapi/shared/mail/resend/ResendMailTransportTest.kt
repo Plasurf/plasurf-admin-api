@@ -2,8 +2,10 @@ package com.plasurf.adminapi.shared.mail.resend
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -150,6 +152,32 @@ class ResendMailTransportTest {
                 assertThat(status).`as`("$code disconnect=$disconnect").isEqualTo(expected)
                 assertThat(took.inWholeMilliseconds).`as`("$code disconnect=$disconnect").isLessThan(4_000)
             }
+        }
+    }
+
+    // 요청 제한 시간은 헤더까지만 적용된다. 본문이 멈추면 TimeLimitedMailSender가 끊어야 한다.
+    @Test
+    @DisplayName("성공 응답의 본문이 끊기지 않고 멈추면 제한 시간에 접수 미확인으로 끝내고 연결을 닫는다")
+    fun stalledSuccessBodyIsCutOff() {
+        ServerSocket(0, 1, loopback).use { socket ->
+            val clientClosed = CountDownLatch(1)
+            thread(isDaemon = true) {
+                socket.accept().use {
+                    it.getInputStream().read(ByteArray(64 * 1024))
+                    it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"id\":".toByteArray())
+                    it.getOutputStream().flush()
+                    // 클라이언트가 연결을 닫아야 돌아온다.
+                    runCatching { it.getInputStream().read() }
+                    clientClosed.countDown()
+                }
+            }
+            val sender = TimeLimitedMailSender(transport(socket.localPort), Duration.ofMillis(500))
+
+            val (status, took) = measureTimedValue { runBlocking { sender.send(message) } }
+
+            assertThat(status).isEqualTo(MailDeliveryStatus.UNKNOWN)
+            assertThat(took.inWholeMilliseconds).isLessThan(3_000)
+            assertThat(clientClosed.await(3, TimeUnit.SECONDS)).isTrue()
         }
     }
 
