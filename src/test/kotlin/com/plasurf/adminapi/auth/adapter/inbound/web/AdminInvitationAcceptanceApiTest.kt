@@ -6,10 +6,10 @@ import com.plasurf.adminapi.shared.token.OneTimeToken
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.InvitationFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -276,8 +276,7 @@ class AdminInvitationAcceptanceApiTest {
                 suspendTransaction(db = database) {
                     exec("SELECT id FROM admin_accounts WHERE id = CAST(? AS uuid) FOR UPDATE", invited.adminId)
                     val request = async(Dispatchers.IO) { accept(invited.token).returnResult(String::class.java).status.value() }
-                    delay(1_500)
-                    assertThat(request.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                    awaitBlockedByThisTransaction(request)
                     exec("UPDATE admin_account_tokens SET consumed_at = now() WHERE id = CAST(? AS uuid)", invited.linkId)
                     request
                 }

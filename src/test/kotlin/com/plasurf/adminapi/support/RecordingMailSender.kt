@@ -46,6 +46,10 @@ class RecordingMailSender : SendMailPort {
     /** 메일 본문의 초대 링크 토큰. */
     fun tokenSentTo(to: String): String = Regex("""/invitation\?token=([A-Za-z0-9_-]+)""").find(sentTo(to).last().text)!!.groupValues[1]
 
+    /** 비밀번호 재설정 메일 본문의 링크 토큰. */
+    fun resetTokenIn(message: MailMessage): String =
+        Regex("""https://admin\.plasurf\.com/password-reset/confirm#token=([A-Za-z0-9_-]+)""").find(message.text)!!.groupValues[1]
+
     @TestConfiguration
     class Config {
         @Bean
