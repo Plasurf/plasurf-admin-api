@@ -7,17 +7,16 @@ import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.time.nowInMicros
 import com.plasurf.adminapi.shared.token.OneTimeToken
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -26,10 +25,12 @@ import java.time.Duration
 import kotlin.time.toKotlinDuration
 
 /**
- * 재설정 링크 발급과 메일 발송을 요청의 응답과 따로 한다. 근거: plasurf-docs design/authentication.md "관리자 비밀번호 재설정"
+ * 재설정 링크 발급과 메일 발송을 백그라운드에서 한다. 응답은 이 작업을 기다리지 않는다. 근거: plasurf-docs design/authentication.md "관리자 비밀번호 재설정"
  *
  * - `ACTIVE` 계정이 없으면 조용히 끝낸다. 결과는 요청한 사람에게 알리지 않고 로그에 계정 ID와 상태만 남긴다.
  * - 링크를 커밋한 뒤 보낸다. 보내지 못하면 링크는 쓰이지 않은 채 만료되고, 관리자가 다시 요청한다. 자동으로 다시 보내지 않는다.
+ * - 작업자와 대기열 크기를 고정한다. 대기열이 차면 계정을 조회하기 전에 버리므로 계정 존재와 관계없이 같은 결과다.
+ * - 같은 이메일은 늘 같은 작업자가 받은 순서대로 처리한다. 이미 폐기한 링크의 메일을 새 링크의 메일보다 늦게 보내지 않는다.
  * - 앱이 끝날 때 하던 발송을 잠깐 기다린다. Spring은 이 빈을 이 빈이 쓰는 DB·메일 빈보다 먼저 닫는다.
  * - 저장된 대기열이 아니라서 인스턴스가 갑자기 끊기면 그 메일은 나가지 않는다.
  */
@@ -42,32 +43,34 @@ class AdminPasswordResetMailer(
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 요청이 몰려도 발급이 DB 연결 풀(기본 5)을 다 차지하지 않게 한다.
-    private val issueSlots = Semaphore(MAX_CONCURRENT_ISSUES)
+    // 작업자마다 대기열을 하나씩 둔다. 작업자 수가 곧 동시에 쓰는 DB 연결과 메일 연결의 상한이다(연결 풀 기본 5).
+    private val queues = List(WORKERS) { Channel<String>(QUEUE_CAPACITY) }
+    private val workers = queues.map { queue -> scope.launch { for (email in queue) process(email) } }
 
-    /** 발급과 발송을 시작만 하고 바로 돌아온다. */
+    /** 대기열에 넣기만 하고 바로 돌아온다. 대기열이 찼으면 버리고 로그만 남긴다. 관리자가 다시 요청할 수 있다. */
     fun enqueue(email: String) {
-        scope.launch {
-            try {
-                deliver(email)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // 예외 메시지에 이메일이 들어 있을 수 있어 종류만 남긴다.
-                log.error("비밀번호 재설정 링크를 보내지 못했다: cause={}", e.javaClass.name)
-            }
+        val accepted = queues[Math.floorMod(email.hashCode(), WORKERS)].trySend(email).isSuccess
+        if (!accepted) log.warn("비밀번호 재설정 메일 대기열이 차서 요청을 버렸다")
+    }
+
+    private suspend fun process(email: String) {
+        try {
+            deliver(email)
+        } catch (e: Throwable) {
+            // 작업자가 멈추면 그 대기열의 메일이 모두 나가지 않는다. 앱이 끝나 취소된 때만 멈추고, 메일 한 통의 실패는 무엇이든 넘긴다.
+            currentCoroutineContext().ensureActive()
+            // 예외 메시지에 이메일이 들어 있을 수 있어 종류만 남긴다.
+            log.error("비밀번호 재설정 링크를 보내지 못했다: cause={}", e.javaClass.name)
         }
     }
 
     private suspend fun deliver(email: String) {
         val token = OneTimeToken.generate()
         val target =
-            issueSlots.withPermit {
-                transactions.inTransaction {
-                    links.lockActiveAccount(email)?.also {
-                        val now = clock.nowInMicros()
-                        links.issue(it.adminId, token.hash, issuedAt = now, expiresAt = now.plus(PasswordResetLinkRules.VALIDITY))
-                    }
+            transactions.inTransaction {
+                links.lockActiveAccount(email)?.also {
+                    val now = clock.nowInMicros()
+                    links.issue(it.adminId, token.hash, issuedAt = now, expiresAt = now.plus(PasswordResetLinkRules.VALIDITY))
                 }
             } ?: return
         val status = mail.send(target.email, token.value)
@@ -77,20 +80,17 @@ class AdminPasswordResetMailer(
     }
 
     override fun close() {
-        val finished =
-            runBlocking {
-                withTimeoutOrNull(SHUTDOWN_WAIT.toKotlinDuration()) {
-                    scope.coroutineContext.job.children
-                        .toList()
-                        .joinAll()
-                }
-            }
+        queues.forEach { it.close() }
+        val finished = runBlocking { withTimeoutOrNull(SHUTDOWN_WAIT.toKotlinDuration()) { workers.joinAll() } }
         if (finished == null) log.warn("끝나지 않은 비밀번호 재설정 메일 발송을 두고 종료한다")
         scope.cancel()
     }
 
     private companion object {
-        const val MAX_CONCURRENT_ISSUES = 2
+        const val WORKERS = 2
+
+        /** 작업자마다 기다릴 수 있는 요청 수. */
+        const val QUEUE_CAPACITY = 50
 
         /** 메일 접수 대기(기본 5초)보다 조금 길게 둔다. */
         val SHUTDOWN_WAIT: Duration = Duration.ofSeconds(6)

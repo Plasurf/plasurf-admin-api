@@ -21,7 +21,7 @@ import java.time.Instant
  *
  * 한 트랜잭션에서 출처 잠금 → 검사 → 기록, 이메일 잠금 → 검사 → 기록을 한 뒤, 커밋하고 나서 발송을 백그라운드에 맡긴다.
  * - 이메일 한도를 넘어도 출처 기록은 커밋한다. 그래서 그 경우는 예외가 아니라 결과로 알린다.
- * - 계정 조회와 발송을 응답 전에 하면 걸린 시간으로 계정 존재가 드러난다. [AdminPasswordResetMailer]가 응답과 따로 한다.
+ * - 계정 조회와 발송을 응답 전에 하면 걸린 시간으로 계정 존재가 드러난다. [AdminPasswordResetMailer]에 맡기고 기다리지 않는다.
  */
 @Service
 class AdminPasswordResetRequestService(

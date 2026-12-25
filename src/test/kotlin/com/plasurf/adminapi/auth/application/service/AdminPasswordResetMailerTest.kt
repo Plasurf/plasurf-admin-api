@@ -7,7 +7,11 @@ import com.plasurf.adminapi.auth.domain.PasswordResetLinkState
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.OneTimeToken
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -61,19 +65,59 @@ class AdminPasswordResetMailerTest {
     }
 
     @Test
-    @DisplayName("접수 미확인이나 예외는 로그에 남기되 이메일과 토큰은 찍지 않고, 다음 발송을 막지 않는다")
+    @DisplayName("접수 미확인·예외·새어 나온 취소·Error는 로그에 남기되 이메일과 토큰은 찍지 않고, 다음 발송을 막지 않는다")
     fun logsFailureWithoutSecrets(output: CapturedOutput) {
         links.target = target
         mail.results += { MailDeliveryStatus.UNKNOWN }
         mail.results += { error("rejected ${target.email}") }
+        mail.results += { throw CancellationException("의존하는 쪽에서 새어 나온 취소") }
+        mail.results += { throw NoClassDefFoundError("Missing") }
 
-        repeat(3) { mailer.enqueue("admin@example.com") }
+        repeat(5) { mailer.enqueue("admin@example.com") }
         mailer.close()
 
-        assertThat(mail.sent).hasSize(3)
+        assertThat(mail.sent).hasSize(5)
         assertThat(output.all).contains(target.adminId.toString(), "UNKNOWN", "IllegalStateException")
         assertThat(output.all.lowercase()).doesNotContain("admin@example.com")
         mail.sent.forEach { (_, token) -> assertThat(output.all).doesNotContain(token) }
+    }
+
+    @Test
+    @DisplayName("같은 이메일은 앞선 메일의 발송이 끝난 뒤 다음 링크를 발급해, 발급한 순서대로 보낸다")
+    fun keepsOrderPerEmail() {
+        links.target = target
+        var issuedWhileSendingFirst = 0
+        mail.results += {
+            issuedWhileSendingFirst = links.issued.size
+            MailDeliveryStatus.ACCEPTED
+        }
+        mail.takes = 300
+
+        repeat(2) { mailer.enqueue("admin@example.com") }
+        mailer.close()
+
+        assertThat(issuedWhileSendingFirst).isEqualTo(1)
+        assertThat(mail.sent.map { (_, token) -> OneTimeToken.hashOf(token).toList() })
+            .isEqualTo(links.issued.map { it.second.toList() })
+            .hasSize(2)
+    }
+
+    @Test
+    @DisplayName("대기열이 차면 계정을 조회하지 않고 버리며, 로그에 이메일을 남기지 않는다")
+    fun dropsWhenQueueIsFull(output: CapturedOutput) {
+        val gate = CompletableDeferred<Unit>()
+        links.gate = gate
+        mailer.enqueue("admin@example.com")
+        // 첫 요청이 대기열에서 나와 처리 중이 될 때까지 기다린다.
+        runBlocking { withTimeout(5_000) { while (transactions.count == 0) delay(10) } }
+
+        repeat(55) { mailer.enqueue("admin@example.com") }
+        gate.complete(Unit)
+        mailer.close()
+
+        assertThat(transactions.count).isEqualTo(1 + 50)
+        assertThat(output.all.lines().count { "대기열이 차서" in it }).isEqualTo(5)
+        assertThat(output.all).doesNotContain("admin@example.com")
     }
 
     private inner class FakeLinks : PasswordResetLinkPort {
@@ -81,7 +125,13 @@ class AdminPasswordResetMailerTest {
         var target: PasswordResetTarget? = null
         val issued = ConcurrentLinkedQueue<Triple<UUID, ByteArray, Pair<Instant, Instant>>>()
 
-        override suspend fun lockActiveAccount(email: String) = target
+        @Volatile
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun lockActiveAccount(email: String): PasswordResetTarget? {
+            gate?.await()
+            return target
+        }
 
         override suspend fun issue(
             adminId: UUID,
