@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
@@ -17,9 +16,9 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** 비밀번호 재설정 테스트가 링크와 요청 집계를 넣고 읽는 도구. */
-class PasswordResetFixtures(
-    private val database: R2dbcDatabase,
-) {
+class PasswordResetFixtures {
+    private val database = PostgresTestDatabase.owner
+
     /** 발급된 재설정 링크 한 건. 토큰 원문을 돌려준다. */
     suspend fun createLink(
         adminId: UUID,

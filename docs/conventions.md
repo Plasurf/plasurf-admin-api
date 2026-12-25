@@ -156,6 +156,7 @@
 - 계약을 검증하는 테스트는 계약의 상태 코드·오류 코드·처리 조건을 기대값으로 삼고, 테스트 위에 근거 문서를 주석으로 적는다(예: `// plasurf-docs design/api/admin.md#관리자-로그인`).
 - 도메인과 유스케이스는 아웃바운드 포트를 가짜 구현으로 바꿔 DB 없이 테스트한다.
 - DB가 필요한 테스트는 `src/test/.../support/PostgresTestDatabase`를 쓴다. `@SpringBootTest` 클래스의 `@DynamicPropertySource`에서 `PostgresTestDatabase.registerR2dbc(registry)`를 부르면, 테스트 JVM에서 한 번 띄운 PostgreSQL 18.7(plasurf-infra 마이그레이션 적용)에 연결된다. 동시성·롤백이 중요한 흐름은 실제 DB로 검증한다.
+- 테스트의 앱은 운영과 같은 `plasurf_admin` 역할로 접속한다. 권한이 모자라면 테스트가 실패하므로, 필요한 권한은 `plasurf-infra`에 먼저 추가한다. 회원 콘텐츠처럼 이 역할이 쓸 수 없는 데이터는 픽스처가 테이블 소유자(`PostgresTestDatabase.owner`)로 준비한다. 확인하려는 운영 코드에는 `owner`를 넘기지 않는다.
 - DB 테스트는 컨테이너를 함께 쓰므로 서로의 데이터에 기대지 않는다. 고유한 ID·코드로 데이터를 만들고 그 값으로만 확인한다.
 - 테스트에만 필요한 비밀값(예: 로그인 제한 HMAC 키)은 `src/test/resources/config/application.yaml`에 둔다. Spring Boot가 `application.yaml`과 함께 읽고 이쪽을 우선한다. 실제 키를 넣지 않는다.
 - 로그인 테스트는 접속 출처 집계가 테스트끼리 섞이지 않도록 테스트마다 다른 `X-Forwarded-For`를 보낸다.

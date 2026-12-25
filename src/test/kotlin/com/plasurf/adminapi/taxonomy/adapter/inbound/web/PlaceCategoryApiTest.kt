@@ -10,7 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -32,13 +31,10 @@ class PlaceCategoryApiTest {
     private var port: Int = 0
 
     @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val admins by lazy { AdminFixtures(database) }
-    private val taxonomy by lazy { TaxonomyFixtures(database) }
+    private val admins by lazy { AdminFixtures() }
+    private val taxonomy by lazy { TaxonomyFixtures() }
     private val api by lazy { TaxonomyApiClient(port, jsonMapper) }
 
     private val superadminToken by lazy {

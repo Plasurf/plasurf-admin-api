@@ -8,10 +8,8 @@ import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -35,10 +33,7 @@ class AdminRoleChangeAtomicityTest {
     @LocalServerPort
     private var port: Int = 0
 
-    @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    private val fixtures by lazy { AdminFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
 
     @TestConfiguration
     class FailingAuditConfig {

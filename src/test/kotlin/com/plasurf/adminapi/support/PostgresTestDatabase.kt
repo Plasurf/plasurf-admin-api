@@ -1,17 +1,20 @@
 package com.plasurf.adminapi.support
 
 import org.flywaydb.core.Flyway
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
 
 /**
  * DB 테스트가 함께 쓰는 PostgreSQL. 테스트 JVM에서 한 번만 띄우고, plasurf-infra 서브모듈의 마이그레이션을 Flyway로 적용한다.
  * plasurf-api의 `PostgresTestDatabase`와 같은 방식이다. 운영에서는 migrate Job이 같은 SQL을 적용한다.
  *
- * 컨테이너의 기본 계정은 PostgreSQL 관리자 계정이라 운영 계정의 권한 부족은 드러나지 않는다 (REVIEW.md 알려진 예외 E-02).
+ * 앱은 운영과 같은 `plasurf_admin` 역할로 접속한다. 권한은 마이그레이션이 부여하므로 운영에서 모자랄 권한은 테스트에서도 실패한다.
+ * 회원 콘텐츠처럼 이 역할이 쓸 수 없는 데이터를 준비하고 결과를 확인하는 일은 [owner]로 한다.
  *
  * 쓰는 법: `@SpringBootTest` 클래스의 `@DynamicPropertySource`에서 [registerR2dbc]를 부른다.
  */
@@ -20,21 +23,40 @@ object PostgresTestDatabase {
     private const val IMAGE = "postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
     private const val DATABASE = "plasurf"
 
+    // 역할 이름은 plasurf-infra의 권한·행 수준 보안 SQL에 정해져 있다. 비밀번호는 테스트 컨테이너에서만 쓴다.
+    private const val APP_ROLE = "plasurf_admin"
+    private const val APP_PASSWORD = "test-only"
+
     private val container: PostgreSQLContainer by lazy {
         PostgreSQLContainer(DockerImageName.parse(IMAGE).asCompatibleSubstituteFor("postgres"))
             .withDatabaseName(DATABASE)
             .also { it.start() }
+            .also(::createAppRole)
             .also(::migrate)
     }
 
-    /** 연결 풀 없이 연결마다 새로 여는 R2DBC 주소. Spring 빈과 다른 설정의 데이터베이스로 확인할 때 쓴다. */
-    fun unpooledR2dbcUrl(): String =
-        "r2dbc:postgresql://${container.username}:${container.password}@${container.host}:${container.firstMappedPort}/$DATABASE"
+    /** 테이블 소유자로 접속한 데이터베이스. 픽스처만 쓰고, 확인하려는 운영 코드에는 넘기지 않는다. */
+    val owner: R2dbcDatabase by lazy { R2dbcDatabase.connect(url = r2dbcUrl(container.username, container.password)) }
+
+    /** 앱 역할로, 연결 풀 없이 연결마다 새로 여는 R2DBC 주소. Spring 빈과 다른 설정의 데이터베이스로 확인할 때 쓴다. */
+    fun unpooledR2dbcUrl(): String = r2dbcUrl(APP_ROLE, APP_PASSWORD)
 
     fun registerR2dbc(registry: DynamicPropertyRegistry) {
         registry.add("spring.r2dbc.url") { "r2dbc:postgresql://${container.host}:${container.firstMappedPort}/$DATABASE" }
-        registry.add("spring.r2dbc.username") { container.username }
-        registry.add("spring.r2dbc.password") { container.password }
+        registry.add("spring.r2dbc.username") { APP_ROLE }
+        registry.add("spring.r2dbc.password") { APP_PASSWORD }
+    }
+
+    private fun r2dbcUrl(
+        username: String,
+        password: String,
+    ) = "r2dbc:postgresql://$username:$password@${container.host}:${container.firstMappedPort}/$DATABASE"
+
+    /** 권한을 주는 마이그레이션보다 먼저 만든다. 역할이 없으면 마이그레이션이 권한 부여를 건너뛴다. */
+    private fun createAppRole(postgres: PostgreSQLContainer) {
+        DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { connection ->
+            connection.createStatement().use { it.execute("CREATE ROLE $APP_ROLE LOGIN PASSWORD '$APP_PASSWORD'") }
+        }
     }
 
     /** build.gradle.kts가 넘기는 마이그레이션 경로. 서브모듈이 비어 있으면 원인을 알 수 있게 바로 실패한다. */

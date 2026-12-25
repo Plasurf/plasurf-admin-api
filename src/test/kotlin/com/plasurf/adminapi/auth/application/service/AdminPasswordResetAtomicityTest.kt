@@ -45,7 +45,7 @@ class AdminPasswordResetAtomicityTest {
     @Autowired
     private lateinit var throttle: LoginThrottlePort
 
-    private val fixtures by lazy { AdminFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
 
     @TestConfiguration
     class FailingAuditConfig {
@@ -64,7 +64,7 @@ class AdminPasswordResetAtomicityTest {
     @Test
     @DisplayName("감사 기록이 실패하면 비밀번호·링크 소비·세션 폐기·로그인 제한 초기화가 모두 롤백되고 감사 이벤트도 남지 않는다")
     fun auditFailureRollsBackReset() {
-        val resets = PasswordResetFixtures(database)
+        val resets = PasswordResetFixtures()
         val admin = runBlocking { fixtures.createAdmin() }
         fixtures.sessionOf(admin.id)
         val link = runBlocking { resets.createLink(admin.id) }
@@ -75,7 +75,7 @@ class AdminPasswordResetAtomicityTest {
             runBlocking { runCatching { resetPassword.reset(ResetAdminPasswordCommand(link.token, "violet kettle orbits quietly")) } }
 
         assertThat(failure.exceptionOrNull()).hasMessage(AUDIT_FAILURE)
-        val account = runBlocking { InvitationFixtures(database).accountByEmail(admin.email) }!!
+        val account = runBlocking { InvitationFixtures().accountByEmail(admin.email) }!!
         assertThat(account.passwordHash).isEqualTo("fixture-not-a-hash")
         assertThat(runBlocking { resets.linksOf(admin.id) }.single().consumedAt).isNull()
         assertThat(

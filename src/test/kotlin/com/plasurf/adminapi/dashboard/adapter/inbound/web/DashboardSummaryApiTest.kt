@@ -6,7 +6,6 @@ import com.plasurf.adminapi.support.ModerationFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -30,13 +29,10 @@ class DashboardSummaryApiTest {
     private var port: Int = 0
 
     @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val admins by lazy { AdminFixtures(database) }
-    private val content by lazy { ModerationFixtures(database) }
+    private val admins by lazy { AdminFixtures() }
+    private val content by lazy { ModerationFixtures() }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
     private val operatorToken by lazy { admins.sessionOf(operator.id) }

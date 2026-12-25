@@ -8,7 +8,6 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.r2dbc.update
@@ -17,9 +16,9 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 /** 관리자 초대 테스트가 DB 상태를 읽고 바꾸는 도구. 운영 코드의 테이블 정의와 따로 둔다. */
-class InvitationFixtures(
-    private val database: R2dbcDatabase,
-) {
+class InvitationFixtures {
+    private val database = PostgresTestDatabase.owner
+
     suspend fun accountByEmail(email: String): StoredAccount? =
         suspendTransaction(db = database) {
             Accounts.selectAll().where { Accounts.email eq email }.toList().singleOrNull()?.let {

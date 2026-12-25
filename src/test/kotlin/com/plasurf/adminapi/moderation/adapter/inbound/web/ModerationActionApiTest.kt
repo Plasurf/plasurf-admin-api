@@ -49,8 +49,8 @@ class ModerationActionApiTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val admins by lazy { AdminFixtures(database) }
-    private val content by lazy { ModerationFixtures(database) }
+    private val admins by lazy { AdminFixtures() }
+    private val content by lazy { ModerationFixtures() }
 
     private val operator by lazy { runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
     private val operatorToken by lazy { admins.sessionOf(operator.id) }

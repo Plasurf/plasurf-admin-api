@@ -12,7 +12,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -37,10 +36,7 @@ class AdminSignInApiTest {
     @LocalServerPort
     private var port: Int = 0
 
-    @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    private val fixtures by lazy { AdminFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
 
     private fun client() = WebTestClient.bindToServer().baseUrl("http://localhost:$port").build()
 

@@ -13,7 +13,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -43,16 +42,13 @@ class AdminInvitationApiTest {
     private var port: Int = 0
 
     @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    @Autowired
     private lateinit var jsonMapper: JsonMapper
 
     @Autowired
     private lateinit var mail: RecordingMailSender
 
-    private val fixtures by lazy { AdminFixtures(database) }
-    private val invitations by lazy { InvitationFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
+    private val invitations by lazy { InvitationFixtures() }
 
     private fun superadmin() = runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }
 

@@ -63,8 +63,8 @@ class AdminPasswordResetRequestApiTest {
     @Autowired
     private lateinit var requestLog: PasswordResetRequestLogPort
 
-    private val fixtures by lazy { AdminFixtures(database) }
-    private val resets by lazy { PasswordResetFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
+    private val resets by lazy { PasswordResetFixtures() }
     private val client by lazy { WebTestClient.bindToServer().baseUrl("http://localhost:$port").build() }
     private val random = SecureRandom()
 

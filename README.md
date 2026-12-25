@@ -50,7 +50,7 @@ docker compose --profile admin up --build  # 관리자 API까지 컨테이너로
 docker compose --profile admin down        # 중지 (데이터 유지). 데이터까지 지우려면 down -v
 ```
 
-관리자 API용 DB 권한이 아직 정의되지 않아, 이 Compose는 관리자 API를 **로컬 전용** PostgreSQL 관리자 계정(`postgres`)으로 연결한다. 그래서 로컬에서는 운영 계정의 권한 부족이 드러나지 않는다. 운영에는 별도 제한 계정을 쓴다.
+이 Compose는 관리자 API용 역할(`plasurf_admin`)을 아직 만들지 않아, 관리자 API를 **로컬 전용** PostgreSQL 관리자 계정(`postgres`)으로 연결한다. 그래서 로컬 실행에서는 운영 계정의 권한 부족이 드러나지 않는다. 테스트는 `plasurf_admin`으로 접속해 확인한다. 운영에는 별도 제한 계정을 쓴다.
 
 ### IDE나 Gradle로 실행
 

@@ -258,7 +258,7 @@ class AuditOutboxPersistenceAdapterTest {
     @Test
     @DisplayName("요청 안에서 기록하면 payload의 requestId가 그 응답의 X-Request-Id와 같다")
     fun recordsRequestIdFromRequest() {
-        val fixtures = AdminFixtures(database)
+        val fixtures = AdminFixtures()
         val admin = runBlocking { fixtures.createAdmin() }
         val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
         val session =

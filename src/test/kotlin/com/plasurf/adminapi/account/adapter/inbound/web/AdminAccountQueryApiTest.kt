@@ -6,7 +6,6 @@ import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -32,12 +31,9 @@ class AdminAccountQueryApiTest {
     private var port: Int = 0
 
     @Autowired
-    private lateinit var database: R2dbcDatabase
-
-    @Autowired
     private lateinit var jsonMapper: JsonMapper
 
-    private val fixtures by lazy { AdminFixtures(database) }
+    private val fixtures by lazy { AdminFixtures() }
 
     /** 관리자 관리 권한이 있는 조회자와 그 세션 토큰. */
     private val manager by lazy { runBlocking { fixtures.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) } }
