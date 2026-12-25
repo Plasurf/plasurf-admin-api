@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.toKotlinDuration
 
 /**
@@ -49,10 +50,16 @@ class AdminPasswordResetMailer(
     private val queues = List(WORKERS) { Channel<String>(QUEUE_CAPACITY) }
     private val workers = queues.map { queue -> scope.launch { for (email in queue) process(email) } }
 
-    /** 대기열에 넣기만 하고 바로 돌아온다. 대기열이 찼으면 버리고 로그만 남긴다. 관리자가 다시 요청할 수 있다. */
+    /** 대기열이 차서 버렸고 아직 로그에 남기지 않은 요청 수. */
+    private val dropped = AtomicLong()
+
+    /**
+     * 대기열에 넣기만 하고 바로 돌아온다. 대기열이 찼으면 버리고 관리자가 다시 요청할 수 있다.
+     * 버렸을 때만 응답 전에 로그를 쓰면 응답 시간이 달라지므로, 여기서는 세기만 하고 로그는 작업자가 남긴다.
+     */
     fun enqueue(email: String) {
         val accepted = queues[Math.floorMod(email.hashCode(), WORKERS)].trySend(email).isSuccess
-        if (!accepted) log.warn("비밀번호 재설정 메일 대기열이 차서 요청을 버렸다")
+        if (!accepted) dropped.incrementAndGet()
     }
 
     private suspend fun process(email: String) {
@@ -64,6 +71,12 @@ class AdminPasswordResetMailer(
             // 예외 메시지에 이메일이 들어 있을 수 있어 종류만 남긴다.
             log.error("비밀번호 재설정 링크를 보내지 못했다: cause={}", e.javaClass.name)
         }
+        logDropped()
+    }
+
+    private fun logDropped() {
+        val count = dropped.getAndSet(0)
+        if (count > 0) log.warn("비밀번호 재설정 메일 대기열이 차서 버린 요청: count={}", count)
     }
 
     private suspend fun deliver(email: String) {
@@ -85,6 +98,7 @@ class AdminPasswordResetMailer(
         queues.forEach { it.close() }
         val finished = runBlocking { withTimeoutOrNull(SHUTDOWN_WAIT.toKotlinDuration()) { workers.joinAll() } }
         if (finished == null) log.warn("끝나지 않은 비밀번호 재설정 메일 발송을 두고 종료한다")
+        logDropped()
         scope.cancel()
     }
 

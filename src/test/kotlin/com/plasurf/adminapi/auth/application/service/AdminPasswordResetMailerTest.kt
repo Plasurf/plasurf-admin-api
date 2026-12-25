@@ -103,7 +103,7 @@ class AdminPasswordResetMailerTest {
     }
 
     @Test
-    @DisplayName("대기열이 차면 계정을 조회하지 않고 버리며, 로그에 이메일을 남기지 않는다")
+    @DisplayName("대기열이 차면 계정을 조회하지 않고 버리며, 버린 수는 요청이 아니라 작업자가 이메일 없이 로그에 남긴다")
     fun dropsWhenQueueIsFull(output: CapturedOutput) {
         val gate = CompletableDeferred<Unit>()
         links.gate = gate
@@ -112,11 +112,12 @@ class AdminPasswordResetMailerTest {
         runBlocking { withTimeout(5_000) { while (transactions.count == 0) delay(10) } }
 
         repeat(55) { mailer.enqueue("admin@example.com") }
+        assertThat(output.all).doesNotContain("대기열이 차서")
         gate.complete(Unit)
         mailer.close()
 
         assertThat(transactions.count).isEqualTo(1 + 50)
-        assertThat(output.all.lines().count { "대기열이 차서" in it }).isEqualTo(5)
+        assertThat(output.all.lines().filter { "대기열이 차서" in it }).singleElement().asString().contains("count=5")
         assertThat(output.all).doesNotContain("admin@example.com")
     }
 

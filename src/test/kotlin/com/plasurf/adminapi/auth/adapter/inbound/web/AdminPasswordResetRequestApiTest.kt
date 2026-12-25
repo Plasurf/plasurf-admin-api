@@ -12,6 +12,7 @@ import com.plasurf.adminapi.support.PasswordResetFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import com.plasurf.adminapi.support.RecordingMailSender
 import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -182,6 +183,27 @@ class AdminPasswordResetRequestApiTest {
         val keys = keysOf(rejected, ip)
         assertThat(runBlocking { resets.requestsWith(keys.source) }).hasSize(10)
         assertThat(runBlocking { resets.requestsWith(keys.email) }).isEmpty()
+    }
+
+    @Test
+    @DisplayName("메일 발송이 멈춰 있어도 202를 먼저 응답한다")
+    fun respondsWithoutWaitingForMail() {
+        val admin = runBlocking { fixtures.createAdmin() }
+        val gate = CompletableDeferred<Unit>()
+        var finished = false
+        mail.duringNextSend(admin.email) {
+            gate.await()
+            finished = true
+        }
+
+        try {
+            // 응답이 발송을 기다리면 여기서 WebTestClient의 응답 제한 시간을 넘겨 실패한다.
+            request(admin.email).accepted()
+            mailsTo(admin.email, 1)
+            assertThat(finished).isFalse()
+        } finally {
+            gate.complete(Unit)
+        }
     }
 
     @Test
