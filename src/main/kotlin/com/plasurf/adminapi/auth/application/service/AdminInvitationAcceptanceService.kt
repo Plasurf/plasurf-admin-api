@@ -13,9 +13,7 @@ import com.plasurf.adminapi.auth.domain.AdminPasswordPolicy
 import com.plasurf.adminapi.auth.domain.PasswordInvalidException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.persistence.TransactionPort
-import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
-import java.time.Clock
 
 /**
  * 초대 수락. 근거: plasurf-docs design/api/admin.md "초대 수락과 비밀번호 설정",
@@ -33,7 +31,6 @@ class AdminInvitationAcceptanceService(
     private val policy: AdminPasswordPolicy,
     private val audit: RecordAuditEventUseCase,
     private val transactions: TransactionPort,
-    private val clock: Clock,
 ) : AcceptAdminInvitationUseCase {
     override suspend fun accept(command: AcceptAdminInvitationCommand) {
         transactions.inTransaction { finder.usableInvitation(command.token) }
@@ -44,8 +41,7 @@ class AdminInvitationAcceptanceService(
             // 링크가 폐기·사용됐거나 발급자가 권한을 잃었을 수 있다.
             val found = finder.invitation(command.token)
             links.lockAccounts(setOfNotNull(found.adminId, found.issuedBy))
-            val link = finder.usableInvitation(command.token)
-            val now = clock.nowInMicros()
+            val (link, now) = finder.usableInvitation(command.token)
             val revoked = links.acceptInvitation(link.adminId, link.tokenId, passwordHash, now)
             audit.record(
                 RecordAuditEventCommand(

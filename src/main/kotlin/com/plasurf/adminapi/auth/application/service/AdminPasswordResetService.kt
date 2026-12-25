@@ -14,9 +14,7 @@ import com.plasurf.adminapi.auth.domain.AdminPasswordPolicy
 import com.plasurf.adminapi.auth.domain.PasswordInvalidException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.persistence.TransactionPort
-import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
-import java.time.Clock
 
 /**
  * 재설정 링크로 새 비밀번호를 정한다. 근거: plasurf-docs design/api/admin.md "관리자 비밀번호 재설정",
@@ -39,7 +37,6 @@ class AdminPasswordResetService(
     private val policy: AdminPasswordPolicy,
     private val audit: RecordAuditEventUseCase,
     private val transactions: TransactionPort,
-    private val clock: Clock,
 ) : ResetAdminPasswordUseCase {
     override suspend fun reset(command: ResetAdminPasswordCommand) {
         transactions.inTransaction { links.usablePasswordReset(command.token) }
@@ -47,8 +44,7 @@ class AdminPasswordResetService(
         val passwordHash = passwords.hash(InputNormalization.password(command.password))
         transactions.inTransaction {
             accounts.lockAccounts(setOf(links.passwordReset(command.token).adminId))
-            val link = links.usablePasswordReset(command.token)
-            val now = clock.nowInMicros()
+            val (link, now) = links.usablePasswordReset(command.token)
             val revokedSessions = resets.reset(link.adminId, link.tokenId, passwordHash, now)
             audit.record(
                 RecordAuditEventCommand(

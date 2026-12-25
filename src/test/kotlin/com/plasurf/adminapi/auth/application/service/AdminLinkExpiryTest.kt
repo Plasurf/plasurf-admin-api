@@ -2,6 +2,7 @@ package com.plasurf.adminapi.auth.application.service
 
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
+import com.plasurf.adminapi.auth.application.port.inbound.AcceptAdminInvitationCommand
 import com.plasurf.adminapi.auth.application.port.inbound.AdminLinkPurpose
 import com.plasurf.adminapi.auth.application.port.inbound.ResetAdminPasswordCommand
 import com.plasurf.adminapi.auth.application.port.inbound.ValidateAdminLinkQuery
@@ -27,8 +28,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
-// 재설정 링크의 만료 경계. plasurf-docs design/authentication.md "관리자 비밀번호 재설정", "관리자 링크 사전 확인"
-class PasswordResetLinkExpiryTest {
+// 재설정·초대 링크의 만료 경계와, 만료를 판정한 시각으로 기록하는지. plasurf-docs design/authentication.md
+// "관리자 비밀번호 재설정", "초대와 활성화" 3, "관리자 링크 사전 확인"
+class AdminLinkExpiryTest {
     private val expiresAt = Instant.parse("2026-12-25T03:30:00Z")
     private val lastUsable = expiresAt.minusNanos(1_000)
     private val token = OneTimeToken.generate()
@@ -38,31 +40,32 @@ class PasswordResetLinkExpiryTest {
         object : TransactionPort {
             override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
         }
-    private val finder = AdminLinkFinder(FakeAccounts(), resets, clock)
+    private val accounts = FakeAccounts()
+    private val finder = AdminLinkFinder(accounts, resets, clock)
     private val validation = AdminLinkValidationService(finder, transactions)
 
     /** 해시를 만드는 동안 할 일. 앞선 확인과 잠근 뒤 재확인 사이에 시간이 흐르게 한다. */
     private var whileHashing: () -> Unit = {}
-    private val service =
-        AdminPasswordResetService(
-            finder,
-            FakeAccounts(),
-            resets,
-            object : PasswordHashPort {
-                override suspend fun hash(password: String): String = "new-hash".also { whileHashing() }
+    private val passwords =
+        object : PasswordHashPort {
+            override suspend fun hash(password: String): String = "new-hash".also { whileHashing() }
 
-                override suspend fun matches(
-                    password: String,
-                    encoded: String?,
-                ): Boolean = error("재설정은 기존 비밀번호를 확인하지 않는다")
-            },
-            AdminPasswordPolicy(emptySet()),
-            object : RecordAuditEventUseCase {
-                override suspend fun record(command: RecordAuditEventCommand): UUID = UUID.randomUUID()
-            },
-            transactions,
-            clock,
-        )
+            override suspend fun matches(
+                password: String,
+                encoded: String?,
+            ): Boolean = error("링크로 비밀번호를 정할 때는 기존 비밀번호를 확인하지 않는다")
+        }
+    private val policy = AdminPasswordPolicy(emptySet())
+    private val auditedAt = mutableListOf<Instant>()
+    private val audit =
+        object : RecordAuditEventUseCase {
+            override suspend fun record(command: RecordAuditEventCommand): UUID {
+                auditedAt += command.occurredAt
+                return UUID.randomUUID()
+            }
+        }
+    private val service = AdminPasswordResetService(finder, accounts, resets, passwords, policy, audit, transactions)
+    private val acceptance = AdminInvitationAcceptanceService(finder, accounts, passwords, policy, audit, transactions)
 
     private suspend fun validate() = validation.validate(ValidateAdminLinkQuery(AdminLinkPurpose.PASSWORD_RESET, token.value))
 
@@ -75,7 +78,7 @@ class PasswordResetLinkExpiryTest {
             assertThat(validate().expiresAt).isEqualTo(expiresAt)
             reset()
 
-            assertThat(resets.resetCount).isEqualTo(1)
+            assertThat(resets.resetAt).containsExactly(lastUsable)
         }
 
     @Test
@@ -86,7 +89,7 @@ class PasswordResetLinkExpiryTest {
 
             assertThat(runCatching { validate() }.exceptionOrNull()).isInstanceOf(LinkInvalidException::class.java)
             assertThat(runCatching { reset() }.exceptionOrNull()).isInstanceOf(LinkInvalidException::class.java)
-            assertThat(resets.resetCount).isZero()
+            assertThat(resets.resetAt).isEmpty()
         }
 
     @Test
@@ -96,13 +99,45 @@ class PasswordResetLinkExpiryTest {
             whileHashing = { clock.now = expiresAt }
 
             assertThat(runCatching { reset() }.exceptionOrNull()).isInstanceOf(LinkInvalidException::class.java)
-            assertThat(resets.resetCount).isZero()
+            assertThat(resets.resetAt).isEmpty()
+        }
+
+    @Test
+    @DisplayName("재설정은 잠근 뒤 만료를 판정한 시각으로 기록해, 판정 직후 만료 시각이 지나도 만료 뒤에 쓴 것으로 남지 않는다")
+    fun resetRecordsCheckedTime() =
+        runTest {
+            whileHashing = { clock.afterNextRead = expiresAt }
+
+            reset()
+
+            assertThat(resets.resetAt).containsExactly(lastUsable)
+            assertThat(auditedAt).containsExactly(lastUsable)
+        }
+
+    @Test
+    @DisplayName("초대 수락도 잠근 뒤 만료를 판정한 시각으로 기록한다")
+    fun acceptanceRecordsCheckedTime() =
+        runTest {
+            whileHashing = { clock.afterNextRead = expiresAt }
+
+            acceptance.accept(AcceptAdminInvitationCommand(token.value, "violet kettle orbits quietly"))
+
+            assertThat(accounts.acceptedAt).containsExactly(lastUsable)
+            assertThat(auditedAt).containsExactly(lastUsable)
         }
 
     private class MovableClock(
         var now: Instant,
     ) : Clock() {
-        override fun instant(): Instant = now
+        /** 다음에 한 번 읽히고 나면 이 시각이 된다. */
+        var afterNextRead: Instant? = null
+
+        override fun instant(): Instant {
+            val read = now
+            afterNextRead?.let { now = it }
+            afterNextRead = null
+            return read
+        }
 
         override fun getZone(): ZoneId = ZoneOffset.UTC
 
@@ -110,7 +145,7 @@ class PasswordResetLinkExpiryTest {
     }
 
     private inner class FakeResets : PasswordResetLinkPort {
-        var resetCount = 0
+        val resetAt = mutableListOf<Instant>()
         private val link = PasswordResetLinkState(UUID.randomUUID(), UUID.randomUUID(), AdminAccountStatus.ACTIVE, expiresAt, null, null)
 
         override suspend fun find(tokenHash: ByteArray) = link.takeIf { tokenHash.contentEquals(token.hash) }
@@ -121,7 +156,7 @@ class PasswordResetLinkExpiryTest {
             passwordHash: String,
             at: Instant,
         ): Int {
-            resetCount++
+            resetAt += at
             return 0
         }
 
@@ -135,10 +170,26 @@ class PasswordResetLinkExpiryTest {
         ) = error("재설정은 링크를 발급하지 않는다")
     }
 
-    private class FakeAccounts : AdminLinkPort {
+    private inner class FakeAccounts : AdminLinkPort {
+        val acceptedAt = mutableListOf<Instant>()
+
+        // 시스템이 발급해 발급자 확인이 없는 초대
+        private val invitation =
+            InvitationLinkState(
+                tokenId = UUID.randomUUID(),
+                adminId = UUID.randomUUID(),
+                email = "invitee@example.com",
+                accountStatus = AdminAccountStatus.INVITED,
+                activatedAt = expiresAt.minusSeconds(86_400),
+                expiresAt = expiresAt,
+                consumedAt = null,
+                revokedAt = null,
+                issuedBy = null,
+            )
+
         override suspend fun lockAccounts(adminIds: Set<UUID>) = Unit
 
-        override suspend fun findInvitation(tokenHash: ByteArray): InvitationLinkState? = null
+        override suspend fun findInvitation(tokenHash: ByteArray) = invitation.takeIf { tokenHash.contentEquals(token.hash) }
 
         override suspend fun activeRolesOf(adminId: UUID): Set<AdminRole> = emptySet()
 
@@ -147,6 +198,9 @@ class PasswordResetLinkExpiryTest {
             tokenId: UUID,
             passwordHash: String,
             at: Instant,
-        ): Int = error("재설정은 초대를 수락하지 않는다")
+        ): Int {
+            acceptedAt += at
+            return 0
+        }
     }
 }

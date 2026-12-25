@@ -20,12 +20,12 @@ class AdminLinkValidationService(
         transactions.inTransaction {
             when (query.purpose) {
                 AdminLinkPurpose.INVITATION -> {
-                    links.usableInvitation(query.token).let { AdminLinkStatusResult(checkNotNull(it.expiresAt), it.email) }
+                    links.usableInvitation(query.token).link.let { AdminLinkStatusResult(checkNotNull(it.expiresAt), it.email) }
                 }
 
                 // 이메일은 유효한 초대 링크에만 넣는다.
                 AdminLinkPurpose.PASSWORD_RESET -> {
-                    links.usablePasswordReset(query.token).let { AdminLinkStatusResult(checkNotNull(it.expiresAt), email = null) }
+                    links.usablePasswordReset(query.token).link.let { AdminLinkStatusResult(checkNotNull(it.expiresAt), email = null) }
                 }
             }
         }
