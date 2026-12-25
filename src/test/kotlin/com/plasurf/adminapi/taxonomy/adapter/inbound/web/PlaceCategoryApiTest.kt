@@ -159,8 +159,8 @@ class PlaceCategoryApiTest {
         assertThat(allItems()).containsKey(code)
 
         val explicit = uniqueCode()
-        val explicitBody = create("""{"code":"$explicit","name":"공원","iconCode":"trees","sortOrder":-3,"active":false}""")
-        assertCategory(explicitBody, explicit, "공원", false, -3, "trees", 0, 0)
+        val explicitBody = create("""{"code":"$explicit","name":"공원","iconCode":"map-pin","sortOrder":-3,"active":false}""")
+        assertCategory(explicitBody, explicit, "공원", false, -3, "map-pin", 0, 0)
     }
 
     @Test
