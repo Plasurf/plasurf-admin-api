@@ -78,12 +78,12 @@ export ADMIN_MAIL_SENDER=smtp ADMIN_SMTP_HOST=127.0.0.1 ADMIN_SMTP_PORT=1025 ADM
 ./gradlew bootRun
 ```
 
-`plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 다른 키와 다른 32바이트 이상 값으로 더한다.
+`plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`나 `ADMIN_PASSWORD_RESET_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 빠진 키를 다른 키와 다른 32바이트 이상 값으로 더한다.
 
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
 - `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
-- `ADMIN_PASSWORD_RESET_HMAC_KEY`: **필수.** 비밀번호 재설정 요청 집계(`password_reset_requests`)에 이메일과 IP 대신 저장하는 HMAC의 키. `ADMIN_LOGIN_THROTTLE_HMAC_KEY`와 다른 값으로 두고, 조건은 같다(32바이트 이상, 없거나 짧으면 시작하지 않음, 운영은 Secret Manager). `plasurf-infra` Compose의 `admin-api`가 이 값을 아직 넘기지 않아, 넘기도록 고치기 전에는 `--profile admin up`에서 이 버전의 관리자 API가 시작하지 않는다.
+- `ADMIN_PASSWORD_RESET_HMAC_KEY`: **필수.** 비밀번호 재설정 요청 집계(`password_reset_requests`)에 이메일과 IP 대신 저장하는 HMAC의 키. `ADMIN_LOGIN_THROTTLE_HMAC_KEY`와 다른 값으로 두고, 조건은 같다(32바이트 이상, 없거나 짧으면 시작하지 않음, 운영은 Secret Manager).
 - 로그인 실패 제한 수치(`plasurf.login-throttle.*`): 기본값은 계약의 관리자 기준이다(`plasurf-docs/design/authentication.md` "로그인 실패 제한"). 같은 이메일은 15분 안에 5번 실패하면 5분부터 두 배씩 최대 30분, 같은 출처는 15분 안에 20번 실패하면 15분부터 두 배씩 최대 1시간 막힌다. 바꿀 때는 `PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD`처럼 Spring 환경 변수로 넣는다. 동시 로그인은 인스턴스당 2개다.
 - `ADMIN_MAIL_SENDER`: 메일 발송기. `smtp`면 `ADMIN_SMTP_*`의 서버로 보낸다. 비우면 앱은 뜨지만 초대·재설정 메일은 늘 실패로 기록된다. 다른 값이거나 `smtp`인데 `ADMIN_SMTP_HOST`가 없으면 앱이 시작하지 않는다. 운영 발송(Amazon SES)은 아직 없다.
 - `ADMIN_SMTP_HOST`, `ADMIN_SMTP_PORT`(기본 `587`), `ADMIN_SMTP_USERNAME`, `ADMIN_SMTP_PASSWORD`: SMTP 서버. 사용자명이 비어 있으면 인증하지 않는다. 비밀번호는 비밀값이다.
