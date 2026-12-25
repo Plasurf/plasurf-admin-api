@@ -17,7 +17,7 @@ import java.util.UUID
 /**
  * `audit_outbox`에 감사 이벤트를 쓴다. 근거: plasurf-docs design/data-model.md `audit_outbox`, design/data-lifecycle.md "감사 이벤트 전송"
  *
- * CONTRACT-GAP(#30): payload 형식이 계약에 없어 #30의 임시안을 쓴다.
+ * payload는 같은 문서의 "감사 이벤트 공통 형식"이다. 값이 `null`이어도 키를 모두 넣는다.
  * `{ schemaVersion, source, actor: { type, id }, target: { type, id }, result, requestId, details }`.
  * 업무 변경과 같은 트랜잭션에서 쓰므로 롤백된 변경은 남지 않고 `result`는 늘 `SUCCEEDED`다.
  * `next_attempt_at`은 바로 보낼 수 있게 발생 시각으로 둔다. 나머지 전송 컬럼은 worker가 쓴다.

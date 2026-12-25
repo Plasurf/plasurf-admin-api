@@ -33,7 +33,7 @@ import java.util.UUID
 
 // 관리자 역할 부여·해제를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "관리자 역할 부여", "관리자 역할 해제", policies/product-policy.md "관리자 계정과 역할",
-// "초대 발급자의 권한 변경", design/data-model.md admin_role_assignments, CONTRACT-GAP(#30)
+// "초대 발급자의 권한 변경", design/data-model.md admin_role_assignments, "감사 이벤트 종류와 기록 시점"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminRoleChangeApiTest {
     @LocalServerPort

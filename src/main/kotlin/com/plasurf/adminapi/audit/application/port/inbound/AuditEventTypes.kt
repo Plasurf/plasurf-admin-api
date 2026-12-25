@@ -3,7 +3,8 @@ package com.plasurf.adminapi.audit.application.port.inbound
 import com.plasurf.adminapi.shared.auth.AdminRole
 import java.util.UUID
 
-// CONTRACT-GAP(#30): 감사 이벤트 종류와 payload 형식이 계약에 없어 #30의 임시안을 쓴다.
+// 감사 이벤트의 종류, 행위자·대상 유형, 종류별 details. 근거: plasurf-docs design/data-model.md "감사 이벤트 공통 형식",
+// "감사 이벤트 종류와 기록 시점"
 
 /** `audit_outbox.event_type`. 대문자 스네이크, `<대상>_<과거형 동작>`. 계정 파기 완료(`ACCOUNT_PURGED`)는 worker가 기록해 여기에 없다. */
 enum class AuditEventType {

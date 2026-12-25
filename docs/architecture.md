@@ -121,7 +121,7 @@ flowchart LR
 | `shared/error/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`) 설정 |
 
-역할 판정, 업무 API, 감사 이벤트는 아직 없다. 만료된 `login_throttles` 행을 지우는 정리 작업도 없어, 실패 누적 SQL이 만료된 행을 정리된 것과 같게 다룬다.
+만료된 `login_throttles` 행을 지우는 정리 작업이 아직 없어, 실패 누적 SQL이 만료된 행을 정리된 것과 같게 다룬다.
 
 ## 요청 처리 흐름
 

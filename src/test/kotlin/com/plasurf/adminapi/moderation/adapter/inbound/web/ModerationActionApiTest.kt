@@ -177,9 +177,12 @@ class ModerationActionApiTest {
         val event = runBlocking { admins.auditEventsFor(f.postId) }.single()
         assertThat(event.type).isEqualTo("MODERATION_VISIBILITY_RESTRICTED")
         assertThat(event.payload).doesNotContain("반복 스팸")
-        val details = jsonMapper.readTree(event.payload)["details"]
-        assertThat(details["actionId"].asString()).isEqualTo(body["id"].asString())
-        assertThat(details["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
+        val payload = jsonMapper.readTree(event.payload)
+        assertThat(payload["actor"]["type"].asString()).isEqualTo("ADMIN")
+        assertThat(payload["actor"]["id"].asString()).isEqualTo(operator.id.toString())
+        assertThat(payload["target"]["type"].asString()).isEqualTo("POST")
+        assertThat(payload["details"]["actionId"].asString()).isEqualTo(body["id"].asString())
+        assertThat(payload["details"]["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
     }
 
     @Test
@@ -218,8 +221,15 @@ class ModerationActionApiTest {
         assertThat(Instant.parse(original["retainUntil"].asString())).isEqualTo(endedAt.plus(Duration.ofDays(90)))
         assertThat(body["retainUntil"].asString()).isEqualTo(original["retainUntil"].asString())
         assertThat(Instant.parse(body["createdAt"].asString())).isEqualTo(endedAt)
-        val events = runBlocking { admins.auditEventsFor(f.postId) }.map { it.type }
-        assertThat(events).containsExactly("MODERATION_VISIBILITY_RESTRICTED", "MODERATION_VISIBILITY_RELEASED")
+        val events = runBlocking { admins.auditEventsFor(f.postId) }
+        assertThat(events.map { it.type }).containsExactly("MODERATION_VISIBILITY_RESTRICTED", "MODERATION_VISIBILITY_RELEASED")
+        val details = jsonMapper.readTree(events.last().payload)["details"]
+        assertThat(details["actionId"].asString()).isEqualTo(body["id"].asString())
+        assertThat(details["reversesActionId"].asString()).isEqualTo(restrictionId.toString())
+        assertThat(details["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
+        // 연결한 신고가 없어도 키를 빼지 않고 빈 배열이다.
+        assertThat(details["reportIds"].isArray).isTrue()
+        assertThat(details["reportIds"].size()).isZero()
     }
 
     @Test
@@ -292,6 +302,8 @@ class ModerationActionApiTest {
         val postReport = report(f, "POST", f.postId, reporter = runBlocking { content.createMember() })
         val body = restrict("profile", f.owner.profileId, reportIds = listOf(profileReport, postReport)).body(201)
         assertThat(ids(body["reportIds"])).containsExactlyInAnyOrder(profileReport.toString(), postReport.toString())
+        val event = runBlocking { admins.auditEventsFor(f.owner.profileId) }.single()
+        assertThat(jsonMapper.readTree(event.payload)["target"]["type"].asString()).isEqualTo("PROFILE")
         // 다른 사람의 프로필 조치에는 연결할 수 없다.
         val stranger = runBlocking { content.createMember() }
         assertThat(restrict("profile", stranger.profileId, reportIds = listOf(postReport)).body(400).fieldErrors())
