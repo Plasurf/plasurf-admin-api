@@ -27,7 +27,6 @@ import org.springframework.context.annotation.Primary
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 비밀번호 저장·링크 소비·세션 폐기·로그인 제한 초기화·감사 이벤트는 같은 트랜잭션이다 (plasurf-docs design/authentication.md "관리자 비밀번호 재설정", REVIEW.md R-05).
@@ -70,7 +69,7 @@ class AdminPasswordResetAtomicityTest {
         fixtures.sessionOf(admin.id)
         val link = runBlocking { resets.createLink(admin.id) }
         val keys = throttleKeys.keysOf(admin.email, SourceAddress.resolve(emptyList(), "203.0.113.7"))
-        runBlocking { suspendTransaction(db = database) { throttle.recordFailure(keys, Instant.now().truncatedTo(ChronoUnit.MICROS)) } }
+        runBlocking { suspendTransaction(db = database) { throttle.recordFailure(keys, Instant.parse("2026-12-25T03:00:00Z")) } }
 
         val failure =
             runBlocking { runCatching { resetPassword.reset(ResetAdminPasswordCommand(link.token, "violet kettle orbits quietly")) } }

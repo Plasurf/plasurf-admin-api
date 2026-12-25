@@ -261,6 +261,25 @@ class AdminPasswordResetApiTest {
     }
 
     @Test
+    @DisplayName("같은 계정의 로그인과 재설정이 겹치면 어느 쪽이 먼저든 교착 없이 끝나고, 옛 비밀번호로 만든 세션이 남지 않는다")
+    fun signInAndResetDoNotDeadlock() {
+        listOf(true to 200, false to 401).forEach { (signInFirst, signInStatus) ->
+            val admin = admin(password = OLD_PASSWORD)
+            signIn(admin.email, "wrong password").expectStatus().isUnauthorized
+            val token = link(admin.id).token
+            val signIn = { signIn(admin.email, OLD_PASSWORD).status() }
+            val reset = { reset(token).status() }
+
+            val (first, second) =
+                whileAccountLocked(admin.id, if (signInFirst) listOf(signIn, reset) else listOf(reset, signIn))
+
+            assertThat(if (signInFirst) first to second else second to first).isEqualTo(signInStatus to 204)
+            assertThat(runBlocking { fixtures.sessionsOf(admin.id) }.filter { (_, session) -> session.revokedAt == null }).isEmpty()
+            assertThat(signIn(admin.email, NEW_PASSWORD).status()).isEqualTo(200)
+        }
+    }
+
+    @Test
     @DisplayName("재설정하면 이메일 단위 로그인 차단이 풀려 새 비밀번호로 바로 로그인되고, 접속 출처 집계는 남는다")
     fun clearsAccountLoginThrottle() {
         val admin = admin(password = OLD_PASSWORD)
@@ -279,6 +298,21 @@ class AdminPasswordResetApiTest {
         assertThat(runBlocking { fixtures.throttleRows(keys.source) }).hasSize(1)
         assertThat(signIn(admin.email, NEW_PASSWORD).status()).isEqualTo(200)
     }
+
+    /** 계정 행을 잠근 채 [requests]를 차례로 줄 세운 뒤 잠금을 풀고, 같은 순서로 상태 코드를 돌려준다. */
+    private fun whileAccountLocked(
+        adminId: UUID,
+        requests: List<() -> Int>,
+    ): List<Int> =
+        runBlocking {
+            val outer: CoroutineScope = this
+            suspendTransaction(db = database) {
+                exec("SELECT id FROM admin_accounts WHERE id = CAST(? AS uuid) FOR UPDATE", adminId.toString())
+                requests.fold(emptyList<Deferred<Int>>()) { queued, request ->
+                    (queued + outer.async(Dispatchers.IO) { request() }).also { awaitBlockedByThisTransaction(*it.toTypedArray()) }
+                }
+            }.awaitAll()
+        }
 
     /** 계정 행을 잠근 트랜잭션에서 [request]가 기다리게 해 두고 [change]를 커밋한 뒤, 요청의 상태 코드를 돌려준다. */
     private fun whileAccountLocked(
