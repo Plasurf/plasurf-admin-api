@@ -218,8 +218,15 @@ class ModerationActionApiTest {
         assertThat(Instant.parse(original["retainUntil"].asString())).isEqualTo(endedAt.plus(Duration.ofDays(90)))
         assertThat(body["retainUntil"].asString()).isEqualTo(original["retainUntil"].asString())
         assertThat(Instant.parse(body["createdAt"].asString())).isEqualTo(endedAt)
-        val events = runBlocking { admins.auditEventsFor(f.postId) }.map { it.type }
-        assertThat(events).containsExactly("MODERATION_VISIBILITY_RESTRICTED", "MODERATION_VISIBILITY_RELEASED")
+        val events = runBlocking { admins.auditEventsFor(f.postId) }
+        assertThat(events.map { it.type }).containsExactly("MODERATION_VISIBILITY_RESTRICTED", "MODERATION_VISIBILITY_RELEASED")
+        val details = jsonMapper.readTree(events.last().payload)["details"]
+        assertThat(details["actionId"].asString()).isEqualTo(body["id"].asString())
+        assertThat(details["reversesActionId"].asString()).isEqualTo(restrictionId.toString())
+        assertThat(details["subjectProfileId"].asString()).isEqualTo(f.owner.profileId.toString())
+        // 연결한 신고가 없어도 키를 빼지 않고 빈 배열이다.
+        assertThat(details["reportIds"].isArray).isTrue()
+        assertThat(details["reportIds"].size()).isZero()
     }
 
     @Test

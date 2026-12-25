@@ -2,6 +2,7 @@ package com.plasurf.adminapi.audit.adapter.outbound.persistence
 
 import com.plasurf.adminapi.audit.application.port.inbound.AuditActor
 import com.plasurf.adminapi.audit.application.port.inbound.AuditDetails
+import com.plasurf.adminapi.audit.application.port.inbound.AuditEventType
 import com.plasurf.adminapi.audit.application.port.inbound.AuditTarget
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
@@ -39,7 +40,8 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 기록 유스케이스로 남긴 감사 이벤트가 audit_outbox에 업무 트랜잭션과 함께 저장되는지 실제 PostgreSQL로 확인한다.
-// plasurf-docs design/data-model.md audit_outbox, design/data-lifecycle.md "감사 이벤트 전송", CONTRACT-GAP(#30) 임시 형식
+// plasurf-docs design/data-model.md audit_outbox, "감사 이벤트 공통 형식", "감사 이벤트 종류와 기록 시점",
+// design/data-lifecycle.md "감사 이벤트 전송"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(AuditOutboxPersistenceAdapterTest.ProbeConfig::class)
 class AuditOutboxPersistenceAdapterTest {
@@ -90,7 +92,7 @@ class AuditOutboxPersistenceAdapterTest {
         }
 
     @Test
-    @DisplayName("기록한 이벤트는 종류·발생 시각과 함께 바로 보낼 수 있게 저장되고 payload는 임시 형식을 따른다")
+    @DisplayName("기록한 이벤트는 종류·발생 시각과 함께 바로 보낼 수 있게 저장되고 payload는 공통 형식을 따른다")
     fun recordsEventWithPayload() {
         val command = roleRevoked()
 
@@ -117,6 +119,47 @@ class AuditOutboxPersistenceAdapterTest {
             .containsExactlyInAnyOrder("roleCode", "assignmentId", "revokedInvitationCount")
         assertThat(payload["details"]["roleCode"].asString()).isEqualTo("SUPERADMIN")
         assertThat(payload["details"]["revokedInvitationCount"].asInt()).isEqualTo(2)
+    }
+
+    @Test
+    @DisplayName("종류마다 event_type과 details의 키·값이 계약 표와 같다")
+    fun recordsDetailsOfEachType() {
+        val id = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val expected =
+            mapOf(
+                AuditDetails.AdminInvited(setOf(AdminRole.SUPERADMIN)) to
+                    ("ADMIN_INVITED" to """{"roleCodes":["SUPERADMIN"]}"""),
+                AuditDetails.AdminActivated(1) to ("ADMIN_ACTIVATED" to """{"revokedInvitationCount":1}"""),
+                AuditDetails.AdminRoleGranted(AdminRole.SUPERADMIN, id) to
+                    ("ADMIN_ROLE_GRANTED" to """{"roleCode":"SUPERADMIN","assignmentId":"$id"}"""),
+                AuditDetails.AdminRoleRevoked(AdminRole.SUPERADMIN, id, 0) to
+                    ("ADMIN_ROLE_REVOKED" to """{"roleCode":"SUPERADMIN","assignmentId":"$id","revokedInvitationCount":0}"""),
+                AuditDetails.AdminPasswordReset(2) to ("ADMIN_PASSWORD_RESET" to """{"revokedSessionCount":2}"""),
+                AuditDetails.AdminAccessRecovered(emailChanged = true, revokedSessionCount = 2, revokedLinkCount = 3) to
+                    ("ADMIN_ACCESS_RECOVERED" to """{"emailChanged":true,"revokedSessionCount":2,"revokedLinkCount":3}"""),
+                AuditDetails.ModerationVisibilityRestricted(id, other, listOf(id)) to
+                    ("MODERATION_VISIBILITY_RESTRICTED" to """{"actionId":"$id","subjectProfileId":"$other","reportIds":["$id"]}"""),
+                AuditDetails.ModerationVisibilityReleased(id, other, other, emptyList()) to
+                    (
+                        "MODERATION_VISIBILITY_RELEASED" to
+                            """{"actionId":"$id","reversesActionId":"$other","subjectProfileId":"$other","reportIds":[]}"""
+                    ),
+            )
+        assertThat(expected.keys.map { it.type }).containsExactlyInAnyOrderElementsOf(AuditEventType.entries)
+
+        expected.forEach { (details, row) ->
+            val eventId =
+                runBlocking {
+                    audit.record(
+                        RecordAuditEventCommand(occurredAt, AuditActor.system(), AuditTarget.adminAccount(id), details),
+                    )
+                }
+
+            val stored = stored(eventId)!!
+            assertThat(stored.type).isEqualTo(row.first)
+            assertThat(stored.payload["details"]).isEqualTo(jsonMapper.readTree(row.second))
+        }
     }
 
     @Test
