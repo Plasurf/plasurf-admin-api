@@ -18,10 +18,24 @@ class TaxonomyCodeTest {
     }
 
     @Test
-    @DisplayName("아이콘은 coffee·utensils·wine·book·palette·trees만 허용하고 대소문자를 바꾸지 않는다")
+    @DisplayName("아이콘은 계약의 13개만 허용하고 대소문자를 바꾸지 않는다")
     fun allowsOnlyListedIcons() {
-        assertThat(CategoryIcon.entries.map { it.code }).containsExactly("coffee", "utensils", "wine", "book", "palette", "trees")
+        assertThat(CategoryIcon.entries.map { it.code }).containsExactly(
+            "coffee",
+            "utensils",
+            "wine",
+            "book",
+            "palette",
+            "trees",
+            "shopping-bag",
+            "scissors",
+            "dumbbell",
+            "plane",
+            "stethoscope",
+            "graduation-cap",
+            "map-pin",
+        )
         CategoryIcon.entries.forEach { assertThat(CategoryIcon.of(it.code)).isEqualTo(it) }
-        listOf("Coffee", "heart", "", " coffee").forEach { assertThat(CategoryIcon.of(it)).`as`(it).isNull() }
+        listOf("Coffee", "heart", "", " coffee", "shopping_bag").forEach { assertThat(CategoryIcon.of(it)).`as`(it).isNull() }
     }
 }
