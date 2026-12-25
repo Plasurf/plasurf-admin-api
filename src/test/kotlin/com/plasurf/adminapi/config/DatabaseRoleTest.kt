@@ -33,13 +33,15 @@ class DatabaseRoleTest {
         assertThat(ask("SELECT has_table_privilege('posts', 'SELECT')")).isTrue()
         // 일부 열에만 준 권한도 찾는다. DELETE는 열 단위 권한이 없어 테이블로 확인한다.
         assertThat(ask("SELECT has_any_column_privilege('posts', 'INSERT')")).isFalse()
-        // 행을 FOR SHARE로 잠그려고 id에만 UPDATE 권한이 있다. 글 내용은 바꿀 수 없다.
-        assertThat(
-            ask(
-                "SELECT bool_or(has_column_privilege('posts', attname, 'UPDATE')) FROM pg_attribute " +
-                    "WHERE attrelid = 'posts'::regclass AND attnum > 0 AND NOT attisdropped AND attname <> 'id'",
-            ),
-        ).isFalse()
+        // 제한할 대상을 FOR SHARE로 잠그려고 id에만 UPDATE 권한이 있다. 회원 자료의 내용은 바꿀 수 없다.
+        listOf("posts", "profiles", "profile_places").forEach { table ->
+            assertThat(
+                ask(
+                    "SELECT bool_and(has_column_privilege('$table', attname, 'UPDATE') = (attname = 'id')) FROM pg_attribute " +
+                        "WHERE attrelid = '$table'::regclass AND attnum > 0 AND NOT attisdropped",
+                ),
+            ).`as`(table).isTrue()
+        }
         assertThat(ask("SELECT has_table_privilege('posts', 'DELETE')")).isFalse()
         assertThat(ask("SELECT has_any_column_privilege('password_credentials', 'SELECT')")).isFalse()
     }

@@ -492,6 +492,9 @@ class ModerationActionApiTest {
 
             val restriction = history(type, target.id).single()
             assertThat(restriction["endedAt"].isNull).`as`(type).isFalse()
+            assertThat(Instant.parse(restriction["retainUntil"].asString()))
+                .`as`(type)
+                .isEqualTo(Instant.parse(restriction["endedAt"].asString()).plus(Duration.ofDays(90)))
         }
     }
 
