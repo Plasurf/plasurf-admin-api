@@ -36,6 +36,17 @@ class AdminAccountPersistenceAdapter :
                 )
             }
 
+    // 기다리는 동안 다른 트랜잭션이 바꾼 행은 PostgreSQL이 잠근 뒤 새 값으로 WHERE를 다시 본다(READ COMMITTED).
+    override suspend fun lockUnchanged(credential: AdminCredential): Boolean =
+        AdminAccountsTable
+            .select(AdminAccountsTable.id)
+            .where {
+                (AdminAccountsTable.id eq credential.adminId) and
+                    (AdminAccountsTable.passwordHash eq credential.passwordHash) and
+                    (AdminAccountsTable.status eq credential.status.name)
+            }.forUpdate()
+            .firstOrNull() != null
+
     override suspend fun loadWithCurrentRoles(adminId: UUID): AdminAccount? {
         val account =
             AdminAccountsTable

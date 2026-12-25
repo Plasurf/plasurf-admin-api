@@ -31,6 +31,7 @@ import java.util.UUID
  * → 실패면 두 대상에 기록, 성공이면 `ACCOUNT` 집계 삭제와 세션 생성.
  * - 같은 이메일·출처의 시도는 앞 시도가 커밋된 뒤 차단을 확인하므로, 동시에 와도 검증은 차단 기준 횟수까지만 일어난다.
  * - 계정 상태는 검증 뒤에 본다. 먼저 보면 `INVITED` 계정의 응답이 검증 시간만큼 빨라 계정 존재가 드러난다.
+ * - 검증이 끝나면 계정 행을 잠그고 비밀번호가 그대로인지 다시 본다. 그사이 재설정됐으면 옛 비밀번호라 실패다.
  * - 401은 트랜잭션이 커밋된 뒤에 던진다. 안에서 던지면 실패 기록도 롤백된다. 차단(429)은 아무것도 쓰지 않아 안에서 던진다.
  * - 대가: 잠금을 쥔 채 검증하므로 그동안 DB 연결을 붙잡는다. 그래서 트랜잭션을 열기 전에 동시 로그인 수를 제한한다.
  */
@@ -67,6 +68,7 @@ class AdminSignInService(
         val account =
             credential
                 ?.takeIf { matched && it.status == AdminAccountStatus.ACTIVE }
+                ?.takeIf { credentials.lockUnchanged(it) }
                 ?.let { accounts.loadWithCurrentRoles(it.adminId) }
         if (account == null) {
             throttle.recordFailure(keys, now)

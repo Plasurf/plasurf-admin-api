@@ -124,6 +124,21 @@ class AdminSignInServiceTest {
         }
 
     @Test
+    @DisplayName("검증하는 사이 비밀번호가 재설정됐으면 옛 비밀번호가 맞았어도 실패하고 세션을 만들지 않는다")
+    fun passwordChangedDuringVerificationFails() =
+        runTest {
+            credentials.stored = credential
+            credentials.changedMeanwhile = true
+            accounts.stored = account
+
+            val failure = runCatching { service.signIn(command()) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(InvalidCredentialsException::class.java)
+            assertThat(sessions.created).isNull()
+            assertThat(throttle.events).containsExactly("lock", "check", "recordFailure")
+        }
+
+    @Test
     @DisplayName("비밀번호는 NFC로 정규화하고 앞뒤 공백은 그대로 둔 값으로 검증한다")
     fun passwordIsNfcNormalized() =
         runTest {
@@ -153,7 +168,11 @@ class AdminSignInServiceTest {
     private class FakeCredentials : LoadAdminCredentialPort {
         var stored: AdminCredential? = null
 
+        var changedMeanwhile = false
+
         override suspend fun loadByEmail(email: String): AdminCredential? = stored?.takeIf { email == "admin@example.com" }
+
+        override suspend fun lockUnchanged(credential: AdminCredential): Boolean = credential == stored && !changedMeanwhile
     }
 
     private class FakeAccounts : LoadAdminAccountPort {
