@@ -31,8 +31,10 @@ class DatabaseRoleTest {
         assertThat(ask("SELECT current_user = 'plasurf_admin'")).isTrue()
         assertThat(ask("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")).isFalse()
         assertThat(ask("SELECT has_table_privilege('posts', 'SELECT')")).isTrue()
-        assertThat(ask("SELECT has_table_privilege('posts', 'INSERT, UPDATE, DELETE')")).isFalse()
-        assertThat(ask("SELECT has_table_privilege('password_credentials', 'SELECT')")).isFalse()
+        // 일부 열에만 준 권한도 찾는다. DELETE는 열 단위 권한이 없어 테이블로 확인한다.
+        assertThat(ask("SELECT has_any_column_privilege('posts', 'INSERT, UPDATE')")).isFalse()
+        assertThat(ask("SELECT has_table_privilege('posts', 'DELETE')")).isFalse()
+        assertThat(ask("SELECT has_any_column_privilege('password_credentials', 'SELECT')")).isFalse()
     }
 
     companion object {
