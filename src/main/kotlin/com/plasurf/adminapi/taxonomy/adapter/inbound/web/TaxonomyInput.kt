@@ -1,9 +1,8 @@
 package com.plasurf.adminapi.taxonomy.adapter.inbound.web
 
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
-import com.plasurf.adminapi.shared.error.FieldError
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.input.InputNormalization
+import com.plasurf.adminapi.shared.input.web.RequestBodyErrors
 import com.plasurf.adminapi.taxonomy.domain.CategoryIcon
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyCode
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyInvalidException
@@ -14,20 +13,23 @@ import tools.jackson.databind.JsonNode
  * "분류 코드 형식과 오류", "카테고리 아이콘 코드",
  * design/api/README.md "공통 형식"(부분 갱신: 생략은 유지, `null`은 허용한 필드에서만), "요청 형식과 필드 값 검증"
  *
- * 본문 오류는 모두 모은 뒤 [Errors.throwIfAny]에서 던진다. 필수·`null`·타입 오류(`VALIDATION_FAILED`, `fieldErrors` 없음)가
+ * 본문 오류는 모두 모은 뒤 [RequestBodyErrors.throwIfAny]에서 던진다. 필수·`null`·타입 오류(`VALIDATION_FAILED`, `fieldErrors` 없음)가
  * 값 오류(`TAXONOMY_INVALID`)보다 먼저다. 둘이 함께 있으면 `VALIDATION_FAILED`만 보낸다.
  */
 internal object TaxonomyInput {
+    /** 한 요청 본문의 오류 모음. 값 오류는 `TAXONOMY_INVALID`로 보낸다. */
+    fun errors() = RequestBodyErrors(::TaxonomyInvalidException)
+
     /** 수정 경로의 코드. 형식이 틀리면 `400 VALIDATION_FAILED`다. */
-    fun pathCode(raw: String): TaxonomyCode = TaxonomyCode.parse(raw) ?: throw validationFailed()
+    fun pathCode(raw: String): TaxonomyCode = TaxonomyCode.parse(raw) ?: throw ValidationFailedException()
 
     /** 등록 본문의 `code`. 없거나 문자열이 아니면 `VALIDATION_FAILED`, 규칙을 어긴 문자열이면 `TAXONOMY_INVALID`다. */
     fun bodyCode(
         node: JsonNode?,
-        errors: Errors,
+        errors: RequestBodyErrors,
     ): TaxonomyCode? {
-        if (node == null || !node.isString) return errors.malformed()
-        return TaxonomyCode.parse(node.stringValue()) ?: errors.taxonomy(FieldError("code", "INVALID_FORMAT"))
+        val raw = errors.string(node) ?: return null
+        return TaxonomyCode.parse(raw) ?: errors.invalid("code", "INVALID_FORMAT")
     }
 
     /**
@@ -39,16 +41,15 @@ internal object TaxonomyInput {
     fun name(
         node: JsonNode?,
         required: Boolean,
-        errors: Errors,
+        errors: RequestBodyErrors,
     ): String? {
-        if (node == null) return if (required) errors.malformed() else null
-        if (!node.isString) return errors.malformed()
-        val raw = node.stringValue()
-        if (InputNormalization.hasUnstorableCharacter(raw)) return errors.taxonomy(FieldError("name", "INVALID_FORMAT"))
+        if (node == null && !required) return null
+        val raw = errors.string(node) ?: return null
+        if (InputNormalization.hasUnstorableCharacter(raw)) return errors.invalid("name", "INVALID_FORMAT")
         val name = InputNormalization.text(raw)
         return when {
-            name.isEmpty() -> errors.taxonomy(FieldError("name", "REQUIRED"))
-            InputNormalization.codePointLength(name) > NAME_MAX_LENGTH -> errors.taxonomy(FieldError("name", "TOO_LONG"))
+            name.isEmpty() -> errors.invalid("name", "REQUIRED")
+            InputNormalization.codePointLength(name) > NAME_MAX_LENGTH -> errors.invalid("name", "TOO_LONG")
             else -> name
         }
     }
@@ -61,17 +62,17 @@ internal object TaxonomyInput {
     fun icon(
         node: JsonNode?,
         required: Boolean,
-        errors: Errors,
+        errors: RequestBodyErrors,
     ): CategoryIcon? {
-        if (node == null) return if (required) errors.malformed() else null
-        if (!node.isString) return errors.malformed()
-        return CategoryIcon.of(node.stringValue()) ?: errors.taxonomy(FieldError("iconCode", "UNSUPPORTED_VALUE"))
+        if (node == null && !required) return null
+        val raw = errors.string(node) ?: return null
+        return CategoryIcon.of(raw) ?: errors.invalid("iconCode", "UNSUPPORTED_VALUE")
     }
 
     /** 표시 순서. 생략하면 `null`. JSON 정수이고 DB `integer` 범위여야 한다. `null`·소수·문자열은 `VALIDATION_FAILED`다. */
     fun sortOrder(
         node: JsonNode?,
-        errors: Errors,
+        errors: RequestBodyErrors,
     ): Int? {
         if (node == null) return null
         return if (node.isInt) node.intValue() else errors.malformed()
@@ -80,7 +81,7 @@ internal object TaxonomyInput {
     /** 활성 여부. 생략하면 `null`. JSON 불리언이어야 한다. */
     fun active(
         node: JsonNode?,
-        errors: Errors,
+        errors: RequestBodyErrors,
     ): Boolean? {
         if (node == null) return null
         return if (node.isBoolean) node.booleanValue() else errors.malformed()
@@ -88,30 +89,4 @@ internal object TaxonomyInput {
 
     /** 표시 이름의 최대 길이(코드 포인트). */
     private const val NAME_MAX_LENGTH = 50
-
-    // VALIDATION_FAILED에는 항상 fieldErrors를 넣지 않는다(design/api/README.md "요청 형식과 필드 값 검증").
-    private fun validationFailed() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
-
-    /** 한 요청 본문의 오류 모음. 기록 함수는 값 자리에 `null`을 돌려줘 `return errors.malformed()`처럼 쓴다. */
-    class Errors {
-        private var malformed = false
-        private val taxonomyFields = mutableListOf<FieldError>()
-
-        /** 필수·`null`·타입 오류. */
-        fun <T> malformed(): T? {
-            malformed = true
-            return null
-        }
-
-        /** 타입은 맞지만 분류 규칙을 어긴 값. */
-        fun <T> taxonomy(field: FieldError): T? {
-            taxonomyFields += field
-            return null
-        }
-
-        fun throwIfAny() {
-            if (malformed) throw validationFailed()
-            if (taxonomyFields.isNotEmpty()) throw TaxonomyInvalidException(taxonomyFields.toList())
-        }
-    }
 }

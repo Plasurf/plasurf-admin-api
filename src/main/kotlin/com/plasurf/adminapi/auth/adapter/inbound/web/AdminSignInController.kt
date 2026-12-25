@@ -3,9 +3,7 @@ package com.plasurf.adminapi.auth.adapter.inbound.web
 import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminCommand
 import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminUseCase
 import com.plasurf.adminapi.auth.domain.SourceAddress
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
-import com.plasurf.adminapi.shared.error.web.CommonError
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import jakarta.validation.Validator
 import org.springframework.http.CacheControl
@@ -45,11 +43,19 @@ class AdminSignInController(
     ): SignInAdminCommand {
         val rawEmail = request.email
         val password = request.password
-        if (rawEmail == null || password == null) throw invalid()
+        if (rawEmail == null || password == null) throw ValidationFailedException()
         // 정리하기 전에 검사한다. 저장할 수 없는 문자는 바꾸거나 지우지 않고 입력 오류다 (docs/conventions.md "입력 검증").
-        if (InputNormalization.hasUnstorableCharacter(rawEmail) || InputNormalization.hasUnstorableCharacter(password)) throw invalid()
+        if (InputNormalization.hasUnstorableCharacter(rawEmail) ||
+            InputNormalization.hasUnstorableCharacter(password)
+        ) {
+            throw ValidationFailedException()
+        }
         val email = InputNormalization.email(rawEmail)
-        if (email.isEmpty() || validator.validateValue(SignInAdminRequest::class.java, "email", email).isNotEmpty()) throw invalid()
+        if (email.isEmpty() ||
+            validator.validateValue(SignInAdminRequest::class.java, "email", email).isNotEmpty()
+        ) {
+            throw ValidationFailedException()
+        }
         return SignInAdminCommand(email = email, password = password, source = source)
     }
 
@@ -63,6 +69,4 @@ class AdminSignInController(
     private companion object {
         const val FORWARDED_FOR = "X-Forwarded-For"
     }
-
-    private fun invalid() = CommonError.VALIDATION_FAILED.let { DomainException(ErrorKind.INVALID, it.code, it.message) }
 }

@@ -61,7 +61,7 @@ class PlaceCategoryController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: CreatePlaceCategoryRequest,
     ): ResponseEntity<PlaceCategoryResponse> {
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
@@ -89,7 +89,7 @@ class PlaceCategoryController(
         @RequestBody request: UpdatePlaceCategoryRequest,
     ): ResponseEntity<PlaceCategoryResponse> {
         val code = TaxonomyInput.pathCode(categoryCode)
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val sortOrder = TaxonomyInput.sortOrder(request.sortOrder, errors)
         val active = TaxonomyInput.active(request.active, errors)

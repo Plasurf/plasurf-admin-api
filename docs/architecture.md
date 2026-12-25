@@ -74,8 +74,8 @@ flowchart LR
 
 | 모듈 | 순수 부분 | 기술 이름 패키지 |
 |---|---|---|
-| `error` | `DomainException`, `ErrorKind`, `FieldError` | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
-| `input` | `InputNormalization` | 없음 |
+| `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
+| `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths` |
 | `token` | `OneTimeToken`, `IssuedOneTimeToken` | 없음 |

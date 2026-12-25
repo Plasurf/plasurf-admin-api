@@ -7,9 +7,8 @@ import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitat
 import com.plasurf.adminapi.account.domain.AdminInvalidException
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
 import com.plasurf.adminapi.shared.error.FieldError
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -38,8 +37,8 @@ class AdminInvitationController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: AdminInviteRequest,
     ): ResponseEntity<AdminAccountSummaryResponse> {
-        val email = request.email?.takeIf { it.isString }?.stringValue() ?: throw validationFailed()
-        val roleCodes = request.roleCodes?.takeIf { it.isArray } ?: throw validationFailed()
+        val email = request.email?.takeIf { it.isString }?.stringValue() ?: throw ValidationFailedException()
+        val roleCodes = request.roleCodes?.takeIf { it.isArray } ?: throw ValidationFailedException()
         val command = InviteAdminCommand(admin, emails.normalize(email), rolesOf(roleCodes))
         return respond(HttpStatus.CREATED, AdminAccountSummaryResponse.from(invite.invite(command)))
     }
@@ -57,7 +56,11 @@ class AdminInvitationController(
     // 비었으면 REQUIRED, 부여할 수 없는 역할(OWNER, 알 수 없는 값)은 UNSUPPORTED_VALUE, 중복은 DUPLICATE로 400 ADMIN_INVALID다.
     // 둘 다 해당하면 함께 알린다.
     private fun rolesOf(node: JsonNode): Set<AdminRole> {
-        val codes = (0 until node.size()).map { node[it].takeIf { element -> element.isString }?.stringValue() ?: throw validationFailed() }
+        val codes =
+            (0 until node.size()).map {
+                node[it].takeIf { element -> element.isString }?.stringValue()
+                    ?: throw ValidationFailedException()
+            }
         if (codes.isEmpty()) throw AdminInvalidException(listOf(FieldError(ROLE_CODES, "REQUIRED")))
         val errors =
             buildList {
@@ -72,8 +75,6 @@ class AdminInvitationController(
         status: HttpStatus,
         body: T,
     ): ResponseEntity<T> = ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate()).body(body)
-
-    private fun validationFailed() = DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
 
     private companion object {
         const val ROLE_CODES = "roleCodes"

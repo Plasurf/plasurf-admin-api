@@ -60,7 +60,7 @@ class PlaceLabelController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @RequestBody request: CreatePlaceLabelRequest,
     ): ResponseEntity<PlaceLabelResponse> {
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val code = TaxonomyInput.bodyCode(request.code, errors)
         val name = TaxonomyInput.name(request.name, required = true, errors)
         val active = TaxonomyInput.active(request.active, errors)
@@ -77,7 +77,7 @@ class PlaceLabelController(
         @RequestBody request: UpdatePlaceLabelRequest,
     ): ResponseEntity<PlaceLabelResponse> {
         val code = TaxonomyInput.pathCode(labelCode)
-        val errors = TaxonomyInput.Errors()
+        val errors = TaxonomyInput.errors()
         val name = TaxonomyInput.name(request.name, required = false, errors)
         val active = TaxonomyInput.active(request.active, errors)
         errors.throwIfAny()

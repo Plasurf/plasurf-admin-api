@@ -5,8 +5,7 @@ import com.plasurf.adminapi.account.application.port.inbound.GrantAdminRoleUseCa
 import com.plasurf.adminapi.account.application.port.inbound.RevokeAdminRoleUseCase
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.error.DomainException
-import com.plasurf.adminapi.shared.error.ErrorKind
+import com.plasurf.adminapi.shared.error.ValidationFailedException
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -49,7 +48,7 @@ class AdminRoleController(
     // OpenAPI의 roleCode enum은 SUPERADMIN뿐이다. OWNER를 포함한 그 밖의 값은 경로 형식 오류 400 VALIDATION_FAILED다.
     private fun manageableRole(roleCode: String): AdminRole =
         AdminRole.SUPERADMIN.takeIf { it.name == roleCode }
-            ?: throw DomainException(ErrorKind.INVALID, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
+            ?: throw ValidationFailedException()
 
     private fun noContent(): ResponseEntity<Void> = ResponseEntity.noContent().cacheControl(CacheControl.noStore().cachePrivate()).build()
 }
