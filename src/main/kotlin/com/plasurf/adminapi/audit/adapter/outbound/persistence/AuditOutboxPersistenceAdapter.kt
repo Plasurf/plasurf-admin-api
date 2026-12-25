@@ -2,6 +2,7 @@ package com.plasurf.adminapi.audit.adapter.outbound.persistence
 
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.outbound.SaveAuditEventPort
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import com.plasurf.adminapi.shared.web.RequestIdFilter
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.reactor.ReactorContext
@@ -11,7 +12,6 @@ import org.jetbrains.exposed.v1.javatime.JavaOffsetDateTimeColumnType
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -30,7 +30,7 @@ class AuditOutboxPersistenceAdapter(
         eventId: UUID,
         event: RecordAuditEventCommand,
     ) {
-        val occurredAt = event.occurredAt.atOffset(ZoneOffset.UTC)
+        val occurredAt = event.occurredAt.toUtcOffset()
         TransactionManager.current().exec(
             INSERT,
             listOf(

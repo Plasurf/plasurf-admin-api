@@ -31,6 +31,7 @@ import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import com.plasurf.adminapi.shared.token.IssuedOneTimeToken
 import com.plasurf.adminapi.shared.token.OneTimeToken
 import kotlinx.coroutines.CancellationException
@@ -43,7 +44,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -85,7 +85,7 @@ class AdminInvitationService(
             val actorRoles = lockAndRecheck(command.actor, adminId)
             // 새 계정은 역할이 없어 OWNER 계정 보호에 걸리지 않지만, 역할 부여와 같은 범위 규칙을 그대로 적용한다.
             command.roles.forEach { AdminRoleChangeRules.requireAllowed(actorId, actorRoles, adminId, emptySet(), it, RoleChange.GRANT) }
-            val now = now()
+            val now = clock.nowInMicros()
             if (!invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) throw AdminEmailInUseException()
             command.roles.forEach { roles.grant(adminId, it, actorId, now) }
             invitations.startAttempt(adminId, attemptId, token.hash, actorId, now)
@@ -124,7 +124,7 @@ class AdminInvitationService(
                     RoleChange.GRANT,
                 )
                 if (target.status != AdminAccountStatus.INVITED) throw AdminNotInvitedException()
-                invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, now())
+                invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, clock.nowInMicros())
                 target.email
             }
         return deliver(command.adminId, email, attemptId, token, actorId)
@@ -159,7 +159,7 @@ class AdminInvitationService(
     ): InvitationDelivery =
         withContext(NonCancellable) {
             val sent = send(email, token)
-            settle(adminId, attemptId, sent, receivedAt = now(), issuerId)
+            settle(adminId, attemptId, sent, receivedAt = clock.nowInMicros(), issuerId)
         }
 
     /**
@@ -191,7 +191,7 @@ class AdminInvitationService(
             roles.lockAccounts(setOf(adminId, issuerId))
             val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
             val issuerRoles = roles.activeAssignmentsOf(setOf(issuerId))[issuerId]?.keys.orEmpty()
-            val now = now()
+            val now = clock.nowInMicros()
             when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, receivedAt, now)) {
                 // 더 최근 시도가 이미 PENDING 이상을 기록했다. 그 상태를 그대로 돌려준다.
                 InvitationSettlement.Stale -> {
@@ -205,8 +205,6 @@ class AdminInvitationService(
                 }
             }
         }
-
-    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 
     private companion object {
         val log: Logger = LoggerFactory.getLogger(AdminInvitationService::class.java)

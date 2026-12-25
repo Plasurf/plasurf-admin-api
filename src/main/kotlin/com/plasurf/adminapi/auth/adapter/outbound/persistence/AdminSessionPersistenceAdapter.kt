@@ -2,6 +2,7 @@ package com.plasurf.adminapi.auth.adapter.outbound.persistence
 
 import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.domain.AdminSession
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import kotlinx.coroutines.flow.firstOrNull
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and

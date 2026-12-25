@@ -18,11 +18,10 @@ import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -60,7 +59,7 @@ class AdminSignInService(
         throttle.lock(keys)
         // 시각은 잠금을 얻은 뒤에 읽는다. 앞 시도를 기다린 시간만큼 늦을 수 있어서다.
         // PostgreSQL timestamptz는 마이크로초까지 저장한다. 응답의 expiresAt과 저장값이 어긋나지 않게 자른다.
-        val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+        val now = clock.nowInMicros()
         throttle.latestBlockEnd(keys, now)?.let { end -> throw LoginRateLimitedException(Duration.between(now, end)) }
 
         val credential = credentials.loadByEmail(command.email)

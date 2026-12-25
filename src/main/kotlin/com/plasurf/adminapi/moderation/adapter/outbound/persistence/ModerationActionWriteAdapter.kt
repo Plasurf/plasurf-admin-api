@@ -11,6 +11,7 @@ import com.plasurf.adminapi.moderation.domain.LinkableReport
 import com.plasurf.adminapi.moderation.domain.ModerationActionType
 import com.plasurf.adminapi.moderation.domain.ReportTarget
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
@@ -19,7 +20,6 @@ import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -104,8 +104,8 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
             it[reasonText] = action.reason
             it[actorAdminId] = action.actorAdminId
             it[reversesActionId] = action.reversesActionId
-            it[createdAt] = action.createdAt.atOffset(ZoneOffset.UTC)
-            it[retainUntil] = action.retainUntil?.atOffset(ZoneOffset.UTC)
+            it[createdAt] = action.createdAt.toUtcOffset()
+            it[retainUntil] = action.retainUntil?.toUtcOffset()
         }
     }
 
@@ -116,8 +116,8 @@ class ModerationActionWriteAdapter : RecordModerationActionPort {
     ) {
         val updated =
             ModerationActionsTable.update({ (ModerationActionsTable.id eq actionId) and ModerationActionsTable.endedAt.isNull() }) {
-                it[ModerationActionsTable.endedAt] = endedAt.atOffset(ZoneOffset.UTC)
-                it[ModerationActionsTable.retainUntil] = retainUntil.atOffset(ZoneOffset.UTC)
+                it[ModerationActionsTable.endedAt] = endedAt.toUtcOffset()
+                it[ModerationActionsTable.retainUntil] = retainUntil.toUtcOffset()
             }
         // 대상 잠금과 행 잠금 아래에서 적용 중임을 확인한 제한이다. 어긋나면 커밋하지 않고 실패한다.
         check(updated == 1) { "제한 $actionId 를 끝내지 못함" }

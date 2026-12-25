@@ -2,6 +2,7 @@ package com.plasurf.adminapi.account.adapter.outbound.persistence
 
 import com.plasurf.adminapi.account.application.port.outbound.ChangeAdminRolesPort
 import com.plasurf.adminapi.shared.auth.AdminRole
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -13,7 +14,6 @@ import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /** 관리자 역할 부여·해제 쓰기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
@@ -58,7 +58,7 @@ class AdminRoleChangePersistenceAdapter : ChangeAdminRolesPort {
             it[adminAccountId] = adminId
             it[roleCode] = role.name
             it[grantedByAdminId] = grantedBy
-            it[grantedAt] = at.atOffset(ZoneOffset.UTC)
+            it[grantedAt] = at.toUtcOffset()
         }
         return id
     }
@@ -73,7 +73,7 @@ class AdminRoleChangePersistenceAdapter : ChangeAdminRolesPort {
                 (AccountRoleAssignmentsTable.id eq assignmentId) and AccountRoleAssignmentsTable.revokedAt.isNull()
             }) {
                 it[revokedByAdminId] = revokedBy
-                it[revokedAt] = at.atOffset(ZoneOffset.UTC)
+                it[revokedAt] = at.toUtcOffset()
             }
         // 계정 행을 잠근 채 방금 읽은 활성 행이라 바뀌지 않았을 수 없다. 어긋나면 커밋하지 않고 실패한다.
         check(updated == 1) { "역할 부여 이력 $assignmentId 를 해제하지 못함" }
@@ -89,7 +89,7 @@ class AdminRoleChangePersistenceAdapter : ChangeAdminRolesPort {
                 AccountTokensTable.consumedAt.isNull() and
                 AccountTokensTable.revokedAt.isNull()
         }) {
-            it[revokedAt] = at.atOffset(ZoneOffset.UTC)
+            it[revokedAt] = at.toUtcOffset()
         }
 
     private companion object {

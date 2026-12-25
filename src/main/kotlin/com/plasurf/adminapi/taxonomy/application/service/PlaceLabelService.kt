@@ -3,6 +3,7 @@ package com.plasurf.adminapi.taxonomy.application.service
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.page.PageSlice
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelCommand
 import com.plasurf.adminapi.taxonomy.application.port.inbound.CreatePlaceLabelUseCase
 import com.plasurf.adminapi.taxonomy.application.port.inbound.ListPlaceLabelsQuery
@@ -17,8 +18,6 @@ import com.plasurf.adminapi.taxonomy.domain.TaxonomyCodeDuplicateException
 import com.plasurf.adminapi.taxonomy.domain.TaxonomyNotFoundException
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -50,7 +49,7 @@ class PlaceLabelService(
         command.actor.requirePermission(AdminPermission.OPERATE)
         val label = PlaceLabel(id = UUID.randomUUID(), code = command.code.value, name = command.name, active = command.active)
         transactions.inTransaction {
-            if (!labels.insert(label, now())) throw TaxonomyCodeDuplicateException()
+            if (!labels.insert(label, clock.nowInMicros())) throw TaxonomyCodeDuplicateException()
         }
         // 방금 만든 레이블이라 연결된 장소가 없다.
         return resultOf(label, 0)
@@ -61,12 +60,10 @@ class PlaceLabelService(
         return transactions.inTransaction {
             val current = labels.lockByCode(command.code.value) ?: throw TaxonomyNotFoundException()
             val updated = current.copy(name = command.name ?: current.name, active = command.active ?: current.active)
-            if (updated != current) labels.update(updated, now())
+            if (updated != current) labels.update(updated, clock.nowInMicros())
             resultOf(updated, labels.placeCountsOf(listOf(updated.id))[updated.id] ?: 0)
         }
     }
-
-    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 
     private fun resultOf(
         label: PlaceLabel,

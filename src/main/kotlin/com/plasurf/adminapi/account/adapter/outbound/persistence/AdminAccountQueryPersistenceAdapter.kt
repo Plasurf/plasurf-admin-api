@@ -9,6 +9,7 @@ import com.plasurf.adminapi.account.domain.InvitationLink
 import com.plasurf.adminapi.account.domain.RoleAssignmentRecord
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.page.TimeIdPosition
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.Column
@@ -27,7 +28,6 @@ import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.util.UUID
 
 /** 관리자 계정·역할·초대 링크 읽기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
@@ -163,7 +163,7 @@ class AdminAccountQueryPersistenceAdapter : LoadAdminAccountsPort {
             id: Column<UUID>,
             position: TimeIdPosition,
         ): Op<Boolean> {
-            val at = position.at.atOffset(ZoneOffset.UTC)
+            val at = position.at.toUtcOffset()
             return (time less at) or ((time eq at) and (id less position.id))
         }
     }

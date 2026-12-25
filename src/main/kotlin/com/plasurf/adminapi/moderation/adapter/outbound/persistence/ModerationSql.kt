@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.moderation.adapter.outbound.persistence
 
 import com.plasurf.adminapi.moderation.domain.ReportTargetType
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import io.r2dbc.spi.Row
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.IColumnType
@@ -11,7 +12,6 @@ import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.javatime.JavaOffsetDateTimeColumnType
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -129,7 +129,7 @@ internal object ModerationSql {
             "WHEN '${it.name}' THEN ${targetTypeRank(it)}"
         }
 
-    fun time(at: Instant): Pair<IColumnType<*>, Any?> = JavaOffsetDateTimeColumnType() to at.atOffset(ZoneOffset.UTC)
+    fun time(at: Instant): Pair<IColumnType<*>, Any?> = JavaOffsetDateTimeColumnType() to at.toUtcOffset()
 
     fun uuid(id: UUID): Pair<IColumnType<*>, Any?> = UUIDColumnType() to id
 

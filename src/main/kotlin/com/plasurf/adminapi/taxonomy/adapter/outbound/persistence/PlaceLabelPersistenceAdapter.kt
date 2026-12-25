@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.taxonomy.adapter.outbound.persistence
 
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceLabelPosition
 import com.plasurf.adminapi.taxonomy.application.port.outbound.PlaceLabelsPort
 import com.plasurf.adminapi.taxonomy.domain.PlaceLabel
@@ -19,7 +20,6 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /** 레이블 읽기·쓰기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
@@ -58,7 +58,7 @@ class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
         label: PlaceLabel,
         at: Instant,
     ): Boolean {
-        val now = at.atOffset(ZoneOffset.UTC)
+        val now = at.toUtcOffset()
         val statement =
             PlaceLabelsTable.insertIgnore {
                 it[id] = label.id
@@ -87,7 +87,7 @@ class PlaceLabelPersistenceAdapter : PlaceLabelsPort {
             PlaceLabelsTable.update({ PlaceLabelsTable.id eq label.id }) {
                 it[name] = label.name
                 it[active] = label.active
-                it[updatedAt] = at.atOffset(ZoneOffset.UTC)
+                it[updatedAt] = at.toUtcOffset()
             }
         // 잠근 채 방금 읽은 행이라 없을 수 없다. 어긋나면 커밋하지 않고 실패한다.
         check(updated == 1) { "레이블 ${label.id} 를 갱신하지 못함" }

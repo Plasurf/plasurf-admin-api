@@ -19,10 +19,10 @@ import com.plasurf.adminapi.moderation.domain.ReportTargetType
 import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.error.FieldError
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -45,7 +45,7 @@ class ModerationActionService(
         command.actor.requirePermission(AdminPermission.OPERATE)
         val reason = ModerationActionRules.reasonOf(command.reason)
         return transactions.inTransaction {
-            val now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+            val now = clock.nowInMicros()
             actions.lockTarget(command.target)
             val reports = linkableReports(command, now)
             val action =

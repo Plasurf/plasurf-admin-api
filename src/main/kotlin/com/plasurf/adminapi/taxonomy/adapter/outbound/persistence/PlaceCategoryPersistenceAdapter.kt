@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.taxonomy.adapter.outbound.persistence
 
+import com.plasurf.adminapi.shared.time.toUtcOffset
 import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceCategoryPosition
 import com.plasurf.adminapi.taxonomy.application.port.outbound.PlaceCategoriesPort
 import com.plasurf.adminapi.taxonomy.domain.PlaceCategory
@@ -22,7 +23,6 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
 import org.springframework.stereotype.Component
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /** 카테고리 읽기·쓰기. 호출하는 유스케이스가 연 트랜잭션 안에서 돈다. */
@@ -70,7 +70,7 @@ class PlaceCategoryPersistenceAdapter : PlaceCategoriesPort {
         category: PlaceCategory,
         at: Instant,
     ): Boolean {
-        val now = at.atOffset(ZoneOffset.UTC)
+        val now = at.toUtcOffset()
         val statement =
             PlaceCategoriesTable.insertIgnore {
                 it[id] = category.id
@@ -112,7 +112,7 @@ class PlaceCategoryPersistenceAdapter : PlaceCategoriesPort {
                 it[iconCode] = category.iconCode
                 it[sortOrder] = category.sortOrder
                 it[active] = category.active
-                it[updatedAt] = at.atOffset(ZoneOffset.UTC)
+                it[updatedAt] = at.toUtcOffset()
             }
         // 잠근 채 방금 읽은 행이라 없을 수 없다. 어긋나면 커밋하지 않고 실패한다.
         check(updated == 1) { "카테고리 ${category.id} 를 갱신하지 못함" }
