@@ -1,7 +1,9 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetRequestKeyPort
+import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetRequestLogPort
 import com.plasurf.adminapi.auth.domain.PasswordResetRequestKeys
+import com.plasurf.adminapi.auth.domain.PasswordResetRequestScope
 import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.mail.MailMessage
 import com.plasurf.adminapi.shared.token.OneTimeToken
@@ -17,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -31,6 +34,8 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import tools.jackson.databind.json.JsonMapper
 import java.security.SecureRandom
 import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 재설정 요청의 응답·한도·링크 발급을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -52,6 +57,9 @@ class AdminPasswordResetRequestApiTest {
 
     @Autowired
     private lateinit var requestKeys: PasswordResetRequestKeyPort
+
+    @Autowired
+    private lateinit var requestLog: PasswordResetRequestLogPort
 
     private val fixtures by lazy { AdminFixtures(database) }
     private val resets by lazy { PasswordResetFixtures(database) }
@@ -193,6 +201,42 @@ class AdminPasswordResetRequestApiTest {
         assertThat(mail.sentTo(admin.email)).hasSize(3)
         assertThat(runBlocking { resets.linksOf(admin.id) }).hasSize(3)
     }
+
+    // 동시 요청 테스트는 타이밍에 기대므로, 집계 잠금을 직접 쥐고 그사이 한도가 차게 한다.
+    @Test
+    @DisplayName("앞선 요청이 집계 잠금을 쥐고 있으면 끝날 때까지 기다렸다가 그 기록까지 세서, 출처는 429, 이메일은 발송 생략이다")
+    fun waitsForEarlierRequestOfSameScope() {
+        val sourceIp = randomIp()
+        val sourceKey = keysOf("x", sourceIp).source
+        val admin = runBlocking { fixtures.createAdmin() }
+        val emailKey = keysOf(admin.email, sourceIp).email
+
+        val sourceStatus = whileScopeLocked(PasswordResetRequestScope.SOURCE, sourceKey) { request(unknownEmail(), sourceIp) }
+        val emailStatus = whileScopeLocked(PasswordResetRequestScope.EMAIL, emailKey) { request(admin.email) }
+
+        assertThat(sourceStatus).isEqualTo(429)
+        assertThat(emailStatus).isEqualTo(202)
+        assertThat(runBlocking { resets.requestsWith(sourceKey) }).hasSize(10)
+        assertThat(runBlocking { resets.requestsWith(emailKey) }).hasSize(3)
+    }
+
+    /** [scope]의 잠금을 쥔 트랜잭션에서 [send]가 기다리게 해 두고, 한도만큼 기록해 커밋한 뒤 요청의 상태 코드를 돌려준다. */
+    private fun whileScopeLocked(
+        scope: PasswordResetRequestScope,
+        key: ByteArray,
+        send: () -> WebTestClient.ResponseSpec,
+    ): Int =
+        runBlocking {
+            val outer = this
+            suspendTransaction(db = database) {
+                requestLog.lock(scope, key)
+                val pending = outer.async(Dispatchers.IO) { send().returnResult(String::class.java).status.value() }
+                delay(1_000)
+                assertThat(pending.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                repeat(scope.limit) { requestLog.record(scope, key, Instant.now().truncatedTo(ChronoUnit.MICROS)) }
+                pending
+            }.await()
+        }
 
     @Test
     @DisplayName("이메일이 없거나 형식이 틀리면 400 VALIDATION_FAILED이고 집계하지 않는다")
