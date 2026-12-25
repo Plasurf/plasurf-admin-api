@@ -20,7 +20,7 @@ import java.time.Clock
 import java.util.Date
 
 /**
- * SMTP로 메일을 보낸다. 로컬은 Mailpit이다. 운영 발송(Resend)은 따로 붙인다.
+ * SMTP로 메일을 보낸다. 로컬은 Mailpit이다. 운영은 Resend API(`shared/mail/resend`)로 보낸다.
  * 회원 API(plasurf-api)의 `SmtpEmailCodeSender`와 같은 판정이다.
  *
  * 접속 설정과 시간 제한은 `application.yaml`의 `spring.mail`이다.

@@ -1,0 +1,203 @@
+package com.plasurf.adminapi.shared.mail.resend
+
+import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
+import com.plasurf.adminapi.shared.mail.MailMessage
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.URI
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+// Resend 접수 판정. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송"
+@ExtendWith(OutputCaptureExtension::class)
+class ResendMailTransportTest {
+    private val loopback = InetAddress.getLoopbackAddress()
+    private val requests = CopyOnWriteArrayList<Received>()
+    private val release = CountDownLatch(1)
+    private var answer: (HttpExchange) -> Unit = { it.reply(200, """{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}""") }
+    private val server =
+        HttpServer.create(InetSocketAddress(loopback, 0), 0).apply {
+            createContext("/") { exchange ->
+                requests +=
+                    Received(
+                        exchange.requestMethod,
+                        exchange.requestURI.path,
+                        exchange.requestHeaders.toMap(),
+                        JsonMapper.shared().readTree(exchange.requestBody.readBytes()),
+                    )
+                answer(exchange)
+            }
+            start()
+        }
+
+    private val message = MailMessage("user@example.com", "초대", "본문 $LINK", "<a href=\"$LINK\">열기</a>")
+
+    @AfterEach
+    fun stop() {
+        release.countDown()
+        server.stop(0)
+    }
+
+    @Test
+    @DisplayName("키와 발신 주소, 두 본문을 담아 한 번 보내고, 이메일 id를 받으면 접수다")
+    fun sendsMail() {
+        assertThat(transport().send(message)).isEqualTo(MailDeliveryStatus.ACCEPTED)
+
+        val request = requests.single()
+        assertThat(request.method).isEqualTo("POST")
+        assertThat(request.path).isEqualTo("/emails")
+        assertThat(request.headers["Authorization"]).containsExactly("Bearer $API_KEY")
+        assertThat(request.headers["Content-type"]).containsExactly("application/json")
+        // User-Agent가 없으면 Resend가 403으로 거절한다. JDK의 기본값을 쓴다.
+        assertThat(request.headers["User-agent"]).isNotEmpty()
+        assertThat(request.body).isEqualTo(
+            JsonMapper.shared().valueToTree<JsonNode>(
+                mapOf(
+                    "from" to "no-reply@plasurf.com",
+                    "to" to listOf(message.to),
+                    "subject" to message.subject,
+                    "text" to message.text,
+                    "html" to message.html,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    @DisplayName("HTML 본문이 없으면 html을 보내지 않는다")
+    fun omitsMissingHtml() {
+        transport().send(message.copy(html = null))
+
+        assertThat(requests.single().body.has("html")).isFalse()
+    }
+
+    @Test
+    @DisplayName("4xx는 한도 초과를 포함해 실패, 5xx와 리다이렉트는 접수 미확인이고, 다시 보내지 않는다")
+    fun classifiesErrorStatus() {
+        mapOf(
+            400 to MailDeliveryStatus.FAILED,
+            401 to MailDeliveryStatus.FAILED,
+            403 to MailDeliveryStatus.FAILED,
+            422 to MailDeliveryStatus.FAILED,
+            429 to MailDeliveryStatus.FAILED,
+            500 to MailDeliveryStatus.UNKNOWN,
+            503 to MailDeliveryStatus.UNKNOWN,
+            307 to MailDeliveryStatus.UNKNOWN,
+        ).forEach { (code, expected) ->
+            requests.clear()
+            answer = {
+                it.responseHeaders.add("Location", "/elsewhere")
+                it.reply(code, """{"name":"some_error","message":"거절"}""")
+            }
+
+            assertThat(transport().send(message)).`as`("$code").isEqualTo(expected)
+            assertThat(requests).`as`("$code").hasSize(1)
+        }
+    }
+
+    @Test
+    @DisplayName("성공 응답이어도 이메일 id를 읽지 못하면 접수 미확인이다")
+    fun successWithoutIdIsUnknown() {
+        listOf("", "{}", "[]", "not json", """{"id":null}""", """{"id":""}""", """{"id":1}""").forEach { body ->
+            answer = { it.reply(200, body) }
+
+            assertThat(transport().send(message)).`as`(body).isEqualTo(MailDeliveryStatus.UNKNOWN)
+        }
+    }
+
+    @Test
+    @DisplayName("연결하지 못하면 실패다")
+    fun connectionRefusedIsFailed() {
+        val closedPort = ServerSocket(0, 1, loopback).use { it.localPort }
+
+        assertThat(transport(closedPort).send(message)).isEqualTo(MailDeliveryStatus.FAILED)
+    }
+
+    @Test
+    @DisplayName("요청을 넘긴 뒤 답 없이 끊기면 접수 미확인이고, 다시 보내지 않는다")
+    fun droppedResponseIsUnknown() {
+        val connections = AtomicInteger()
+        ServerSocket(0, 5, loopback).use { socket ->
+            thread(isDaemon = true) {
+                runCatching {
+                    while (true) {
+                        socket.accept().use {
+                            connections.incrementAndGet()
+                            it.getInputStream().read(ByteArray(64 * 1024))
+                        }
+                    }
+                }
+            }
+
+            assertThat(transport(socket.localPort).send(message)).isEqualTo(MailDeliveryStatus.UNKNOWN)
+            assertThat(connections).hasValue(1)
+        }
+    }
+
+    @Test
+    @DisplayName("제한 시간 안에 답이 없으면 접수 미확인이다")
+    fun slowResponseIsUnknown() {
+        answer = { release.await(10, TimeUnit.SECONDS) }
+
+        assertThat(transport(timeout = Duration.ofMillis(300)).send(message)).isEqualTo(MailDeliveryStatus.UNKNOWN)
+    }
+
+    @Test
+    @DisplayName("로그에는 상태 코드와 오류 이름만 남기고, 받는 주소·링크·키·오류 메시지는 남기지 않는다")
+    fun logsNoPersonalData(output: CapturedOutput) {
+        answer = { it.reply(403, """{"name":"validation_error","message":"only to ${message.to}"}""") }
+        transport().send(message)
+        answer = { it.reply(422, """{"name":"${message.to}"}""") }
+        transport().send(message)
+
+        assertThat(output.all).contains("http=403, error=validation_error").contains("http=422, error=-")
+        assertThat(output.all).doesNotContain(message.to, LINK, API_KEY, "only to")
+    }
+
+    private fun transport(
+        port: Int = server.address.port,
+        timeout: Duration = Duration.ofSeconds(5),
+    ) = ResendMailTransport(
+        API_KEY,
+        "no-reply@plasurf.com",
+        timeout,
+        URI.create("http://${loopback.hostAddress}:$port/emails"),
+    )
+
+    private fun HttpExchange.reply(
+        status: Int,
+        body: String,
+    ) = use {
+        val bytes = body.toByteArray()
+        sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+        if (bytes.isNotEmpty()) responseBody.write(bytes)
+    }
+
+    private data class Received(
+        val method: String,
+        val path: String,
+        val headers: Map<String, List<String>>,
+        val body: JsonNode,
+    )
+
+    private companion object {
+        const val API_KEY = "test-only-key"
+        const val LINK = "https://admin.example.com/invitation#token=secret"
+    }
+}

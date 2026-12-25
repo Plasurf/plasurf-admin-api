@@ -60,12 +60,15 @@ management:
 
 plasurf:
   mail:
-    # 메일 발송기. smtp면 spring.mail 서버로 보낸다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
+    # 메일 발송기. 운영은 resend(Resend API), 로컬은 smtp(spring.mail 서버)다. 비우면 발송이 늘 실패로 기록된다. 다른 값이면 앱이 시작하지 않는다.
     sender: ${ADMIN_MAIL_SENDER:}
     # 발송 접수를 기다리는 시간. 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
     send-timeout: ${ADMIN_MAIL_SEND_TIMEOUT:5s}
     # 근거: plasurf-docs infrastructure/deployment.md "이메일 발송 · Resend"
     from: ${ADMIN_MAIL_FROM:no-reply@plasurf.com}
+    # sender=resend일 때 쓰는 발송 전용 API 키. 운영은 Secret Manager에서 넣는다.
+    resend:
+      api-key: ${ADMIN_RESEND_API_KEY:}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}
   # 관리자 로그인 실패 제한 (plasurf-docs design/authentication.md "로그인 실패 제한").
