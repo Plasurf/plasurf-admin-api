@@ -28,7 +28,7 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // 신고·노출 조치 조회를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
-// plasurf-docs design/api/admin.md "신고 증빙과 노출 제한", design/data-model.md 5절, CONTRACT-GAP(#47, #48)
+// plasurf-docs design/api/admin.md "신고 증빙과 노출 제한", design/data-model.md 5절
 //
 // 테스트끼리 DB를 함께 쓴다. 목록은 끝까지 넘겨 읽은 뒤 이 테스트가 만든 대상·신고만 골라 순서를 본다.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -469,6 +469,36 @@ class ModerationQueryApiTest {
     }
 
     @Test
+    @DisplayName("activeOnly=true에 targetType과 targetId를 함께 보내면 그 대상의 활성 제한만 미리보기와 함께 돌려주고, 없으면 빈 목록이다")
+    fun listsActiveRestrictionOfTarget() {
+        val at = Instant.parse("9700-02-01T00:00:00Z")
+        val owner = member()
+        val (post, otherPost, releasedPost) =
+            runBlocking { List(3) { content.createPost(owner, content.createPlace(name = "활성 제한 장소")) } }
+        val current =
+            runBlocking {
+                val ended = content.action("POST", post, owner, operator.id, at)
+                content.endRestriction(ended, at.plusSeconds(1))
+                content.action("POST", otherPost, owner, operator.id, at)
+                val released = content.action("POST", releasedPost, owner, operator.id, at)
+                content.endRestriction(released, at.plusSeconds(1))
+                content.action("POST", post, owner, operator.id, at.plusSeconds(2))
+            }
+
+        val page = json("/api/v1/moderation-actions?activeOnly=true&targetType=post&targetId=$post")
+
+        assertThat(page["items"].size()).isEqualTo(1)
+        assertThat(page["items"][0]["id"].asString()).isEqualTo(current.toString())
+        assertThat(page["items"][0]["targetPreview"]["place"]["name"].asString()).isEqualTo("활성 제한 장소")
+        assertThat(page["nextCursor"].isNull).isTrue()
+        listOf("post&targetId=$releasedPost", "profile&targetId=$post").forEach { filter ->
+            val empty = json("/api/v1/moderation-actions?activeOnly=true&targetType=$filter")
+            assertThat(empty["items"].size()).`as`(filter).isZero()
+            assertThat(empty["nextCursor"].isNull).`as`(filter).isTrue()
+        }
+    }
+
+    @Test
     @DisplayName("조회 조건 형식이 틀리면 400 VALIDATION_FAILED, 다른 조건·다른 관리자의 커서는 400 INVALID_CURSOR다")
     fun rejectsInvalidQueries() {
         val owner = member()
@@ -487,8 +517,7 @@ class ModerationQueryApiTest {
             "/api/v1/moderation-actions",
             "/api/v1/moderation-actions?targetType=post",
             "/api/v1/moderation-actions?activeOnly=true&targetId=${UUID.randomUUID()}",
-            // CONTRACT-GAP(#56): 활성 제한 목록은 targetType으로만 좁힌다.
-            "/api/v1/moderation-actions?activeOnly=true&targetType=post&targetId=${UUID.randomUUID()}",
+            "/api/v1/moderation-actions?targetId=${UUID.randomUUID()}",
             "/api/v1/moderation-actions?activeOnly=maybe",
         ).forEach { uri -> assertThat(errorCode(uri, 400)).`as`(uri).isEqualTo("VALIDATION_FAILED") }
 

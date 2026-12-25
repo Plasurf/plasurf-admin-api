@@ -95,9 +95,8 @@ data class GetReportCountsQuery(
 )
 
 /**
- * 조합 규칙(기본 조회는 `targetType`·`targetId`가 모두 필요하고, `targetId`에는 `targetType`이 필요하며, `activeOnly`에는 `targetId`를
- * 받지 않음)은 inbound web 어댑터가
- * 요청 형식으로 검사하고 여기서도 다시 확인한다.
+ * 조합 규칙(기본 조회는 `targetType`·`targetId`가 모두 필요하고, `targetId`에는 `targetType`이 필요함)은 inbound web 어댑터가 요청
+ * 형식으로 검사하고 여기서도 다시 확인한다.
  */
 data class ListModerationActionsQuery(
     val actor: AuthenticatedAdmin,
@@ -110,8 +109,6 @@ data class ListModerationActionsQuery(
     init {
         require(targetId == null || targetType != null) { "targetId에는 targetType이 필요하다" }
         require(activeOnly || targetId != null) { "기본 조회에는 targetType과 targetId가 필요하다" }
-        // CONTRACT-GAP(#56): 활성 제한 목록은 targetType으로만 좁힌다.
-        require(!activeOnly || targetId == null) { "activeOnly에는 targetId를 함께 받지 않는다" }
     }
 }
 

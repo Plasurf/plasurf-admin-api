@@ -37,7 +37,7 @@ import java.util.UUID
 
 // 노출 제한·해제 기록을 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
 // plasurf-docs design/api/admin.md "노출 제한 또는 해제 기록", "조치 응답 형식", design/data-model.md moderation_actions,
-// policies/product-policy.md "관리자 조치와 근거", CONTRACT-GAP(#66)
+// policies/product-policy.md "관리자 조치와 근거"
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ModerationActionApiTest {
     @LocalServerPort
@@ -298,32 +298,59 @@ class ModerationActionApiTest {
             .containsExactly("reportIds:NOT_LINKABLE")
     }
 
+    private fun validBody(postId: UUID): Map<String, Any?> =
+        mapOf("targetType" to "post", "targetId" to postId.toString(), "actionType" to "restrictVisibility", "reason" to "근거")
+
     @Test
-    @DisplayName("필수 입력이 없거나 형식이 틀리면 400 VALIDATION_FAILED와 필드 오류이고, 제한에 원래 제한 ID를 보내면 FORMAT이다")
+    @DisplayName("필수 입력 누락, null, 타입·UUID 형식 오류는 400 VALIDATION_FAILED이고 fieldErrors가 없다")
     fun rejectsMalformedRequests() {
         val f = fixture()
+        val valid = validBody(f.postId)
+        val release = valid + ("actionType" to "releaseVisibility")
+        val required = valid.keys.flatMap { listOf(valid - it, valid + (it to null), valid + (it to 1)) }
+        val optional =
+            listOf(
+                valid + ("targetId" to "not-a-uuid"),
+                valid + ("targetId" to "1-1-1-1-1"),
+                valid + ("reason" to "근거\u0000"),
+                valid + ("reportIds" to null),
+                valid + ("reportIds" to "x"),
+                valid + ("reportIds" to listOf("x")),
+                valid + ("reportIds" to listOf(1)),
+                valid + ("reversesActionId" to null),
+                valid + ("reversesActionId" to "x"),
+                release + ("reversesActionId" to null),
+                release + ("reversesActionId" to "x"),
+                release + ("reversesActionId" to 1),
+                // 값 오류가 함께 있어도 형식 오류만 보낸다.
+                valid + mapOf("targetType" to "comment", "reason" to null),
+                valid + mapOf("actionType" to "delete", "reversesActionId" to null),
+            )
+
+        (required + optional + listOf(emptyMap())).forEach { body ->
+            val error = record(body).body(400)
+            assertThat(error["code"].asString()).`as`(body.toString()).isEqualTo("VALIDATION_FAILED")
+            assertThat(error.has("fieldErrors")).`as`(body.toString()).isFalse()
+        }
+        assertThat(history("post", f.postId).size()).isZero()
+    }
+
+    @Test
+    @DisplayName("허용하지 않는 종류는 UNSUPPORTED_VALUE, 제한에 보낸 원래 제한 ID는 NOT_ALLOWED, 해제에서 빠지면 REQUIRED다")
+    fun rejectsInvalidValues() {
+        val f = fixture()
+        val valid = validBody(f.postId)
 
         fun errors(body: Map<String, Any?>) = record(body).body(400).let { listOf(it["code"].asString()) + it.fieldErrors() }
 
-        assertThat(errors(emptyMap())).containsExactlyInAnyOrder(
-            "VALIDATION_FAILED",
-            "targetType:REQUIRED",
-            "targetId:REQUIRED",
-            "actionType:REQUIRED",
-            "reason:REQUIRED",
-        )
-        val valid = mapOf("targetType" to "post", "targetId" to f.postId.toString(), "actionType" to "restrictVisibility", "reason" to "근거")
-        assertThat(errors(valid + ("targetType" to "comment"))).containsExactly("VALIDATION_FAILED", "targetType:FORMAT")
-        assertThat(errors(valid + ("targetId" to "not-a-uuid"))).containsExactly("VALIDATION_FAILED", "targetId:FORMAT")
-        assertThat(errors(valid + ("targetId" to "1-1-1-1-1"))).containsExactly("VALIDATION_FAILED", "targetId:FORMAT")
-        assertThat(errors(valid + ("actionType" to "delete"))).containsExactly("VALIDATION_FAILED", "actionType:FORMAT")
-        assertThat(errors(valid + ("reason" to 1))).containsExactly("VALIDATION_FAILED", "reason:FORMAT")
-        assertThat(errors(valid + ("reportIds" to "x"))).containsExactly("VALIDATION_FAILED", "reportIds:FORMAT")
-        assertThat(errors(valid + ("reportIds" to listOf("x")))).containsExactly("VALIDATION_FAILED", "reportIds:FORMAT")
-        assertThat(
-            errors(valid + ("reversesActionId" to UUID.randomUUID().toString())),
-        ).containsExactly("VALIDATION_FAILED", "reversesActionId:FORMAT")
-        assertThat(errors(valid + ("actionType" to "releaseVisibility"))).containsExactly("VALIDATION_FAILED", "reversesActionId:REQUIRED")
+        assertThat(errors(valid + ("targetType" to "comment"))).containsExactly("MODERATION_INVALID", "targetType:UNSUPPORTED_VALUE")
+        assertThat(errors(valid + ("actionType" to "delete"))).containsExactly("MODERATION_INVALID", "actionType:UNSUPPORTED_VALUE")
+        assertThat(errors(valid + mapOf("targetType" to "Post", "actionType" to "")))
+            .containsExactly("MODERATION_INVALID", "targetType:UNSUPPORTED_VALUE", "actionType:UNSUPPORTED_VALUE")
+        assertThat(errors(valid + ("reversesActionId" to UUID.randomUUID().toString())))
+            .containsExactly("MODERATION_INVALID", "reversesActionId:NOT_ALLOWED")
+        assertThat(errors(valid + ("actionType" to "releaseVisibility")))
+            .containsExactly("MODERATION_INVALID", "reversesActionId:REQUIRED")
         assertThat(history("post", f.postId).size()).isZero()
     }
 

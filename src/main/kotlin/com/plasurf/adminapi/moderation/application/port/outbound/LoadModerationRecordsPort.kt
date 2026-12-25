@@ -19,7 +19,7 @@ import java.util.UUID
  * 대상별 신고 목록과 관리자 홈의 제한 없는 신고 대상 수가 같은 범위가 되게 하려는 것이다.
  * 근거: plasurf-docs design/data-model.md "고유 신고자 수 집계", design/api/admin.md "신고와 조치의 보관 기한"
  *
- * CONTRACT-GAP(#48): 실효 보관 기한이 [now] 이후이거나 적용 중인 제한의 근거인 신고만 보관 중으로 본다.
+ * 실효 보관 기한이 [now]보다 늦거나 적용 중인 제한의 근거인 신고만 보관 중이다. 기한이 지나면 파기 전에도 뺀다.
  */
 interface LoadReportsPort {
     /** `latestReportedAt DESC, targetType ASC, targetId DESC`. 위치의 `kind`는 [ReportTargetType]의 이름이다. */
@@ -67,8 +67,8 @@ interface LoadReportSnapshotsPort {
 /** 노출 제한·해제 기록 읽기. 근거: plasurf-docs design/data-model.md `moderation_actions` */
 interface LoadModerationActionsPort {
     /**
-     * `createdAt DESC, id DESC`. 보관 중인 기록만 읽는다(활성 제한, 또는 보관 기한이 [now] 이후).
-     * CONTRACT-GAP(#48): 보관 기한이 지났지만 파기 전인 기록은 뺀다.
+     * `createdAt DESC, id DESC`. 보관 중인 기록만 읽는다(활성 제한, 또는 보관 기한이 [now]보다 늦음).
+     * 기한이 지나면 파기 전에도 뺀다.
      *
      * @param activeOnly `true`면 종료되지 않은 제한만
      */

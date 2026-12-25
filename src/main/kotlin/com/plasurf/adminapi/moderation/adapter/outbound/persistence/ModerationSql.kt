@@ -24,8 +24,8 @@ internal object ModerationSql {
     fun activeRestriction(alias: String): String = "($alias.action_type = 'RESTRICT_VISIBILITY' AND $alias.ended_at IS NULL)"
 
     /**
-     * 보관 중인 조치: 적용 중인 제한이거나 보관 기한이 [now] 이후. 해제 기록은 원래 제한과 같은 기한을 갖는다.
-     * CONTRACT-GAP(#48): 기한이 지났지만 파기 전인 기록은 보관 중으로 보지 않는다.
+     * 보관 중인 조치: 적용 중인 제한이거나 보관 기한이 [now]보다 늦음. 해제 기록은 원래 제한과 같은 기한을 갖는다.
+     * 기한이 지난 기록은 파기 전에도 보관 중으로 보지 않는다.
      */
     fun retainedAction(
         alias: String,
@@ -37,7 +37,7 @@ internal object ModerationSql {
      * 기한 중 가장 늦은 시각이고, 적용 중인 제한의 근거면 `NULL`(무기한)이다. 근거: plasurf-docs design/data-model.md
      * "고유 신고자 수 집계", `moderation_action_reports`
      *
-     * CONTRACT-GAP(#48): 실효 기한이 [now] 이후이거나 무기한인 신고만 보관 중으로 본다.
+     * 실효 기한이 [now]보다 늦거나 무기한인 신고만 보관 중이다. 기한이 지나면 파기 전에도 뺀다.
      *
      * 열: `id, snapshot_id, owner_profile_id_at_report, reporter_profile_id, reason_code, description, created_at, target_type,
      * target_id, target_version, retain_until`
