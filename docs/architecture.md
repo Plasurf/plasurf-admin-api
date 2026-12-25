@@ -19,7 +19,7 @@ com.plasurf.adminapi
 │   ├── web/                     요청 ID·Origin 필터, API 기본 경로
 │   ├── page/                    커서 페이지, web/에 커서 만들기·읽기
 │   ├── token/                   이메일 일회용 링크 토큰 형식과 해시(발급 account, 확인 auth)
-│   ├── mail/                    메일 발송 포트·제한 시간 발송기, smtp/에 SMTP 발송
+│   ├── mail/                    메일 발송 포트·제한 시간 발송기, smtp/에 SMTP, resend/에 Resend 발송
 │   └── auth/                    인증된 관리자·역할·권한 검사 (소유: auth)
 └── <도메인>/                    auth, audit, account, dashboard, moderation, place, taxonomy
     ├── domain/                  엔티티, 값 객체, 도메인 규칙
@@ -80,11 +80,11 @@ flowchart LR
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
-| `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(접수·실패·미확인 판정). 어느 발송기를 쓸지는 `config/MailConfig` |
+| `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig` |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`, `resend`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
@@ -156,7 +156,7 @@ flowchart LR
 
 | 대상 | 용도 | 어댑터 위치 | 기준 |
 |---|---|---|---|
-| Resend | 초대·비밀번호 재설정 메일 | `auth`, `account`의 `adapter/outbound/mail` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--resend) |
+| Resend | 초대·비밀번호 재설정 메일 | 문구는 `auth`, `account`의 `adapter/outbound/mail`, 발송은 `shared/mail/resend` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--resend) |
 | SGIS | 장소 좌표의 행정구역 조회 | `place/adapter/outbound/geocoding` | [외부 서비스 연동](../plasurf-docs/design/external-integrations.md#장소-행정구역-조회) |
 | Cloud Storage | 공용 장소 사진 업로드 URL, 증빙 사진 서명 URL | `place`, `moderation`의 `adapter/outbound/storage` | [객체 저장소](../plasurf-docs/infrastructure/deployment.md#객체-저장소--cloud-storage) |
 

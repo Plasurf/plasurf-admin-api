@@ -321,7 +321,8 @@ class ArchitectureTest {
         val FRAMEWORK_PACKAGES = arrayOf("org.springframework..", *NON_SPRING_FRAMEWORK_PACKAGES)
 
         /** shared에서 프레임워크를 쓸 수 있는 기술 이름 패키지. 새 기술을 shared에 들이면 여기에 더한다. */
-        val SHARED_TECH_PACKAGES = arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..", "$ROOT.shared..smtp..")
+        val SHARED_TECH_PACKAGES =
+            arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..", "$ROOT.shared..smtp..", "$ROOT.shared..resend..")
 
         fun implementAPort() =
             object : ArchCondition<JavaClass>("implement an interface whose name ends with Port") {
