@@ -5,11 +5,14 @@ package com.plasurf.adminapi.shared.mail
  *
  * 받는 주소와 본문(일회용 링크가 들어간다)은 로그·예외 메시지에 넣지 않는다 (plasurf-docs infrastructure/operations.md "로그").
  * 그래서 [toString]에서 뺀다.
+ *
+ * @property html 버튼처럼 서식이 필요한 메일의 HTML 본문. 있으면 [text]와 함께 보내고, HTML을 못 여는 메일 앱은 [text]를 보여 준다
  */
 data class MailMessage(
     val to: String,
     val subject: String,
     val text: String,
+    val html: String? = null,
 ) {
     override fun toString(): String = "MailMessage(subject=$subject)"
 }

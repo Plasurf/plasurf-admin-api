@@ -58,11 +58,11 @@ class SmtpMailTransport(
     private fun compose(message: MailMessage): TrackedMessage =
         try {
             TrackedMessage(smtp.session).also { mime ->
-                MimeMessageHelper(mime, "UTF-8").apply {
+                MimeMessageHelper(mime, multipartModeOf(message), "UTF-8").apply {
                     setFrom(from)
                     setTo(message.to)
                     setSubject(message.subject)
-                    setText(message.text)
+                    if (message.html == null) setText(message.text) else setText(message.text, message.html)
                     setSentDate(Date.from(clock.instant()))
                 }
                 mime.saveChanges()
@@ -106,6 +106,9 @@ class SmtpMailTransport(
     }
 
     private companion object {
+        fun multipartModeOf(message: MailMessage): Int =
+            if (message.html == null) MimeMessageHelper.MULTIPART_MODE_NO else MimeMessageHelper.MULTIPART_MODE_RELATED
+
         /**
          * 서버가 오류 코드(400 이상)로 답했는지 본다. 예외 종류만 보면 안 된다. Angus Mail은 답을 받기 전에 연결이 끊겨도
          * 코드 -1의 [SMTPSendFailedException]을 던진다.
