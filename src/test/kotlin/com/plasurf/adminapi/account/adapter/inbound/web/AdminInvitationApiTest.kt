@@ -227,6 +227,9 @@ class AdminInvitationApiTest {
             """{"roleCodes":["SUPERADMIN"]}""",
             """{"email":1,"roleCodes":["SUPERADMIN"]}""",
             """{"email":"not-an-email","roleCodes":["SUPERADMIN"]}""",
+            // 형식 오류와 값 오류(REQUIRED, UNSUPPORTED_VALUE)가 함께 있으면 형식 오류만 알린다.
+            """{"email":1,"roleCodes":[]}""",
+            """{"email":1,"roleCodes":["OWNER"]}""",
         ).forEach { assertThat(errorOf(it)).`as`(it).containsExactly("VALIDATION_FAILED") }
         assertThat(runBlocking { invitations.accountsWithEmail(email) }).isZero()
         assertThat(mail.sentTo(email)).isEmpty()
