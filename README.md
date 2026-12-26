@@ -128,6 +128,6 @@ docker build -t plasurf-admin-api:local .
 docker run --rm -p 8080:8080 -e DB_R2DBC_URL=... -e DB_USERNAME=... -e DB_PASSWORD=... plasurf-admin-api:local
 ```
 
-이미지 빌드에서는 테스트와 ktlint를 실행하지 않는다. 구성은 [아키텍처](docs/architecture.md#컨테이너-이미지)에 있다.
+이미지 빌드에서는 테스트와 ktlint를 실행하지 않는다. 구성과 `main` 병합 뒤 자동 업로드는 [아키텍처](docs/architecture.md#컨테이너-이미지)에 있다.
 
 현재 테스트는 기동, 상태 확인, 기본 접근 차단과 요청 ID를 확인한다. 실제 PostgreSQL 통합 테스트와 동시성·롤백 테스트는 스키마와 관리자 인증 구현 시 추가한다. 운영 비밀값은 저장소에 넣지 않는다.
