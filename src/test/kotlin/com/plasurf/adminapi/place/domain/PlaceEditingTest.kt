@@ -62,6 +62,9 @@ class PlaceEditingTest {
     fun requiresNewVerificationForNewStatus() {
         assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING)))
             .containsExactly("businessStatusSource:REQUIRED", "businessStatusVerifiedAt:REQUIRED")
+        // 확인 시각도 필요한데 빠졌으므로, null로 보낸 출처만이 아니라 둘 다 알린다.
+        assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING, businessStatusSource = Change(null))))
+            .containsExactly("businessStatusSource:REQUIRED", "businessStatusVerifiedAt:REQUIRED")
         assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING, businessStatusSource = Change("전화"))))
             .containsExactly("businessStatusVerifiedAt:REQUIRED")
     }
