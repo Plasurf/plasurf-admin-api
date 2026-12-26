@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component
  */
 @Component
 class UnavailablePlacePhotoUrlAdapter : SignPlacePhotoUrlsPort {
+    // CONTRACT-GAP(#99): 계약은 5분짜리 서명 URL을 요구하지만 저장소 설정과 서명 권한이 없어, 사진이 있으면 실패한다.
     override suspend fun urlsOf(storageKeys: Collection<String>): Map<String, String> =
         error("장소 사진 서명 URL 발급을 아직 지원하지 않는데 사진이 연결된 장소가 있다: ${storageKeys.size}장")
 }
