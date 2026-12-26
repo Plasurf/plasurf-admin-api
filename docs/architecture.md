@@ -169,3 +169,20 @@ flowchart LR
 ## 컨테이너 이미지
 
 `Dockerfile`은 두 단계로 빌드한다. JDK 이미지에서 `bootJar`를 만들고 Spring Boot 레이어(`dependencies` → `spring-boot-loader` → `snapshot-dependencies` → `application`)로 풀어, JRE 이미지에 root가 아닌 `app` 사용자로 실행한다. 포트는 Cloud Run이 주는 `PORT`를 쓰고 기본값은 8080이다. 이미지 빌드에서는 테스트와 ktlint를 실행하지 않으므로 CI에서 `./gradlew check`를 먼저 돌린다.
+
+### 이미지 업로드
+
+`main`에 병합된 커밋의 CI가 성공하면 `.github/workflows/image.yml`이 그 커밋으로 이미지를 빌드해 Artifact Registry에 `admin-api:<전체 커밋 SHA>`로 올린다. 배포는 하지 않는다. 기준은 `plasurf-docs/infrastructure/operations.md`의 "배포와 롤백"이다.
+
+- digest는 그 커밋의 커밋 상태 `이미지 digest`에 기록한다. 태그는 바뀔 수 있으므로 배포에는 digest를 쓴다.
+- 같은 커밋의 이미지가 이미 있으면 다시 만들지 않고 그 digest를 기록한다.
+- GCP 키를 저장하지 않고 GitHub OIDC로 인증한다. `main`에서 실행된 `image.yml`만 업로드 계정을 쓸 수 있으므로, 파일 이름을 바꾸면 `plasurf-infra`의 허용 목록도 바꾼다.
+
+저장소의 Actions 설정에 아래 값이 필요하다. 비밀값은 `plasurf-infra`의 `terraform output github_actions`에서 받는다. 키는 아니지만 프로젝트 ID가 공개 로그에 찍히지 않게 비밀값으로 둔다.
+
+| 종류 | 이름 | 값 |
+|---|---|---|
+| 비밀값 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | GitHub 인증 공급자 |
+| 비밀값 | `GCP_IMAGE_PUSH_ACCOUNT` | 이미지 업로드 계정 |
+| 비밀값 | `GCP_IMAGE_REPOSITORY` | 이미지 저장소 주소 |
+| 변수 | `GCP_IMAGE_PUSH` | `true`면 이미지를 올린다. 등록하기 전에는 건너뛴다 |
