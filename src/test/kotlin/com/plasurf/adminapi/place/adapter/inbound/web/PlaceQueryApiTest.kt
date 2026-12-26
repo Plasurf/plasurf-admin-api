@@ -1,7 +1,10 @@
 package com.plasurf.adminapi.place.adapter.inbound.web
 
+import com.plasurf.adminapi.place.application.port.inbound.PlaceFilter
+import com.plasurf.adminapi.place.application.port.outbound.LoadPlacesPort
 import com.plasurf.adminapi.place.application.port.outbound.SignPlacePhotoUrlsPort
 import com.plasurf.adminapi.shared.auth.AdminRole
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PlaceFixtures
 import com.plasurf.adminapi.support.PlaceFixtures.NewPlace
@@ -14,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -45,6 +49,12 @@ class PlaceQueryApiTest {
 
     @Autowired
     private lateinit var jsonMapper: JsonMapper
+
+    @Autowired
+    private lateinit var transactions: TransactionPort
+
+    @Autowired
+    private lateinit var loadPlaces: LoadPlacesPort
 
     private val admins by lazy { AdminFixtures() }
     private val taxonomy by lazy { TaxonomyFixtures() }
@@ -88,6 +98,26 @@ class PlaceQueryApiTest {
             } while (cursor != null)
             assertThat(ids).`as`("limit=$limit").containsExactlyElementsOf(expected)
         }
+    }
+
+    // 이름 인덱스가 (name, id)라 인덱스로 읽으면 정렬에 ID가 없어도 ID 순으로 나온다. 인덱스를 끄고 직접 정렬하게 한다.
+    @Test
+    @DisplayName("이름이 같은 장소는 인덱스를 쓰지 않는 실행 계획에서도 ID 순이다")
+    fun ordersByIdWithoutIndex() {
+        val ids = List(5) { UUID.randomUUID() }.sortedBy { it.toString() }
+        ids.reversed().forEach { create(NewPlace(mark, id = it)) }
+
+        val found =
+            runBlocking {
+                transactions.inTransaction {
+                    listOf("enable_indexscan", "enable_indexonlyscan", "enable_bitmapscan").forEach {
+                        TransactionManager.current().exec("SET LOCAL $it = off")
+                    }
+                    loadPlaces.findPage(PlaceFilter(mark, null, null), after = null, count = 10)
+                }
+            }
+
+        assertThat(found.map { it.id }).containsExactlyElementsOf(ids)
     }
 
     @Test
@@ -296,6 +326,32 @@ class PlaceQueryApiTest {
         assertThat(body["place"]["categories"].toList().map { it["code"].asString() }).contains(added)
         assertThat(body["place"]["labels"].toList().map { it["code"].asString() }).containsExactly(label)
         assertThat(body["place"]["photos"].size()).isEqualTo(1)
+    }
+
+    // 카테고리 연결을 잠가 조회를 장소 행을 읽은 뒤에 멈춘다. 버전이 1이면 장소 행을 수정 전에 읽은 것이다.
+    @Test
+    @DisplayName("장소 행을 읽은 뒤 대표 카테고리가 교체돼도 응답의 대표는 카테고리 목록에 있다")
+    fun primaryCategoryIsAlwaysListed() {
+        val (old, new) = listOf(uniqueCode(), uniqueCode())
+        val token = superadminToken
+        val body =
+            runBlocking {
+                val id = places.create(NewPlace(mark), taxonomy.createCategory(code = old))
+                val newId = taxonomy.createCategory(code = new)
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    exec("LOCK TABLE place_category_assignments IN ACCESS EXCLUSIVE MODE")
+                    val reading = this@runBlocking.async(Dispatchers.IO) { api.success(200, HttpMethod.GET, "/api/v1/places/$id", token) }
+                    awaitBlockedByThisTransaction(reading)
+                    exec("UPDATE places SET edit_version = 2 WHERE id = '$id'")
+                    exec("DELETE FROM place_category_assignments WHERE place_id = '$id'")
+                    exec("INSERT INTO place_category_assignments (place_id, category_id, is_primary) VALUES ('$id', '$newId', true)")
+                    reading
+                }.await()
+            }
+
+        assertThat(body["version"].asString()).isEqualTo("1")
+        assertThat(body["place"]["primaryCategory"]["code"].asString()).isEqualTo(new)
+        assertThat(body["place"]["categories"].toList().map { it["code"].asString() }).containsExactly(new)
     }
 
     @Test

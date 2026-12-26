@@ -53,7 +53,7 @@ class PlacePersistenceAdapter : LoadPlacesPort {
             .orderBy(name to SortOrder.ASC, PlacesTable.id to SortOrder.ASC)
             .limit(count)
             .toList()
-            .map { it.toOverview() }
+            .map { it.toOverview(primaryCategory = it.toCategoryRef()) }
     }
 
     // name >= ? 를 따로 걸어 두면 idx_places_name_order(plasurf-infra V16)를 이 위치부터 읽는다. OR 조건만으로는 처음부터 읽는다.
@@ -73,17 +73,20 @@ class PlacePersistenceAdapter : LoadPlacesPort {
 
     // 장소 행(편집 버전)을 가장 먼저 읽는다. 읽는 사이 수정되면 옛 버전과 새 연결이 섞일 수 있지만, 그 버전으로 보낸 수정은 409가
     // 되어 덮어쓰지 않는다. 순서를 바꾸면 새 버전과 옛 연결이 짝지어져 남의 수정을 되돌릴 수 있다.
+    // 대표 카테고리는 장소 행이 아니라 카테고리 목록과 같은 문장에서 고른다. 문장이 나뉘면 그 사이 대표가 바뀔 때 목록에 없는
+    // 대표가 나간다(plasurf-docs design/api/places-and-records.md "장소 응답 형식": `categories`는 대표를 포함한다).
     override suspend fun detailOf(placeId: UUID): PlaceDetail? {
         val row =
-            placesWithPrimaryCategory
+            PlacesTable
                 .selectAll()
                 .where { PlacesTable.id eq placeId }
                 .firstOrNull() ?: return null
+        val categories = categoryRowsOf(placeId)
         return PlaceDetail(
-            overview = row.toOverview(),
+            overview = row.toOverview(primaryCategory = categories.first { it[CategoryLinksTable.isPrimary] }.toCategoryRef()),
             description = row[PlacesTable.description],
             locationDetail = row[PlacesTable.detailLocation],
-            categories = categoriesOf(placeId),
+            categories = categories.map { it.toCategoryRef() },
             labels = labelsOf(placeId),
             photos = photosOf(placeId),
             version = row[PlacesTable.editVersion],
@@ -94,14 +97,13 @@ class PlacePersistenceAdapter : LoadPlacesPort {
         )
     }
 
-    private suspend fun categoriesOf(placeId: UUID): List<PlaceCategoryRef> =
+    private suspend fun categoryRowsOf(placeId: UUID): List<ResultRow> =
         CategoryLinksTable
             .join(CategoryRefsTable, JoinType.INNER, CategoryLinksTable.categoryId, CategoryRefsTable.id)
-            .select(CategoryRefsTable.code, CategoryRefsTable.name, CategoryRefsTable.iconCode)
+            .select(CategoryRefsTable.code, CategoryRefsTable.name, CategoryRefsTable.iconCode, CategoryLinksTable.isPrimary)
             .where { CategoryLinksTable.placeId eq placeId }
             .orderBy(CategoryRefsTable.sortOrder to SortOrder.ASC, CodePointOrder(CategoryRefsTable.code) to SortOrder.ASC)
             .toList()
-            .map { it.toCategoryRef() }
 
     private suspend fun labelsOf(placeId: UUID): List<PlaceLabelRef> =
         LabelLinksTable
@@ -120,7 +122,7 @@ class PlacePersistenceAdapter : LoadPlacesPort {
             .toList()
             .map { PlacePhoto(it[PlacePhotosTable.id], it[PlacePhotosTable.storageKey], it[PlacePhotosTable.photoSource]) }
 
-    private fun ResultRow.toOverview() =
+    private fun ResultRow.toOverview(primaryCategory: PlaceCategoryRef) =
         PlaceOverview(
             id = this[PlacesTable.id],
             name = this[PlacesTable.name],
@@ -128,7 +130,7 @@ class PlacePersistenceAdapter : LoadPlacesPort {
             lotAddress = this[PlacesTable.lotAddress],
             region = PlaceRegion.of(this[PlacesTable.sido], this[PlacesTable.sigungu], this[PlacesTable.eupmyeondong]),
             position = GeoPosition(this[PlacesTable.latitude], this[PlacesTable.longitude]),
-            primaryCategory = toCategoryRef(),
+            primaryCategory = primaryCategory,
             businessStatus = BusinessStatus.valueOf(this[PlacesTable.businessStatus]),
             businessStatusVerifiedAt = this[PlacesTable.businessStatusVerifiedAt]?.toInstant(),
         )
