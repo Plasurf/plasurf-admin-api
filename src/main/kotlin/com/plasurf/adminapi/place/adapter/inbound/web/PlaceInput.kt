@@ -19,7 +19,7 @@ import java.time.format.DateTimeParseException
  * policies/product-policy.md "공통 입력 기준", "주소 정규화"
  *
  * 형식 오류는 `VALIDATION_FAILED`, 값 오류는 `PLACE_INVALID`다. 여러 필드나 현재 값을 함께 보는 규칙은 `PlaceEditing`이 한다.
- * CONTRACT-GAP(#101): 저장할 수 없는 문자와 소개 길이 밖의 필드별 코드가 계약에 없어 공통 필드 코드에서 골랐다.
+ * CONTRACT-GAP(#101): 이름·상세 위치·좌표·사진과 분류 코드의 형식 등 일부 필드의 오류 코드가 계약에 없어 공통 필드 코드에서 골랐다.
  */
 internal class PlaceInput {
     private val errors = RequestBodyErrors(::PlaceInvalidException)

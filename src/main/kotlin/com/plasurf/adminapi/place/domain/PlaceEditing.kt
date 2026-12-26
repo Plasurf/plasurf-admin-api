@@ -10,7 +10,6 @@ import java.time.temporal.ChronoUnit
  * design/data-model.md `places`
  *
  * 여러 필드나 현재 값을 함께 봐야 하는 규칙만 다룬다. 어긴 규칙은 모두 모아 [PlaceInvalidException] 하나로 던진다.
- * CONTRACT-GAP(#101): 이 규칙들의 필드별 오류 코드가 계약에 없어 공통 필드 코드에서 골랐다.
  *
  * @param activeCategoryCodes 요청한 카테고리 중 지금 활성인 코드
  * @param activeLabelCodes 요청한 레이블 중 지금 활성인 코드
@@ -93,6 +92,8 @@ class PlaceEditing(
     /**
      * 영업 상태와 확인 정보. 상태를 바꾸거나 확인 정보를 갱신하면 이 요청에 출처와 확인 시각이 모두 있어야 한다. 저장된 값으로 채우지
      * 않는다. 새 상태가 옛 확인 정보를 근거로 삼은 것처럼 남기 때문이다.
+     *
+     * CONTRACT-GAP(#101): 저장된 확인 정보를 `null`로 지울 수 있는지 계약에 없어 `REQUIRED`로 거절한다.
      */
     private fun statusOf(
         current: PlaceContent?,
@@ -116,25 +117,16 @@ class PlaceEditing(
         return StatusInfo(status, source, verifiedAt?.truncatedTo(ChronoUnit.MICROS))
     }
 
-    /**
-     * 개업일과 출처. 바꾸거나 비우려면 이 요청에 둘 다 있어야 한다. 한쪽을 저장된 값으로 채우면 옛 날짜의 출처가 새 날짜의 근거로 남는다.
-     * 저장된 값이 없으면 한쪽만 `null`로 보내도 바꾸는 것이 없으므로 받는다.
-     */
+    /** 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. */
     private fun openingOf(
         current: PlaceContent?,
         changes: PlaceChanges,
     ): Opening {
-        val openedOn = changes.openedOn
-        val source = changes.openingSource
-        val stored = Opening(current?.openedOn, current?.openingSource)
-        if (openedOn == null && source == null) return stored
-        val clearing = openedOn?.value == null && source?.value == null
-        val needsBoth = !clearing || stored.openedOn != null || stored.source != null
-        if (needsBoth) {
-            if (openedOn == null || (openedOn.value == null && !clearing)) invalid("openedOn", "REQUIRED")
-            if (source == null || (source.value == null && !clearing)) invalid("openingSource", "REQUIRED")
-        }
-        return Opening(openedOn?.value, source?.value)
+        val openedOn = changes.openedOn.orCurrent(current?.openedOn)
+        val source = changes.openingSource.orCurrent(current?.openingSource)
+        if (openedOn == null && source != null) invalid("openedOn", "REQUIRED")
+        if (openedOn != null && source == null) invalid("openingSource", "REQUIRED")
+        return Opening(openedOn, source)
     }
 
     /** 상태가 그대로이고 확인 정보도 건드리지 않는가. 이미 비어 있는 확인 정보에 `null`을 다시 보낸 것도 그대로 둔 것으로 본다. */

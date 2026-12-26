@@ -99,7 +99,7 @@ class PlaceEditingTest {
     }
 
     @Test
-    @DisplayName("개업일과 출처는 저장된 값으로 채우지 않고, 바꾸거나 비울 때 둘 다 보내야 한다")
+    @DisplayName("개업일과 출처는 한쪽만 바꿀 수 있고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다")
     fun pairsOpening() {
         val date = Change(LocalDate.of(2020, 1, 2))
         val source = Change("간판")
@@ -112,13 +112,13 @@ class PlaceEditingTest {
         assertThat(opened.openedOn).isEqualTo(LocalDate.of(2020, 1, 2))
         assertThat(opened.openingSource).isEqualTo("간판")
         assertThat(editing().update(opened, PlaceChanges())).isEqualTo(opened)
-        assertThat(
-            updateErrors(opened, PlaceChanges(openedOn = Change(LocalDate.of(2021, 1, 2)))),
-        ).containsExactly("openingSource:REQUIRED")
-        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change("전화")))).containsExactly("openedOn:REQUIRED")
-        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change(null)))).containsExactly("openedOn:REQUIRED")
-        assertThat(updateErrors(opened, PlaceChanges(openedOn = date, openingSource = Change(null))))
-            .containsExactly("openingSource:REQUIRED")
+
+        val later = LocalDate.of(2021, 1, 2)
+        assertThat(editing().update(opened, PlaceChanges(openedOn = Change(later)))).isEqualTo(opened.copy(openedOn = later))
+        assertThat(editing().update(opened, PlaceChanges(openingSource = Change("전화")))).isEqualTo(opened.copy(openingSource = "전화"))
+
+        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change(null)))).containsExactly("openingSource:REQUIRED")
+        assertThat(updateErrors(opened, PlaceChanges(openedOn = Change(null)))).containsExactly("openedOn:REQUIRED")
         assertThat(editing().update(opened, PlaceChanges(openedOn = Change(null), openingSource = Change(null)))).isEqualTo(open)
         assertThat(editing().update(open, PlaceChanges(openedOn = Change(null)))).isEqualTo(open)
     }
