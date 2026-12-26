@@ -4,10 +4,10 @@ import com.plasurf.adminapi.auth.domain.AdminAccountStatus
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -335,8 +335,7 @@ class AdminRoleChangeApiTest {
             suspendTransaction(db = database) {
                 exec("SELECT id FROM admin_accounts WHERE id = CAST(? AS uuid) FOR UPDATE", target.id)
                 val request = async(Dispatchers.IO) { grant(target.id, token).expectNoContent() }
-                delay(1_000)
-                assertThat(request.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                awaitBlockedByThisTransaction(request)
                 exec(
                     "INSERT INTO admin_role_assignments (id, admin_account_id, role_code, granted_at) " +
                         "VALUES (CAST(? AS uuid), CAST(? AS uuid), 'SUPERADMIN', now())",

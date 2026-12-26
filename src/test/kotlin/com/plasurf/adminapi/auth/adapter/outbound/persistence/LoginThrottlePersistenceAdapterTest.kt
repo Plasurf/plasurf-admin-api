@@ -4,10 +4,9 @@ import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.auth.domain.LoginThrottleRule
 import com.plasurf.adminapi.auth.domain.LoginThrottleRules
 import com.plasurf.adminapi.support.PostgresTestDatabase
-import kotlinx.coroutines.CompletableDeferred
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.singleOrNull
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -155,22 +154,13 @@ class LoginThrottlePersistenceAdapterTest {
     @DisplayName("같은 키를 잠근 트랜잭션이 있으면 다음 잠금은 그 트랜잭션이 끝날 때까지 기다린다")
     fun lockSerializesSameKeys() =
         runBlocking<Unit>(Dispatchers.IO) {
-            val firstLocked = CompletableDeferred<Unit>()
-            val first =
-                async {
-                    suspendTransaction(db = database) {
-                        adapter.lock(keys)
-                        firstLocked.complete(Unit)
-                        delay(HOLD.toMillis())
-                    }
+            val next =
+                suspendTransaction(db = database) {
+                    adapter.lock(keys)
+                    async { suspendTransaction(db = database) { adapter.lock(keys) } }.also { awaitBlockedByThisTransaction(it) }
                 }
-            firstLocked.await()
-            val started = System.nanoTime()
 
-            suspendTransaction(db = database) { adapter.lock(keys) }
-
-            first.await()
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(HOLD.minusMillis(100))
+            next.await()
         }
 
     private data class Row(
@@ -184,7 +174,6 @@ class LoginThrottlePersistenceAdapterTest {
     )
 
     companion object {
-        private val HOLD: Duration = Duration.ofMillis(500)
         private val random = SecureRandom()
 
         private fun randomKey() = ByteArray(32).also(random::nextBytes)

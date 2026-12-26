@@ -17,7 +17,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -430,8 +429,7 @@ class ModerationActionApiTest {
                 suspendTransaction(db = database) {
                     exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "moderation-target:POST:${f.postId}")
                     val request = async(Dispatchers.IO) { restrict("post", f.postId).returnResult(String::class.java).status.value() }
-                    delay(1_000)
-                    assertThat(request.isCompleted).`as`("잠금이 풀리기 전에 끝나면 안 된다").isFalse()
+                    awaitBlockedByThisTransaction(request)
                     runBlocking { content.action("POST", f.postId, f.owner, operator.id, Instant.now().truncatedTo(ChronoUnit.MICROS)) }
                     request
                 }
