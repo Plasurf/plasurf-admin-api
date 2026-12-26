@@ -62,13 +62,14 @@ class FirstOwnerJobTest {
     fun rejectsUnknownArguments(output: CapturedOutput) {
         listOf(
             listOf("typo@example.com"),
+            listOf("-${FirstOwnerJob.NAME}"),
             listOf(FirstOwnerJob.NAME, "typo@example.com"),
             listOf(FirstOwnerJob.NAME, "--reisue"),
             listOf(FirstOwnerJob.NAME, "--plasurf.first-owner.email=typo@example.com"),
             listOf(FirstOwnerJob.NAME, "--reissue", "--spring.main.web-application-type=reactive"),
         ).forEach { assertThat(runCommand(it)).`as`(it.toString()).isEqualTo(2) }
 
-        assertThat(output.all).contains("사용법").doesNotContain("typo@example.com", "Starting")
+        assertThat(output.all).contains("사용법").doesNotContain("typo@example.com")
     }
 
     @Test

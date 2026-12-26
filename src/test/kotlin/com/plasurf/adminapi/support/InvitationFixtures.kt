@@ -94,6 +94,16 @@ class InvitationFixtures(
         }
     }
 
+    /** 시간이 지나 만료된 링크를 재현한다. */
+    suspend fun setExpiresAt(
+        tokenId: UUID,
+        at: Instant,
+    ) {
+        suspendTransaction(db = database) {
+            Tokens.update({ Tokens.id eq tokenId }) { it[expiresAt] = at.atOffset(ZoneOffset.UTC) }
+        }
+    }
+
     suspend fun consumedAt(tokenId: UUID): Instant? =
         suspendTransaction(db = database) {
             Tokens

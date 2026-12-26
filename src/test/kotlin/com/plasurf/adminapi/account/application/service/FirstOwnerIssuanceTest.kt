@@ -4,10 +4,12 @@ import com.plasurf.adminapi.account.adapter.inbound.cli.FirstOwnerCli
 import com.plasurf.adminapi.account.application.port.inbound.FirstOwnerOutcome
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerCommand
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerUseCase
+import com.plasurf.adminapi.account.application.port.outbound.LoadFirstOwnerStatePort
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
 import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
 import com.plasurf.adminapi.audit.application.service.AuditEventService
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
+import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.OneTimeToken
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.InvitationFixtures
@@ -40,6 +42,8 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -60,6 +64,12 @@ class FirstOwnerIssuanceTest {
 
     @Autowired
     private lateinit var cli: FirstOwnerCli
+
+    @Autowired
+    private lateinit var states: LoadFirstOwnerStatePort
+
+    @Autowired
+    private lateinit var transactions: TransactionPort
 
     @Autowired
     private lateinit var mail: RecordingMailSender
@@ -143,6 +153,22 @@ class FirstOwnerIssuanceTest {
         assertThat(second.revokedAt).isNull()
         assertThat(second.issuedBy).isNull()
         assertThat(runBlocking { admins.auditEventsFor(account().id) }).hasSize(1)
+    }
+
+    @Test
+    @DisplayName("링크는 만료 시각 직전까지만 유효하고, 만료되면 재발급을 명시하지 않아도 새 링크를 보낸다")
+    fun reissuesExpiredLink() {
+        issue()
+        val link = links().single()
+        val expiresAt = link.expiresAt!!
+
+        fun usableAt(now: Instant) = runBlocking { transactions.inTransaction { states.hasUsableInvitation(account().id, now) } }
+        assertThat(usableAt(expiresAt.minus(1, ChronoUnit.MICROS))).isTrue()
+        assertThat(usableAt(expiresAt)).isFalse()
+
+        runBlocking { invitations.setExpiresAt(link.id, link.activatedAt!!.plus(1, ChronoUnit.MICROS)) }
+        assertThat(issue().outcome).isEqualTo(FirstOwnerOutcome.INVITATION_SENT)
+        assertThat(links()).hasSize(2)
     }
 
     @Test
