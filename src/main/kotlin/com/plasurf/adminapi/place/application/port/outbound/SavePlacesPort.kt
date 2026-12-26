@@ -1,0 +1,42 @@
+package com.plasurf.adminapi.place.application.port.outbound
+
+import com.plasurf.adminapi.place.domain.PlaceContent
+import java.time.Instant
+import java.util.UUID
+
+/** 장소 쓰기. 유스케이스가 연 트랜잭션 안에서 부른다. */
+interface SavePlacesPort {
+    /** 장소 행을 잠그고 현재 값을 읽는다. 분류와 사진 연결은 장소 행을 잠근 뒤에만 바뀌므로 함께 고정된다. */
+    suspend fun lock(placeId: UUID): LockedPlace?
+
+    /**
+     * [codes] 중 활성인 카테고리의 코드. 행을 공유 잠금으로 잡아, 확인한 뒤 커밋하기 전에 비활성화되지 않게 한다
+     * (plasurf-docs design/data-model.md `place_category_assignments`).
+     */
+    suspend fun lockActiveCategories(codes: Set<String>): Set<String>
+
+    /** [codes] 중 활성인 레이블의 코드. [lockActiveCategories]와 같은 방식으로 잠근다. */
+    suspend fun lockActiveLabels(codes: Set<String>): Set<String>
+
+    /** 편집 버전 1, 행정구역이 빈 장소를 넣는다. */
+    suspend fun insert(
+        placeId: UUID,
+        content: PlaceContent,
+        at: Instant,
+    )
+
+    /** [current]와 달라진 값을 저장하고 편집 버전을 1 올린다. 좌표가 달라졌으면 행정구역을 비운다. */
+    suspend fun update(
+        placeId: UUID,
+        current: PlaceContent,
+        updated: PlaceContent,
+        at: Instant,
+    )
+}
+
+/** @property photoIds 연결된 사진을 표시 순서대로 */
+data class LockedPlace(
+    val content: PlaceContent,
+    val version: Long,
+    val photoIds: List<UUID>,
+)

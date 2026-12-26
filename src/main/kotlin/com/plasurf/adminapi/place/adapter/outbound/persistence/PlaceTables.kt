@@ -22,10 +22,13 @@ internal object PlacesTable : Table("places") {
     val openingSource = text("opening_source").nullable()
     val sido = text("sido").nullable()
     val sigungu = text("sigungu").nullable()
+    val sigunguCode = text("sigungu_code").nullable()
     val eupmyeondong = text("eupmyeondong").nullable()
+    val legalDongCode = text("legal_dong_code").nullable()
     val latitude = double("latitude")
     val longitude = double("longitude")
     val editVersion = long("edit_version")
+    val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
 
     override val primaryKey = PrimaryKey(id)
@@ -47,6 +50,7 @@ internal object CategoryRefsTable : Table("place_categories") {
     val name = text("name")
     val iconCode = text("icon_code")
     val sortOrder = integer("sort_order")
+    val active = bool("active")
 
     override val primaryKey = PrimaryKey(id)
 }
@@ -63,6 +67,7 @@ internal object LabelRefsTable : Table("place_labels") {
     val id = javaUUID("id")
     val code = text("code")
     val name = text("name")
+    val active = bool("active")
 
     override val primaryKey = PrimaryKey(id)
 }
