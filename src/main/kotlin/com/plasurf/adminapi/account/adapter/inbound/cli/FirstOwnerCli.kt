@@ -1,6 +1,6 @@
 package com.plasurf.adminapi.account.adapter.inbound.cli
 
-import com.plasurf.adminapi.account.adapter.inbound.web.AdminEmailInput
+import com.plasurf.adminapi.account.adapter.inbound.AdminEmailInput
 import com.plasurf.adminapi.account.application.port.inbound.FirstOwnerOutcome
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerCommand
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerUseCase
