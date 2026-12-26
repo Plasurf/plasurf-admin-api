@@ -172,14 +172,15 @@ class PlaceWriteApiTest {
                 "$base,\"businessStatusSource\":\"$nul\"" to "businessStatusSource:INVALID_FORMAT",
                 "$base,\"businessStatusSource\":\" \"" to "businessStatusSource:REQUIRED",
                 "$base,\"businessStatus\":\"OPERATING\"" to "businessStatus:UNSUPPORTED_VALUE",
-                "$base,\"businessStatusVerifiedAt\":\"어제\"" to "businessStatusVerifiedAt:INVALID_FORMAT",
                 "$base,\"openingSource\":\"$nul\"" to "openingSource:INVALID_FORMAT",
-                "$base,\"openedOn\":\"2021-02-29\"" to "openedOn:INVALID_FORMAT",
-                "$base,\"labelCodes\":[\"Bad\"]" to "labelCodes:INVALID_FORMAT",
+                "$base,\"openedOn\":\"2999-01-01\",\"openingSource\":\"간판\"" to "openedOn:UNSUPPORTED_VALUE",
+                "$base,\"labelCodes\":[\"Bad\"]" to "labelCodes:UNSUPPORTED_VALUE",
                 "$base,\"labelCodes\":[\"${uniqueCode()}\"]" to "labelCodes:UNSUPPORTED_VALUE",
                 "$base,\"photos\":[{\"uploadId\":\"${UUID.randomUUID()}\",\"source\":\"$nul\"}]" to "photos:INVALID_FORMAT",
-                "$base,\"photos\":[${List(6) { "{\"uploadId\":\"${UUID.randomUUID()}\"}" }.joinToString(",")}]" to "photos:TOO_LONG",
-                base.replace("37.5", "90.1") to "position:UNSUPPORTED_VALUE",
+                "$base,\"photos\":[${List(6) { "{\"uploadId\":\"${UUID.randomUUID()}\"}" }.joinToString(",")}]" to "photos:TOO_MANY",
+                base.replace("37.5", "90.1") to "position:OUT_OF_RANGE",
+                base.replace("[\"$category\"]", "[\"Bad\",\"$category\"]") to "categoryCodes:UNSUPPORTED_VALUE",
+                "${without("primaryCategoryCode")},\"primaryCategoryCode\":\"Bad\"" to "primaryCategoryCode:UNSUPPORTED_VALUE",
                 base.replace("[\"$category\"]", "[]") to "categoryCodes:REQUIRED",
                 base.replace("[\"$category\"]", "[\"$category\",\"$category\"]") to "categoryCodes:DUPLICATE",
                 base.replace("[\"$category\"]", "[\"$category\",\"$inactive\"]") to "categoryCodes:UNSUPPORTED_VALUE",
@@ -190,7 +191,7 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("필수 값 누락, 허용하지 않는 null, 잘못된 타입과 버전 형식은 필드 오류 없이 400 VALIDATION_FAILED다")
+    @DisplayName("필수 값 누락, 허용하지 않는 null, 잘못된 타입과 날짜·시각·버전 형식은 필드 오류 없이 400 VALIDATION_FAILED다")
     fun rejectsMalformedBodies() {
         category(category)
         val base = required()
@@ -204,6 +205,8 @@ class PlaceWriteApiTest {
                 "{$base,\"labelCodes\":null}",
                 "{$base,\"businessStatus\":null}",
                 "{$base,\"description\":1}",
+                "{$base,\"businessStatusSource\":\"전화\",\"businessStatusVerifiedAt\":\"어제\"}",
+                "{$base,\"openingSource\":\"간판\",\"openedOn\":\"2021-02-29\"}",
                 "{$base,\"photos\":[{\"photoId\":\"${UUID.randomUUID()}\"}]}",
                 "{$base,\"photos\":[{\"uploadId\":\"1\"}]}",
             )
@@ -238,6 +241,20 @@ class PlaceWriteApiTest {
         listOf("", """"name":" 새 이름 ","position":{"latitude":37.5,"longitude":127},"categoryCodes":["$category"],"photos":[]""").forEach {
             assertThat(patch(id, "2", it)).`as`(it).isEqualTo(renamed)
         }
+    }
+
+    @Test
+    @DisplayName("개업일만 보내면 저장된 출처를 유지하고, 출처만 null로 보내면 출처가 빠졌다고 알린다")
+    fun keepsOmittedOpeningSource() {
+        category(category)
+        val id = create("{${required()},\"openedOn\":\"2020-02-29\",\"openingSource\":\"간판\"}").id()
+
+        val moved = patch(id, "1", """"openedOn":"2021-03-01"""")
+
+        assertThat(moved["openedOn"].asString()).isEqualTo("2021-03-01")
+        assertThat(moved["openingSource"].asString()).isEqualTo("간판")
+        assertThat(api.fieldErrors(patchError(400, "PLACE_INVALID", id, "2", """"openingSource":null""")))
+            .containsExactly("openingSource:REQUIRED")
     }
 
     @Test
@@ -367,7 +384,7 @@ class PlaceWriteApiTest {
         val id = create("{${required()}}").id()
         patchError(409, "PLACE_PHOTO_UPLOAD_UNAVAILABLE", id, "1", """"name":"새 이름",$upload""")
         val foreign = patchError(400, "PLACE_INVALID", id, "1", """"name":"새 이름","photos":[{"photoId":"${UUID.randomUUID()}"}]""")
-        assertThat(api.fieldErrors(foreign)).containsExactly("photos:UNSUPPORTED_VALUE")
+        assertThat(api.fieldErrors(foreign)).containsExactly("photos:UNKNOWN_PHOTO")
         assertThat(get(id)["version"].asString()).isEqualTo("1")
     }
 

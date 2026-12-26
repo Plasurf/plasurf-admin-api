@@ -17,6 +17,7 @@ class PlaceEditingTest {
     private fun editing(
         categories: Set<String> = setOf("cafe", "bar"),
         labels: Set<String> = setOf("quiet"),
+        now: Instant = this.now,
     ) = PlaceEditing(categories, labels, now)
 
     private val open = editing().create(creation)
@@ -121,6 +122,19 @@ class PlaceEditingTest {
         assertThat(updateErrors(opened, PlaceChanges(openedOn = Change(null)))).containsExactly("openedOn:REQUIRED")
         assertThat(editing().update(opened, PlaceChanges(openedOn = Change(null), openingSource = Change(null)))).isEqualTo(open)
         assertThat(editing().update(open, PlaceChanges(openedOn = Change(null)))).isEqualTo(open)
+    }
+
+    @Test
+    @DisplayName("개업일은 한국 날짜로 오늘까지 받고, 개업일을 보내지 않은 수정은 저장된 값을 다시 검사하지 않는다")
+    fun rejectsFutureOpening() {
+        val tomorrow = LocalDate.of(2026, 12, 27)
+        val opening = PlaceChanges(openedOn = Change(tomorrow), openingSource = Change("간판"))
+        val lastSecond = Instant.parse("2026-12-26T14:59:59Z")
+
+        assertThat(updateErrors(open, opening, editing(now = lastSecond))).containsExactly("openedOn:UNSUPPORTED_VALUE")
+        val opened = editing(now = lastSecond.plusSeconds(1)).update(open, opening)
+        assertThat(opened.openedOn).isEqualTo(tomorrow)
+        assertThat(editing(now = lastSecond).update(opened, PlaceChanges(name = "새 이름")).openedOn).isEqualTo(tomorrow)
     }
 
     @Test

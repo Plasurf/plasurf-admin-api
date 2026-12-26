@@ -3,6 +3,7 @@ package com.plasurf.adminapi.place.domain
 import com.plasurf.adminapi.shared.error.FieldError
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
@@ -13,7 +14,7 @@ import java.time.temporal.ChronoUnit
  *
  * @param activeCategoryCodes 요청한 카테고리 중 지금 활성인 코드
  * @param activeLabelCodes 요청한 레이블 중 지금 활성인 코드
- * @param now 확인 시각이 미래인지 판정하는 현재 시각. 자르지 않은 값이다
+ * @param now 확인 시각과 개업일이 미래인지 판정하는 현재 시각. 자르지 않은 값이다
  */
 class PlaceEditing(
     private val activeCategoryCodes: Set<String>,
@@ -117,13 +118,18 @@ class PlaceEditing(
         return StatusInfo(status, source, verifiedAt?.truncatedTo(ChronoUnit.MICROS))
     }
 
-    /** 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. */
+    /**
+     * 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. 새로 보낸 개업일은 한국 날짜로
+     * 오늘까지만 받는다.
+     */
     private fun openingOf(
         current: PlaceContent?,
         changes: PlaceChanges,
     ): Opening {
         val openedOn = changes.openedOn.orCurrent(current?.openedOn)
         val source = changes.openingSource.orCurrent(current?.openingSource)
+        val today = LocalDate.ofInstant(now, KOREA)
+        if (changes.openedOn?.value?.isAfter(today) == true) invalid("openedOn", "UNSUPPORTED_VALUE")
         if (openedOn == null && source != null) invalid("openedOn", "REQUIRED")
         if (openedOn != null && source == null) invalid("openingSource", "REQUIRED")
         return Opening(openedOn, source)
@@ -158,4 +164,8 @@ class PlaceEditing(
         val openedOn: LocalDate?,
         val source: String?,
     )
+
+    private companion object {
+        val KOREA: ZoneId = ZoneId.of("Asia/Seoul")
+    }
 }
