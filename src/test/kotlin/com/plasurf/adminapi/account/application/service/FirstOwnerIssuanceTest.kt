@@ -4,6 +4,9 @@ import com.plasurf.adminapi.account.adapter.inbound.cli.FirstOwnerCli
 import com.plasurf.adminapi.account.application.port.inbound.FirstOwnerOutcome
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerCommand
 import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerUseCase
+import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventCommand
+import com.plasurf.adminapi.audit.application.port.inbound.RecordAuditEventUseCase
+import com.plasurf.adminapi.audit.application.service.AuditEventService
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.token.OneTimeToken
 import com.plasurf.adminapi.support.AdminFixtures
@@ -15,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.r2dbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.junit.jupiter.api.BeforeEach
@@ -23,10 +27,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -34,6 +41,7 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 // plasurf-docs infrastructure/initial-setup.md, design/data-model.md `admin_role_assignments`, `admin_account_tokens`, `audit_outbox`
 // 활성 OWNER는 DB 전체에 하나뿐이라 따로 만든 데이터베이스를 쓰고, 테스트마다 비운다.
@@ -41,7 +49,7 @@ import java.util.UUID
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["plasurf.first-owner.email= First-Owner@Example.com "],
 )
-@Import(RecordingMailSender.Config::class)
+@Import(RecordingMailSender.Config::class, FirstOwnerIssuanceTest.FailingAuditConfig::class)
 @ExtendWith(OutputCaptureExtension::class)
 class FirstOwnerIssuanceTest {
     @LocalServerPort
@@ -138,6 +146,37 @@ class FirstOwnerIssuanceTest {
     }
 
     @Test
+    @DisplayName("재발급 메일을 보내는 동안 이전 링크로 가입하면 새 링크를 활성화하지 않고 이미 활성화한 OWNER로 알린다")
+    fun acceptedDuringReissue() {
+        issue()
+        val previous = mail.tokenSentTo(email)
+        mail.duringNextSend(email) { accept(previous) }
+
+        assertThat(issue(reissue = true).outcome).isEqualTo(FirstOwnerOutcome.ALREADY_ACTIVE)
+
+        assertThat(account().status).isEqualTo("ACTIVE")
+        assertThat(links().last().activatedAt).isNull()
+    }
+
+    // REVIEW.md R-05: 권한 부여와 감사 기록은 함께 커밋한다.
+    @Test
+    @DisplayName("감사 기록이 실패하면 계정·역할·링크가 모두 롤백되고 메일을 보내지 않는다")
+    fun auditFailureRollsBack() {
+        failAudit.set(true)
+        try {
+            assertThatThrownBy { issue() }.hasStackTraceContaining(AUDIT_FAILURE)
+        } finally {
+            failAudit.set(false)
+        }
+
+        assertThat(runBlocking { invitations.accountByEmail(email) }).isNull()
+        assertThat(mail.sentTo(email)).isEmpty()
+        // 남은 OWNER나 감사 이벤트가 있으면 다시 발급할 때 중단되거나 이벤트가 둘이 된다.
+        assertThat(issue().outcome).isEqualTo(FirstOwnerOutcome.INVITATION_SENT)
+        assertThat(runBlocking { admins.auditEventsFor(account().id) }).hasSize(1)
+    }
+
+    @Test
     @DisplayName("재발급 메일이 실패하면 유효하던 이전 링크를 그대로 쓸 수 있다")
     fun failedReissueKeepsPreviousLink() {
         issue()
@@ -221,7 +260,21 @@ class FirstOwnerIssuanceTest {
             .isNoContent
     }
 
+    @TestConfiguration
+    class FailingAuditConfig {
+        /** [failAudit]을 켜면 실제로 기록한 뒤 실패한다. */
+        @Bean
+        @Primary
+        fun failingAudit(real: AuditEventService): RecordAuditEventUseCase =
+            object : RecordAuditEventUseCase {
+                override suspend fun record(command: RecordAuditEventCommand): UUID =
+                    real.record(command).also { check(!failAudit.get()) { AUDIT_FAILURE } }
+            }
+    }
+
     companion object {
+        private const val AUDIT_FAILURE = "테스트가 일부러 실패시킨 감사 기록"
+        private val failAudit = AtomicBoolean(false)
         private val database = PostgresTestDatabase.isolated("first_owner")
 
         @JvmStatic

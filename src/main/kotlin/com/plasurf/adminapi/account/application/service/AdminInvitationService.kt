@@ -116,7 +116,7 @@ class AdminInvitationService(
                 invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, clock.nowInMicros())
                 target.email
             }
-        return sender.deliver(command.adminId, email, attemptId, token, actorId)
+        return sender.deliver(command.adminId, email, attemptId, token, actorId).delivery
     }
 
     /**

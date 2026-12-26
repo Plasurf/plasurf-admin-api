@@ -65,6 +65,10 @@ class FirstOwnerCli(
                 FAILURE to "초대 메일의 접수를 확인하지 못해 링크를 활성화하지 않았다. 원인을 확인한 뒤 다시 실행하면 새 링크를 보낸다"
             }
 
+            FirstOwnerOutcome.LINK_NOT_ACTIVATED -> {
+                FAILURE to "메일은 접수됐지만 링크를 활성화하지 않았다. 계정과 링크 상태를 확인한 뒤 다시 실행한다"
+            }
+
             FirstOwnerOutcome.OWNER_IS_ANOTHER_ACCOUNT -> {
                 FAILURE to "다른 이메일의 계정이 이미 OWNER라 중단했다. 대상 환경과 승인된 이메일을 확인한다"
             }

@@ -22,6 +22,16 @@ import java.time.Instant
 import java.util.UUID
 
 /**
+ * 초대 시도 하나의 처리 결과.
+ *
+ * @property linkActivated 이 시도의 링크를 활성화했는지. 접수됐어도 그 사이 계정이 활성화됐으면 활성화하지 않는다
+ */
+data class DeliveredInvitation(
+    val delivery: InvitationDelivery,
+    val linkActivated: Boolean,
+)
+
+/**
  * 등록한 초대 시도의 메일을 보내고 결과를 반영한다. 시도를 저장한 트랜잭션이 커밋된 뒤, 트랜잭션 밖에서 부른다.
  * 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인". 반영 규칙은 [AdminInvitationRules.settle]이다.
  */
@@ -47,7 +57,7 @@ class InvitationSender(
         attemptId: UUID,
         token: IssuedOneTimeToken,
         issuerId: UUID?,
-    ): InvitationDelivery =
+    ): DeliveredInvitation =
         withContext(NonCancellable) {
             val sent = send(email, token)
             settle(adminId, attemptId, sent, receivedAt = clock.nowInMicros(), issuerId)
@@ -77,7 +87,7 @@ class InvitationSender(
         sent: MailDeliveryStatus,
         receivedAt: Instant,
         issuerId: UUID?,
-    ): InvitationDelivery =
+    ): DeliveredInvitation =
         transactions.inTransaction {
             roles.lockAccounts(setOfNotNull(adminId, issuerId))
             val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
@@ -86,13 +96,13 @@ class InvitationSender(
             when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, receivedAt, now)) {
                 // 더 최근 시도가 이미 PENDING 이상을 기록했다. 그 상태를 그대로 돌려준다.
                 InvitationSettlement.Stale -> {
-                    checkNotNull(attempt.delivery) { "최근 초대 시도에 발송 상태가 없음" }
+                    DeliveredInvitation(checkNotNull(attempt.delivery) { "최근 초대 시도에 발송 상태가 없음" }, linkActivated = false)
                 }
 
                 is InvitationSettlement.Record -> {
                     if (settlement.activate) invitations.activate(adminId, attemptId, now, now.plus(AdminInvitationRules.LINK_VALIDITY))
                     invitations.recordDelivery(adminId, settlement.status, now)
-                    InvitationDelivery(settlement.status, now)
+                    DeliveredInvitation(InvitationDelivery(settlement.status, now), settlement.activate)
                 }
             }
         }

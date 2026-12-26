@@ -7,6 +7,7 @@ import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerUseC
 import com.plasurf.adminapi.account.application.port.outbound.AdminInvitationsPort
 import com.plasurf.adminapi.account.application.port.outbound.ChangeAdminRolesPort
 import com.plasurf.adminapi.account.application.port.outbound.LoadFirstOwnerStatePort
+import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.FirstOwnerRules
 import com.plasurf.adminapi.account.domain.FirstOwnerState
 import com.plasurf.adminapi.account.domain.FirstOwnerStep
@@ -102,8 +103,9 @@ class FirstOwnerIssuanceService(
             }
 
             is Prepared.Send -> {
-                val delivery = sender.deliver(prepared.adminId, command.email, attemptId, token, issuerId = null)
-                IssueFirstOwnerResult(outcomeOf(delivery.status), prepared.adminId)
+                val delivered = sender.deliver(prepared.adminId, command.email, attemptId, token, issuerId = null)
+                val outcome = if (delivered.linkActivated) FirstOwnerOutcome.INVITATION_SENT else notActivated(prepared.adminId, delivered)
+                IssueFirstOwnerResult(outcome, prepared.adminId)
             }
         }
     }
@@ -135,17 +137,21 @@ class FirstOwnerIssuanceService(
         )
     }
 
-    private fun outcomeOf(status: InvitationDeliveryStatus) =
-        when (status) {
-            InvitationDeliveryStatus.ACCEPTED -> FirstOwnerOutcome.INVITATION_SENT
-
-            InvitationDeliveryStatus.FAILED -> FirstOwnerOutcome.DELIVERY_FAILED
-
-            InvitationDeliveryStatus.UNKNOWN -> FirstOwnerOutcome.DELIVERY_UNKNOWN
-
-            // 보내는 사이 더 최근 시도가 시작됐다.
-            InvitationDeliveryStatus.PENDING -> FirstOwnerOutcome.DELIVERY_IN_PROGRESS
+    /** 이번 링크를 활성화하지 않았다. 보내는 동안 이전 링크로 가입했거나 더 최근 시도가 있을 수 있어 계정 상태를 다시 읽는다. */
+    private suspend fun notActivated(
+        adminId: UUID,
+        delivered: DeliveredInvitation,
+    ): FirstOwnerOutcome {
+        val account = transactions.inTransaction { checkNotNull(stateOf(adminId, clock.nowInMicros()).account) }
+        return when {
+            account.status == AdminAccountStatus.ACTIVE -> FirstOwnerOutcome.ALREADY_ACTIVE
+            delivered.delivery.status == InvitationDeliveryStatus.FAILED -> FirstOwnerOutcome.DELIVERY_FAILED
+            delivered.delivery.status == InvitationDeliveryStatus.UNKNOWN -> FirstOwnerOutcome.DELIVERY_UNKNOWN
+            delivered.delivery.status == InvitationDeliveryStatus.PENDING -> FirstOwnerOutcome.DELIVERY_IN_PROGRESS
+            account.hasUsableLink -> FirstOwnerOutcome.LINK_STILL_VALID
+            else -> FirstOwnerOutcome.LINK_NOT_ACTIVATED
         }
+    }
 
     private fun stopped(
         outcome: FirstOwnerOutcome,

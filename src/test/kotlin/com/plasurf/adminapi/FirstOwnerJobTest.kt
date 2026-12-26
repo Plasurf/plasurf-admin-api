@@ -8,8 +8,12 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 
 // plasurf-docs infrastructure/initial-setup.md "배포와 역할 준비": 비웹 모드로 시작해 한 번 처리하고 종료한다.
+@ExtendWith(OutputCaptureExtension::class)
 class FirstOwnerJobTest {
     private val email = "command-owner@example.com"
 
@@ -22,6 +26,7 @@ class FirstOwnerJobTest {
         val exitCode =
             FakeSmtpServer(FakeSmtpServer.Behavior.ACCEPT_THEN_DISCONNECT).use { smtp ->
                 FirstOwnerJob.run(
+                    emptyList(),
                     settings(
                         "plasurf.mail.sender" to "smtp",
                         "spring.mail.host" to "localhost",
@@ -44,13 +49,33 @@ class FirstOwnerJobTest {
     }
 
     @Test
-    @DisplayName("승인된 이메일이 없거나 형식이 틀리면 1, 모르는 옵션이면 2로 끝난다")
-    fun rejectsInvalidInput() {
+    @DisplayName("승인된 이메일이 없거나 형식이 틀리면 1로 끝난다")
+    fun rejectsInvalidEmail() {
         listOf("", "not-an-email").forEach {
-            assertThat(FirstOwnerJob.run(settings("plasurf.first-owner.email" to it))).`as`(it).isEqualTo(1)
+            assertThat(FirstOwnerJob.run(emptyList(), settings("plasurf.first-owner.email" to it))).`as`(it).isEqualTo(1)
         }
-        assertThat(FirstOwnerJob.run(listOf("--reisue"))).isEqualTo(2)
-        assertThat(FirstOwnerJob.run(listOf("reissue"))).isEqualTo(2)
+    }
+
+    // 승인된 이메일과 비웹 모드는 배포 설정이 정한다. 실행할 때 인자로 바꿀 수 있으면 안 된다.
+    @Test
+    @DisplayName("모르는 명령·옵션과 Spring 설정 인자는 앱을 띄우지 않고 2로 끝나며, 받은 값을 출력하지 않는다")
+    fun rejectsUnknownArguments(output: CapturedOutput) {
+        listOf(
+            listOf("typo@example.com"),
+            listOf(FirstOwnerJob.NAME, "typo@example.com"),
+            listOf(FirstOwnerJob.NAME, "--reisue"),
+            listOf(FirstOwnerJob.NAME, "--plasurf.first-owner.email=typo@example.com"),
+            listOf(FirstOwnerJob.NAME, "--reissue", "--spring.main.web-application-type=reactive"),
+        ).forEach { assertThat(runCommand(it)).`as`(it.toString()).isEqualTo(2) }
+
+        assertThat(output.all).contains("사용법").doesNotContain("typo@example.com", "Starting")
+    }
+
+    @Test
+    @DisplayName("명령이 없으면 웹 서버를 띄우게 한다")
+    fun noCommandMeansWebServer() {
+        assertThat(runCommand(emptyList())).isNull()
+        assertThat(runCommand(listOf("--server.port=8081"))).isNull()
     }
 
     @Test
@@ -58,6 +83,7 @@ class FirstOwnerJobTest {
     fun rejectsInvalidOrigin() {
         assertThatThrownBy {
             FirstOwnerJob.run(
+                emptyList(),
                 settings(
                     "plasurf.security.allowed-origin" to "https://admin.example/",
                     "plasurf.first-owner.email" to "x@example.com",

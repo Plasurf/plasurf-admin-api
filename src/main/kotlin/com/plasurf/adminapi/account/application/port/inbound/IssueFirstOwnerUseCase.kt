@@ -37,6 +37,9 @@ enum class FirstOwnerOutcome {
     /** 초대 메일의 접수를 확인하지 못했다. */
     DELIVERY_UNKNOWN,
 
+    /** 메일은 접수됐지만 링크를 활성화하지 않았고, 쓸 수 있는 다른 링크도 없다. */
+    LINK_NOT_ACTIVATED,
+
     /** 다른 실행이 보낸 메일의 결과를 기다리는 중이라 보내지 않았다. */
     DELIVERY_IN_PROGRESS,
 
