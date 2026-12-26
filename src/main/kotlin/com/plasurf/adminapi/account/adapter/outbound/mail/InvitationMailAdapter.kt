@@ -22,7 +22,7 @@ class InvitationMailAdapter(
     override suspend fun send(
         email: String,
         token: String,
-    ): MailDeliveryStatus = mail.send(buttonMail(email, SUBJECT, BODY, BUTTON, "$adminWebOrigin/invitation#token=$token"))
+    ): MailDeliveryStatus = mail.send(buttonMail(email, SUBJECT, listOf(BODY), BUTTON, "$adminWebOrigin/invitation#token=$token"))
 
     private companion object {
         const val SUBJECT = "[Plasurf 관리자] 관리자 계정 초대"

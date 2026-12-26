@@ -137,7 +137,7 @@ class AdminInvitationApiTest {
             "Plasurf 관리자 계정에 초대되었습니다. 아래 버튼에서 비밀번호를 설정하면 계정이 활성화됩니다. " +
                 "링크는 발송 후 24시간 동안 유효합니다. 예상하지 못한 초대라면 이 메일을 무시해 주세요."
         assertThat(message.subject).isEqualTo("[Plasurf 관리자] 관리자 계정 초대")
-        assertThat(message.text).contains(wording, invitationLink)
+        assertThat(message.text).isEqualTo("$wording\n\n비밀번호 설정: $invitationLink")
         assertThat(message.html).contains(wording, "href=\"$invitationLink\"", ">비밀번호 설정</a>")
         assertThat(OneTimeToken.hashOf(mail.tokenSentTo(email))).isEqualTo(link.tokenHash)
         val roles = runBlocking { fixtures.roleAssignmentsOf(stored.id) }.single()
