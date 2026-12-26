@@ -9,7 +9,6 @@ import com.plasurf.adminapi.place.domain.PlaceInvalidException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.input.web.RequestBodyErrors
 import tools.jackson.databind.JsonNode
-import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -112,20 +111,14 @@ internal class PlaceInput {
             Change(text.ifEmpty { null })
         }
 
-    /**
-     * 주소. 근거: plasurf-docs policies/product-policy.md "주소 정규화"
-     *
-     * 공백은 유니코드 `White_Space`로 판정한다. 일반 텍스트의 공백 기준([InputNormalization.text])과 달리 줄바꿈 없는 공백(U+00A0)을
-     * 포함하고 구분 제어 문자(U+001C~U+001F)는 포함하지 않는다.
-     */
+    /** 비울 수 있는 주소. 정규화한 뒤 비면 비우기다. */
     private fun address(
         node: JsonNode?,
         field: String,
     ): Change<String>? =
         nullable(node) {
             val raw = storable(errors.string(it) ?: return@nullable null, field) ?: return@nullable null
-            val address = Normalizer.normalize(raw, Normalizer.Form.NFC).replace(WHITE_SPACES, " ").trim(' ')
-            Change(address.ifEmpty { null })
+            Change(InputNormalization.address(raw).ifEmpty { null })
         }
 
     /** 영업 상태의 출처. `null`은 비우기지만, 보낸 문자열에는 공백이 아닌 문자가 있어야 한다. */
@@ -225,7 +218,6 @@ internal class PlaceInput {
         const val DESCRIPTION_MAX_LENGTH = 500
         const val LOCATION_DETAIL_MAX_LENGTH = 100
         const val PHOTO_MAX_COUNT = 5
-        val WHITE_SPACES = Regex("\\p{IsWhite_Space}+")
         val VERSION = Regex("^[1-9][0-9]*$")
 
         // 0000년은 ISO 형식이지만 실제 날짜가 아니다.
