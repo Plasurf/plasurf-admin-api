@@ -21,7 +21,6 @@ import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.time.nowInMicros
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
 import java.util.UUID
 
 /**
@@ -48,10 +47,9 @@ class PlaceWriteService(
         val placeId = UUID.randomUUID()
         val place =
             transactions.inTransaction {
-                val now = clock.nowInMicros()
-                val content = editingOf(command.content, now).create(command.content)
+                val content = editingOf(command.content).create(command.content)
                 checkPhotos(command.photos)
-                savePlaces.insert(placeId, content, now)
+                savePlaces.insert(placeId, content, clock.nowInMicros())
                 savedDetailOf(placeId)
             }
         return photoUrls.sign(place)
@@ -66,25 +64,21 @@ class PlaceWriteService(
                 // CONTRACT-GAP(#99): 사진 URL을 서명할 수 없어 사진이 있는 장소는 응답을 만들지 못한다. 저장한 뒤 실패하면 관리자는 바뀌지
                 // 않은 줄 알고 옛 버전으로 다시 보내므로, 저장하기 전에 실패한다.
                 check(!locked.hasPhotos) { "사진이 연결된 장소의 수정을 아직 지원하지 않는다: ${command.placeId}" }
-                // 잠금을 기다린 시간이 지난 뒤의 시각을 쓴다. 그래야 수정 시각이 먼저 커밋한 수정보다 앞서지 않는다.
-                val now = clock.nowInMicros()
-                val updated = editingOf(command.changes, now).update(locked.content, command.changes)
+                val updated = editingOf(command.changes).update(locked.content, command.changes)
                 command.photos?.let(::checkPhotos)
-                if (updated != locked.content) savePlaces.update(command.placeId, locked.content, updated, now)
+                // 잠금을 얻은 뒤의 시각을 쓴다. 그래야 수정 시각이 먼저 커밋한 수정보다 앞서지 않는다.
+                if (updated != locked.content) savePlaces.update(command.placeId, locked.content, updated, clock.nowInMicros())
                 savedDetailOf(command.placeId)
             }
         return photoUrls.sign(place)
     }
 
-    private suspend fun editingOf(
-        changes: PlaceChanges,
-        now: Instant,
-    ): PlaceEditing =
+    private suspend fun editingOf(changes: PlaceChanges): PlaceEditing =
         PlaceEditing(
             activeCategoryCodes =
                 savePlaces.lockActiveCategories(changes.categoryCodes.orEmpty() + setOfNotNull(changes.primaryCategoryCode)),
             activeLabelCodes = savePlaces.lockActiveLabels(changes.labelCodes.orEmpty()),
-            now = now,
+            now = clock.instant(),
         )
 
     /** 사진 업로드 API가 아직 없어 쓸 수 있는 업로드도, 장소에 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */

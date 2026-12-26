@@ -2,6 +2,8 @@ package com.plasurf.adminapi.place.domain
 
 import com.plasurf.adminapi.shared.error.FieldError
 import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * 요청한 값을 현재 장소에 적용한 결과를 정한다. 근거: plasurf-docs design/api/admin.md "장소 등록·수정 입력과 응답",
@@ -12,7 +14,7 @@ import java.time.Instant
  *
  * @param activeCategoryCodes 요청한 카테고리 중 지금 활성인 코드
  * @param activeLabelCodes 요청한 레이블 중 지금 활성인 코드
- * @param now 확인 시각이 미래인지 판정하는 현재 시각
+ * @param now 확인 시각이 미래인지 판정하는 현재 시각. 자르지 않은 값이다
  */
 class PlaceEditing(
     private val activeCategoryCodes: Set<String>,
@@ -57,12 +59,7 @@ class PlaceEditing(
         checkCategories(current, categoryCodes, primaryCategoryCode)
         if (!activeLabelCodes.containsAll(labelCodes - current?.labelCodes.orEmpty())) invalid("labelCodes", "UNSUPPORTED_VALUE")
         val status = statusOf(current, changes)
-        val openedOn = changes.openedOn.orCurrent(current?.openedOn)
-        val openingSource = changes.openingSource.orCurrent(current?.openingSource)
-        if (changes.openedOn != null || changes.openingSource != null) {
-            if (openedOn == null && openingSource != null) invalid("openedOn", "REQUIRED")
-            if (openedOn != null && openingSource == null) invalid("openingSource", "REQUIRED")
-        }
+        val opening = openingOf(current, changes)
         if (errors.isNotEmpty()) throw PlaceInvalidException(errors.toList())
         return PlaceContent(
             name = name,
@@ -74,8 +71,8 @@ class PlaceEditing(
             businessStatus = status.status,
             businessStatusSource = status.source,
             businessStatusVerifiedAt = status.verifiedAt,
-            openedOn = openedOn,
-            openingSource = openingSource,
+            openedOn = opening.openedOn,
+            openingSource = opening.source,
             categoryCodes = categoryCodes,
             primaryCategoryCode = primaryCategoryCode,
             labelCodes = labelCodes,
@@ -115,7 +112,29 @@ class PlaceEditing(
             verifiedAt == null -> invalid("businessStatusVerifiedAt", "REQUIRED")
             verifiedAt > now -> invalid("businessStatusVerifiedAt", "UNSUPPORTED_VALUE")
         }
-        return StatusInfo(status, source, verifiedAt)
+        // DB 정밀도인 마이크로초로 자른다. 자르지 않으면 DB가 반올림해 미래 시각이 될 수 있다. 비교는 자르기 전 값으로 했다.
+        return StatusInfo(status, source, verifiedAt?.truncatedTo(ChronoUnit.MICROS))
+    }
+
+    /**
+     * 개업일과 출처. 바꾸거나 비우려면 이 요청에 둘 다 있어야 한다. 한쪽을 저장된 값으로 채우면 옛 날짜의 출처가 새 날짜의 근거로 남는다.
+     * 저장된 값이 없으면 한쪽만 `null`로 보내도 바꾸는 것이 없으므로 받는다.
+     */
+    private fun openingOf(
+        current: PlaceContent?,
+        changes: PlaceChanges,
+    ): Opening {
+        val openedOn = changes.openedOn
+        val source = changes.openingSource
+        val stored = Opening(current?.openedOn, current?.openingSource)
+        if (openedOn == null && source == null) return stored
+        val clearing = openedOn?.value == null && source?.value == null
+        val needsBoth = !clearing || stored.openedOn != null || stored.source != null
+        if (needsBoth) {
+            if (openedOn == null || (openedOn.value == null && !clearing)) invalid("openedOn", "REQUIRED")
+            if (source == null || (source.value == null && !clearing)) invalid("openingSource", "REQUIRED")
+        }
+        return Opening(openedOn?.value, source?.value)
     }
 
     /** 상태가 그대로이고 확인 정보도 건드리지 않는가. 이미 비어 있는 확인 정보에 `null`을 다시 보낸 것도 그대로 둔 것으로 본다. */
@@ -141,5 +160,10 @@ class PlaceEditing(
         val status: BusinessStatus,
         val source: String?,
         val verifiedAt: Instant?,
+    )
+
+    private class Opening(
+        val openedOn: LocalDate?,
+        val source: String?,
     )
 }

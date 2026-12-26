@@ -86,16 +86,41 @@ class PlaceEditingTest {
     }
 
     @Test
-    @DisplayName("개업일과 출처는 저장된 값과 합쳐 둘 다 있거나 둘 다 비어야 한다")
+    @DisplayName("확인 시각은 자르기 전 값으로 현재 시각과 비교하고, 저장할 값만 마이크로초로 자른다")
+    fun comparesVerificationBeforeTruncation() {
+        val precise = PlaceEditing(setOf("cafe"), emptySet(), now.plusNanos(500))
+        val changes = PlaceChanges(businessStatusSource = Change("전화"))
+        assertThat(updateErrors(open, changes.copy(businessStatusVerifiedAt = Change(now.plusNanos(501))), precise))
+            .containsExactly("businessStatusVerifiedAt:UNSUPPORTED_VALUE")
+
+        val same = PlaceEditing(setOf("cafe"), emptySet(), now.plusNanos(500))
+        val updated = same.update(open, changes.copy(businessStatusVerifiedAt = Change(now.plusNanos(500))))
+        assertThat(updated.businessStatusVerifiedAt).isEqualTo(now)
+    }
+
+    @Test
+    @DisplayName("개업일과 출처는 저장된 값으로 채우지 않고, 바꾸거나 비울 때 둘 다 보내야 한다")
     fun pairsOpening() {
         val date = Change(LocalDate.of(2020, 1, 2))
+        val source = Change("간판")
         assertThat(updateErrors(open, PlaceChanges(openedOn = date))).containsExactly("openingSource:REQUIRED")
-        assertThat(updateErrors(open, PlaceChanges(openingSource = Change("간판")))).containsExactly("openedOn:REQUIRED")
+        assertThat(updateErrors(open, PlaceChanges(openingSource = source))).containsExactly("openedOn:REQUIRED")
+        assertThat(errorsOf { editing().create(creation.copy(openedOn = date, openingSource = Change(null))) })
+            .containsExactly("openingSource:REQUIRED")
 
-        val opened = editing().update(open, PlaceChanges(openedOn = date, openingSource = Change("간판")))
-        assertThat(editing().update(opened, PlaceChanges(openedOn = Change(LocalDate.of(2021, 1, 2)))).openingSource).isEqualTo("간판")
-        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change(null)))).containsExactly("openingSource:REQUIRED")
+        val opened = editing().update(open, PlaceChanges(openedOn = date, openingSource = source))
+        assertThat(opened.openedOn).isEqualTo(LocalDate.of(2020, 1, 2))
+        assertThat(opened.openingSource).isEqualTo("간판")
+        assertThat(editing().update(opened, PlaceChanges())).isEqualTo(opened)
+        assertThat(
+            updateErrors(opened, PlaceChanges(openedOn = Change(LocalDate.of(2021, 1, 2)))),
+        ).containsExactly("openingSource:REQUIRED")
+        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change("전화")))).containsExactly("openedOn:REQUIRED")
+        assertThat(updateErrors(opened, PlaceChanges(openingSource = Change(null)))).containsExactly("openedOn:REQUIRED")
+        assertThat(updateErrors(opened, PlaceChanges(openedOn = date, openingSource = Change(null))))
+            .containsExactly("openingSource:REQUIRED")
         assertThat(editing().update(opened, PlaceChanges(openedOn = Change(null), openingSource = Change(null)))).isEqualTo(open)
+        assertThat(editing().update(open, PlaceChanges(openedOn = Change(null)))).isEqualTo(open)
     }
 
     @Test

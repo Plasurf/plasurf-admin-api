@@ -13,7 +13,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
-import java.time.temporal.ChronoUnit
 
 /**
  * 장소 등록·수정 본문의 해석과 필드별 검사. 근거: plasurf-docs design/api/admin.md "장소 등록·수정 입력과 응답",
@@ -175,13 +174,13 @@ internal class PlaceInput {
         }
     }
 
-    /** DB가 마이크로초로 반올림해 저장하지 않도록 자른다. */
+    /** 자르지 않은 원래 시각. 미래인지 비교한 뒤 저장할 때 `PlaceEditing`이 자른다. */
     private fun instant(
         node: JsonNode,
         field: String,
     ): Change<Instant>? {
         val raw = errors.string(node) ?: return null
-        val value = parsed { OffsetDateTime.parse(raw).toInstant().truncatedTo(ChronoUnit.MICROS) }
+        val value = parsed { OffsetDateTime.parse(raw).toInstant() }
         return if (value != null && value >= MIN_INSTANT) Change(value) else errors.invalid(field, "INVALID_FORMAT")
     }
 
