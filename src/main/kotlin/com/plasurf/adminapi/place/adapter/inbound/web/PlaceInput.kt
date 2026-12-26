@@ -19,7 +19,7 @@ import java.time.format.DateTimeParseException
  * policies/product-policy.md "공통 입력 기준", "주소 정규화"
  *
  * 형식 오류는 `VALIDATION_FAILED`, 값 오류는 `PLACE_INVALID`다. 여러 필드나 현재 값을 함께 보는 규칙은 `PlaceEditing`이 한다.
- * CONTRACT-GAP(#101): 저장할 수 없는 문자와 소개 길이 밖의 필드별 코드가 계약에 없어 공통 필드 코드에서 골랐다.
+ * CONTRACT-GAP(#101): 분류 코드의 중복과 허용하지 않는 영업 상태의 오류 코드가 계약에 없어 공통 필드 코드에서 골랐다.
  */
 internal class PlaceInput {
     private val errors = RequestBodyErrors(::PlaceInvalidException)
@@ -43,8 +43,8 @@ internal class PlaceInput {
             position = required(request.position, creating, ::position),
             businessStatus = request.businessStatus?.let(::businessStatus),
             businessStatusSource = businessStatusSource(request.businessStatusSource),
-            businessStatusVerifiedAt = nullable(request.businessStatusVerifiedAt) { instant(it, "businessStatusVerifiedAt") },
-            openedOn = nullable(request.openedOn) { date(it, "openedOn") },
+            businessStatusVerifiedAt = nullable(request.businessStatusVerifiedAt, ::instant),
+            openedOn = nullable(request.openedOn, ::date),
             openingSource = text(request.openingSource, "openingSource"),
             categoryCodes = required(request.categoryCodes, creating) { categoryCodes(it) },
             primaryCategoryCode = required(request.primaryCategoryCode, creating, ::primaryCategoryCode),
@@ -60,7 +60,7 @@ internal class PlaceInput {
         if (!node.isArray) return errors.malformed()
         val photos = node.toList().map { photo(it, creating) ?: return null }
         return when {
-            photos.size > PHOTO_MAX_COUNT -> errors.invalid("photos", "TOO_LONG")
+            photos.size > PHOTO_MAX_COUNT -> errors.invalid("photos", "TOO_MANY")
             photos.toSet().size != photos.size -> errors.invalid("photos", "DUPLICATE")
             else -> photos
         }
@@ -143,7 +143,7 @@ internal class PlaceInput {
         // -0.0을 0.0으로 맞춘다. 두 값은 같은 위치인데 비교에서는 달라 버전이 올라간다.
         val position = GeoPosition(latitude.doubleValue() + 0.0, longitude.doubleValue() + 0.0)
         val inRange = position.latitude in -90.0..90.0 && position.longitude in -180.0..180.0
-        return if (inRange) position else errors.invalid("position", "UNSUPPORTED_VALUE")
+        return if (inRange) position else errors.invalid("position", "OUT_OF_RANGE")
     }
 
     private fun businessStatus(node: JsonNode): BusinessStatus? {
@@ -158,7 +158,7 @@ internal class PlaceInput {
 
     private fun primaryCategoryCode(node: JsonNode): String? {
         val code = errors.string(node) ?: return null
-        return if (CLASSIFICATION_CODE.matches(code)) code else errors.invalid("primaryCategoryCode", "INVALID_FORMAT")
+        return if (CLASSIFICATION_CODE.matches(code)) code else errors.invalid("primaryCategoryCode", "UNSUPPORTED_VALUE")
     }
 
     private fun codes(
@@ -168,29 +168,23 @@ internal class PlaceInput {
         if (!node.isArray) return errors.malformed()
         val codes = node.toList().map { errors.string(it) ?: return null }
         return when {
-            !codes.all(CLASSIFICATION_CODE::matches) -> errors.invalid(field, "INVALID_FORMAT")
+            !codes.all(CLASSIFICATION_CODE::matches) -> errors.invalid(field, "UNSUPPORTED_VALUE")
             codes.toSet().size != codes.size -> errors.invalid(field, "DUPLICATE")
             else -> codes.toSet()
         }
     }
 
     /** 자르지 않은 원래 시각. 미래인지 비교한 뒤 저장할 때 `PlaceEditing`이 자른다. */
-    private fun instant(
-        node: JsonNode,
-        field: String,
-    ): Change<Instant>? {
+    private fun instant(node: JsonNode): Change<Instant>? {
         val raw = errors.string(node) ?: return null
         val value = parsed { OffsetDateTime.parse(raw).toInstant() }
-        return if (value != null && value >= MIN_INSTANT) Change(value) else errors.invalid(field, "INVALID_FORMAT")
+        return if (value != null && value >= MIN_INSTANT) Change(value) else errors.malformed()
     }
 
-    private fun date(
-        node: JsonNode,
-        field: String,
-    ): Change<LocalDate>? {
+    private fun date(node: JsonNode): Change<LocalDate>? {
         val raw = errors.string(node) ?: return null
         val value = if (DATE.matches(raw)) parsed { LocalDate.parse(raw) } else null
-        return value?.let { Change(it) } ?: errors.invalid(field, "INVALID_FORMAT")
+        return value?.let { Change(it) } ?: errors.malformed()
     }
 
     private fun <T> parsed(parse: () -> T): T? =

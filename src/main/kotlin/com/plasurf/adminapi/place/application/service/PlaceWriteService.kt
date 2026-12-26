@@ -84,7 +84,7 @@ class PlaceWriteService(
     /** 사진 업로드 API가 아직 없어 쓸 수 있는 업로드도, 장소에 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */
     private fun checkPhotos(photos: List<PlacePhotoInput>) {
         if (photos.any { it is PlacePhotoInput.Existing }) {
-            throw PlaceInvalidException(listOf(FieldError("photos", "UNSUPPORTED_VALUE")))
+            throw PlaceInvalidException(listOf(FieldError("photos", "UNKNOWN_PHOTO")))
         }
         if (photos.isNotEmpty()) throw PlacePhotoUploadUnavailableException()
     }
