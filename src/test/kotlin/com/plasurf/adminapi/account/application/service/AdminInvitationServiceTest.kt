@@ -20,8 +20,13 @@ import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -32,7 +37,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
-import kotlin.time.measureTimedValue
 
 // 세션 확인 뒤 행위자 역할이 바뀐 경우처럼 실제 DB로 재현하기 어려운 순서를 가짜 포트로 확인한다.
 class AdminInvitationServiceTest {
@@ -257,27 +261,28 @@ class AdminInvitationServiceTest {
         assertThat(writes).doesNotContain("activate")
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @DisplayName("커밋이 늦은 만큼 접수를 덜 기다리고, 남은 시간 안에 응답이 없으면 UNKNOWN이다")
-    fun waitsOnlyForRemainingTime() {
-        commitTakes = Duration.ofMillis(4_700)
-        // 남은 시간은 0.3초다. 발송기는 5초 뒤에 접수로 답한다.
-        val release = CompletableDeferred<Unit>().also { releaseMail = it }
-        Thread.ofVirtual().start {
-            Thread.sleep(5_000)
-            release.complete(Unit)
+    fun waitsOnlyForRemainingTime() =
+        runTest {
+            // 남은 시간은 0.3초다. 발송기는 끝내 답하지 않는다.
+            commitTakes = Duration.ofMillis(4_700)
+            releaseMail = CompletableDeferred()
+
+            val delivery = async { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+            advanceTimeBy(299)
+            runCurrent()
+            assertThat(mailSent).hasSize(1)
+            assertThat(delivery.isCompleted).isFalse()
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertThat(delivery.isCompleted).isTrue()
+            assertThat(delivery.await().status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
+            assertThat(writes).doesNotContain("activate")
         }
-
-        val (delivery, took) =
-            measureTimedValue {
-                runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
-            }
-
-        assertThat(mailSent).hasSize(1)
-        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
-        assertThat(writes).doesNotContain("activate")
-        assertThat(took.inWholeMilliseconds).isBetween(250, 3_000)
-    }
 
     @Test
     @DisplayName("접수 응답을 5초 안에 받았으면 반영할 때 잠금을 오래 기다려도 접수로 기록하고 링크를 활성화한다")
