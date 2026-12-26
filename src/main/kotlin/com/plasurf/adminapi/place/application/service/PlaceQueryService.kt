@@ -43,8 +43,7 @@ class PlaceQueryService(
     override suspend fun get(query: GetPlaceQuery): PlaceDetailResult {
         query.actor.requirePermission(AdminPermission.OPERATE)
         val place = transactions.inTransaction { places.detailOf(query.placeId) } ?: throw PlaceNotFoundException()
-        val urls = urlsOf(place.photos.map { it.storageKey })
-        return PlaceDetailResult(place, place.photos.associate { it.id to urls.getValue(it.storageKey) })
+        return photoUrls.sign(place)
     }
 
     private suspend fun urlsOf(storageKeys: Collection<String>): Map<String, String> =

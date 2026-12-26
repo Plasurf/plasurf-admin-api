@@ -46,7 +46,7 @@ class PlaceQueryController(
             PlaceFilter(
                 text = searchTextOf(q),
                 businessStatus = businessStatus?.let { PlaceApiValues.businessStatusOf(it) ?: throw ValidationFailedException() },
-                primaryCategoryCode = primaryCategoryCode?.also { if (!CATEGORY_CODE.matches(it)) throw ValidationFailedException() },
+                primaryCategoryCode = primaryCategoryCode?.also { if (!CLASSIFICATION_CODE.matches(it)) throw ValidationFailedException() },
             )
         val pageLimit = PageLimit.parse(limit)
         val conditions =
@@ -76,8 +76,5 @@ class PlaceQueryController(
 
     private companion object {
         const val PLACES_ROUTE = "places"
-
-        // plasurf-docs design/api/admin.md "분류 코드 형식과 오류"
-        val CATEGORY_CODE = Regex("^[a-z][a-z0-9_]{1,31}$")
     }
 }
