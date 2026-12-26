@@ -18,9 +18,10 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 메일 발송(운영 Resend, 로컬 SMTP·Mailpit, 발송 대기 제한)
 - 초대·재설정 링크 사전 확인과 초대 수락(`POST /auth/link-validations`, `POST /auth/invitation-acceptances`, 관리자 비밀번호 15~128자·흔한 비밀번호 차단)
 - 비밀번호 재설정 요청과 재설정(`POST /auth/password-reset-requests`, `POST /auth/password-resets`, 60분 요청 한도, 재설정 뒤 모든 세션 폐기와 이메일 단위 로그인 제한 초기화)
+- 장소 검색과 상세 조회(`GET /places`, `GET /places/{placeId}`)
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-증빙 사진 열람(서명 URL), 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
+증빙 사진 열람(서명 URL), 장소 등록·수정과 장소 사진, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
 
 ## 로컬 실행
 

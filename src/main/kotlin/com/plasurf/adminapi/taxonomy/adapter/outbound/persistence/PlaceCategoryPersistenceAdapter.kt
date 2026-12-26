@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.taxonomy.adapter.outbound.persistence
 
+import com.plasurf.adminapi.shared.persistence.exposed.CodePointOrder
 import com.plasurf.adminapi.shared.time.toUtcOffset
 import com.plasurf.adminapi.taxonomy.application.port.inbound.PlaceCategoryPosition
 import com.plasurf.adminapi.taxonomy.application.port.outbound.PlaceCategoriesPort

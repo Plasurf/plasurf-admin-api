@@ -160,7 +160,7 @@ class TaxonomyFixtures {
         val updatedAt: Instant,
     )
 
-    // 픽스처가 직접 쓰는 테이블. 운영 정의(taxonomy 어댑터)는 internal이고 places는 아직 운영 정의가 없다.
+    // 픽스처가 직접 쓰는 테이블. 운영 정의(taxonomy·place 어댑터)는 internal이라 쓰지 못한다.
     private object CategoriesTable : Table("place_categories") {
         val id = javaUUID("id")
         val code = text("code")
