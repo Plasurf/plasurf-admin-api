@@ -50,7 +50,7 @@ class PlaceWriteService(
             transactions.inTransaction {
                 val now = clock.nowInMicros()
                 val content = editingOf(command.content, now).create(command.content)
-                checkPhotos(command.photos, connected = emptyList())
+                checkPhotos(command.photos)
                 savePlaces.insert(placeId, content, now)
                 savedDetailOf(placeId)
             }
@@ -63,10 +63,13 @@ class PlaceWriteService(
             transactions.inTransaction {
                 val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
                 if (locked.version.toString() != command.expectedVersion) throw PlaceVersionConflictException()
+                // CONTRACT-GAP(#99): 사진 URL을 서명할 수 없어 사진이 있는 장소는 응답을 만들지 못한다. 저장한 뒤 실패하면 관리자는 바뀌지
+                // 않은 줄 알고 옛 버전으로 다시 보내므로, 저장하기 전에 실패한다.
+                check(!locked.hasPhotos) { "사진이 연결된 장소의 수정을 아직 지원하지 않는다: ${command.placeId}" }
                 // 잠금을 기다린 시간이 지난 뒤의 시각을 쓴다. 그래야 수정 시각이 먼저 커밋한 수정보다 앞서지 않는다.
                 val now = clock.nowInMicros()
                 val updated = editingOf(command.changes, now).update(locked.content, command.changes)
-                command.photos?.let { checkPhotos(it, locked.photoIds) }
+                command.photos?.let(::checkPhotos)
                 if (updated != locked.content) savePlaces.update(command.placeId, locked.content, updated, now)
                 savedDetailOf(command.placeId)
             }
@@ -84,18 +87,12 @@ class PlaceWriteService(
             now = now,
         )
 
-    /**
-     * 사진 업로드 API가 아직 없어 쓸 수 있는 업로드가 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다.
-     * CONTRACT-GAP(#99): 사진이 연결된 장소의 순서 변경과 제거는 파일 삭제 작업이 필요해 사진 업로드와 함께 구현한다.
-     */
-    private fun checkPhotos(
-        photos: List<PlacePhotoInput>,
-        connected: List<UUID>,
-    ) {
-        val existing = photos.filterIsInstance<PlacePhotoInput.Existing>().map { it.photoId }
-        if (!connected.containsAll(existing)) throw PlaceInvalidException(listOf(FieldError("photos", "UNSUPPORTED_VALUE")))
-        if (existing.size != photos.size) throw PlacePhotoUploadUnavailableException()
-        check(existing == connected) { "장소 사진의 순서 변경과 제거를 아직 지원하지 않는다" }
+    /** 사진 업로드 API가 아직 없어 쓸 수 있는 업로드도, 장소에 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */
+    private fun checkPhotos(photos: List<PlacePhotoInput>) {
+        if (photos.any { it is PlacePhotoInput.Existing }) {
+            throw PlaceInvalidException(listOf(FieldError("photos", "UNSUPPORTED_VALUE")))
+        }
+        if (photos.isNotEmpty()) throw PlacePhotoUploadUnavailableException()
     }
 
     private suspend fun savedDetailOf(placeId: UUID) = checkNotNull(loadPlaces.detailOf(placeId)) { "저장한 장소 $placeId 를 읽지 못함" }

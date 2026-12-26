@@ -372,6 +372,36 @@ class PlaceWriteApiTest {
     }
 
     @Test
+    @DisplayName("사진이 연결된 장소는 응답을 만들 수 없는 동안 저장하지 않고 실패해, 값과 버전이 그대로다")
+    fun failsBeforeSavingPlaceWithPhotos() {
+        val name = uniqueCode()
+        val id =
+            runBlocking { places.create(NewPlace(name)).also { places.addPhoto(it, 1, "$name/1") } }.toString()
+
+        patchError(500, "INTERNAL_ERROR", id, "1", """"name":"새 이름"""")
+
+        val stored =
+            runBlocking {
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    exec("SELECT name || ',' || edit_version FROM places WHERE id = '$id'", explicitStatementType = StatementType.SELECT) {
+                        it.get(0, String::class.java)!!
+                    }!!.single()
+                }
+            }
+        assertThat(stored).isEqualTo("$name,1")
+    }
+
+    @Test
+    @DisplayName("주소의 줄바꿈 없는 공백도 일반 공백 한 칸으로 줄이고, 그것뿐이면 비운다")
+    fun normalizesNoBreakSpaces() {
+        category(category)
+        val created = create("""{${required()},"roadAddress":"\u00a0서울\u00a0 중구\u00a0","lotAddress":" \u00a0 "}""")
+
+        assertThat(created["place"]["roadAddress"].asString()).isEqualTo("서울 중구")
+        assertThat(created["place"]["lotAddress"].isNull).isTrue()
+    }
+
+    @Test
     @DisplayName("SUPERADMIN이 아니면 장소가 있는지와 관계없이 403, 허용하지 않은 출처도 403, 없는 장소는 404다")
     fun checksAccess() {
         category(category)

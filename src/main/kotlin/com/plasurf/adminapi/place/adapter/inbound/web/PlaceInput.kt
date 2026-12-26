@@ -108,23 +108,27 @@ internal class PlaceInput {
             Change(text.ifEmpty { null })
         }
 
-    /** 주소. NFC, 앞뒤 공백 제거에 더해 내부의 연속 공백을 일반 공백 한 칸으로 줄인다. */
+    /**
+     * 주소. NFC, 앞뒤 공백 제거에 더해 내부의 연속 공백을 일반 공백 한 칸으로 줄인다.
+     *
+     * CONTRACT-GAP(#101): 어떤 문자가 공백인지 계약에 없다. 웹에서 복사한 주소에 섞이는 줄바꿈 없는 공백(U+00A0)도 공백으로 본다.
+     * 그대로 두면 화면에서는 같아 보이는데 일반 공백으로 검색해 찾지 못한다.
+     */
     private fun address(
         node: JsonNode?,
         field: String,
-    ): Change<String>? = text(node, field)?.let { Change(it.value?.let(::collapseWhitespace)) }
+    ): Change<String>? = text(node, field)?.let { Change(it.value?.let(::collapseWhitespace)?.ifEmpty { null }) }
 
-    // 공백 판정을 앞뒤 공백 제거(InputNormalization)와 같게 한다. 정규식 \s는 전각 공백(U+3000) 같은 문자를 빠뜨린다.
     private fun collapseWhitespace(value: String): String =
         buildString {
             value.forEach { char ->
-                if (!Character.isWhitespace(char)) {
+                if (!Character.isWhitespace(char) && !Character.isSpaceChar(char)) {
                     append(char)
                 } else if (!endsWith(' ')) {
                     append(' ')
                 }
             }
-        }
+        }.trim(' ')
 
     /** 영업 상태의 출처. `null`은 비우기지만, 보낸 문자열에는 공백이 아닌 문자가 있어야 한다. */
     private fun businessStatusSource(node: JsonNode?): Change<String>? {

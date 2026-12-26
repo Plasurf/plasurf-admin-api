@@ -34,9 +34,8 @@ interface SavePlacesPort {
     )
 }
 
-/** @property photoIds 연결된 사진을 표시 순서대로 */
 data class LockedPlace(
     val content: PlaceContent,
     val version: Long,
-    val photoIds: List<UUID>,
+    val hasPhotos: Boolean,
 )
