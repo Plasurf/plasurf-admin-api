@@ -1,12 +1,15 @@
 package com.plasurf.adminapi.account.application.service
 
+import com.plasurf.adminapi.account.application.port.inbound.FirstOwnerOutcome
 import com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountUseCase
 import com.plasurf.adminapi.account.application.port.inbound.InviteAdminCommand
+import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerCommand
 import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitationCommand
 import com.plasurf.adminapi.account.application.port.outbound.AdminInvitationsPort
 import com.plasurf.adminapi.account.application.port.outbound.ChangeAdminRolesPort
 import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.account.application.port.outbound.InvitationTarget
+import com.plasurf.adminapi.account.application.port.outbound.LoadFirstOwnerStatePort
 import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.InvitationAttempt
 import com.plasurf.adminapi.account.domain.InvitationDelivery
@@ -83,7 +86,10 @@ class AdminInvitationServiceTest {
                 email: String,
                 passwordHash: String,
                 at: Instant,
-            ) = true.also { writes += "account" }
+            ) = true.also {
+                writes += "account"
+                now = now.plus(createTakes)
+            }
 
             override suspend fun targetOf(adminId: UUID) =
                 InvitationTarget("target@example.com", AdminAccountStatus.INVITED).takeIf { adminId == targetId }
@@ -130,6 +136,7 @@ class AdminInvitationServiceTest {
     private var mailTakes = Duration.ZERO
     private var lockWait = Duration.ZERO
     private var commitTakes = Duration.ZERO
+    private var createTakes = Duration.ZERO
 
     private val clock =
         object : Clock() {
@@ -183,6 +190,37 @@ class AdminInvitationServiceTest {
                 object : GetAdminAccountUseCase {
                     override suspend fun get(query: com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountQuery) =
                         error("호출되면 안 된다")
+                },
+            transactions = transactions,
+            clock = clock,
+        )
+
+    /** 아직 OWNER도 계정도 없는 상태의 최초 OWNER 발급. */
+    private fun firstOwnerService() =
+        FirstOwnerIssuanceService(
+            states =
+                object : LoadFirstOwnerStatePort {
+                    override suspend fun lockIssuance() = Unit
+
+                    override suspend fun activeOwnerId(): UUID? = null
+
+                    override suspend fun accountIdOf(email: String): UUID? = null
+
+                    override suspend fun hasUsableInvitation(
+                        adminId: UUID,
+                        now: Instant,
+                    ) = false
+                },
+            invitations = invitationsPort,
+            roles = rolesPort(emptySet()),
+            sender = InvitationSender(invitationsPort, rolesPort(emptySet()), mailPort, transactions, clock),
+            passwords =
+                object : HashPasswordUseCase {
+                    override suspend fun hash(password: String) = "hash"
+                },
+            audit =
+                object : RecordAuditEventUseCase {
+                    override suspend fun record(command: RecordAuditEventCommand) = UUID.randomUUID().also { writes += "audit" }
                 },
             transactions = transactions,
             clock = clock,
@@ -247,6 +285,33 @@ class AdminInvitationServiceTest {
 
         assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
         assertThat(writes).doesNotContain("activate")
+    }
+
+    // 같은 이메일의 동시 초대를 기다리는 등으로 계정 저장이 늦어도, 접수 시한은 그 뒤에 저장한 시도부터 센다(PR #96 리뷰).
+    @Test
+    @DisplayName("초대에서 계정 저장이 5초 넘게 걸려도 메일을 보내고 접수로 기록한다")
+    fun slowAccountCreationDoesNotCountTowardDeadline() {
+        createTakes = Duration.ofSeconds(6)
+        val service = service(setOf(AdminRole.SUPERADMIN))
+
+        // 응답용 계정 조회는 이 테스트의 가짜 포트가 막는다. 발송 결과는 그 전에 기록한다.
+        runCatching { runBlocking { service.invite(InviteAdminCommand(actor, "new@example.com", setOf(AdminRole.SUPERADMIN))) } }
+
+        assertThat(mailSent).containsExactly("new@example.com")
+        assertThat(recorded).containsExactly(InvitationDeliveryStatus.ACCEPTED)
+        assertThat(writes).contains("activate")
+    }
+
+    @Test
+    @DisplayName("최초 OWNER 신규 발급에서 계정 저장이 5초 넘게 걸려도 메일을 보내고 접수로 기록한다")
+    fun slowFirstOwnerCreationDoesNotCountTowardDeadline() {
+        createTakes = Duration.ofSeconds(6)
+
+        val result = runBlocking { firstOwnerService().issue(IssueFirstOwnerCommand("owner@example.com", reissue = false)) }
+
+        assertThat(result.outcome).isEqualTo(FirstOwnerOutcome.INVITATION_SENT)
+        assertThat(mailSent).containsExactly("owner@example.com")
+        assertThat(recorded).containsExactly(InvitationDeliveryStatus.ACCEPTED)
     }
 
     @Test

@@ -64,8 +64,10 @@ class FirstOwnerIssuanceService(
                         // 일반 초대가 그 사이 같은 이메일의 계정을 만들었으면 아무것도 쓰지 않고 중단한다.
                         if (invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) {
                             grantOwner(adminId, now)
-                            invitations.startAttempt(adminId, attemptId, token.hash, issuedBy = null, now)
-                            Prepared.Send(adminId, now)
+                            // 접수 시한은 시도 저장부터 센다. 위의 저장이 걸린 시간을 넣지 않게 시각을 새로 읽는다.
+                            val startedAt = clock.nowInMicros()
+                            invitations.startAttempt(adminId, attemptId, token.hash, issuedBy = null, startedAt)
+                            Prepared.Send(adminId, startedAt)
                         } else {
                             stopped(FirstOwnerOutcome.EMAIL_IN_USE)
                         }

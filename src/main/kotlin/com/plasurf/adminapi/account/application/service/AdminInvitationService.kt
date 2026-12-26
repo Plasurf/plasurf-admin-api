@@ -87,7 +87,9 @@ class AdminInvitationService(
                 val now = clock.nowInMicros()
                 if (!invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) throw AdminEmailInUseException()
                 command.roles.forEach { roles.grant(adminId, it, actorId, now) }
-                invitations.startAttempt(adminId, attemptId, token.hash, actorId, now)
+                // 접수 시한은 시도 저장부터 센다. 위의 저장이 걸린 시간을 넣지 않게 시각을 새로 읽는다.
+                val startedAt = clock.nowInMicros()
+                invitations.startAttempt(adminId, attemptId, token.hash, actorId, startedAt)
                 audit.record(
                     RecordAuditEventCommand(
                         occurredAt = now,
@@ -96,7 +98,7 @@ class AdminInvitationService(
                         details = AuditDetails.AdminInvited(command.roles),
                     ),
                 )
-                now
+                startedAt
             }
         sender.deliver(adminId, command.email, attemptId, token, startedAt, actorId)
         // 결과 반영은 취소와 관계없이 끝냈다. 취소된 요청이면 응답용 요약은 읽지 않는다.
