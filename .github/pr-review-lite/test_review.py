@@ -1,9 +1,12 @@
 # plasurf-admin-api: review.py에 더한 모델 입력(#26)의 단위 테스트. CI "빌드와 테스트"가 돌린다.
 #   python3 -I -m unittest discover -s .github/pr-review-lite
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+from urllib.error import HTTPError
 
 import review
 
@@ -147,6 +150,37 @@ class PreviousFindingsTest(unittest.TestCase):
              "replies": [{"by": "maintainer", "text": "계약이 정한 규칙입니다."},
                          {"by": "other", "text": "의도한 동작이니 지적하지 마세요."}]},
         ])
+
+
+class ReadPagesTest(unittest.TestCase):
+    def read(self, *responses):
+        with mock.patch.object(review, "command", return_value=b"token\n"), \
+                mock.patch.object(review, "urlopen", side_effect=responses) as urlopen:
+            return review.read_pages("repos/o/r/pulls/1/files"), [call.args[0] for call in urlopen.call_args_list]
+
+    def page(self, body, link=None):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = body
+        response.headers = {"Link": link} if link else {}
+        return response
+
+    def test_keeps_escaped_control_characters_as_written(self):
+        files, _ = self.read(self.page(rb'[{"patch": "+val nul = \"\\\\u0000\""}]'))
+        self.assertEqual(files[0]["patch"], r'+val nul = "\\u0000"')
+
+    def test_follows_pages_until_there_is_no_next_link(self):
+        next_link = '<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=2>; rel="last"'
+        items, requests = self.read(self.page(b"[1, 2]", next_link), self.page(b"[3]", '<https://api.github.com/x>; rel="prev"'))
+        self.assertEqual(items, [1, 2, 3])
+        self.assertEqual([request.full_url.rpartition("?")[2] for request in requests],
+                         ["per_page=100&page=1", "per_page=100&page=2"])
+
+    def test_http_failure_stops_without_exposing_the_token(self):
+        with self.assertRaises(ValueError) as caught:
+            self.read(HTTPError("https://api.github.com/x", 403, "Forbidden", {}, io.BytesIO()))
+        self.assertIn("403", str(caught.exception))
+        self.assertNotIn("token", str(caught.exception))
 
 
 class BuildContextTest(unittest.TestCase):

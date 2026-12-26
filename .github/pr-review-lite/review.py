@@ -4,7 +4,8 @@
 #   위험만 HIGH일 때의 표 머리 문구("사람 리뷰 필요"), 지적 등급 문구(필수/권장/사소), 모델 지시의 질문 표기다.
 #   모델 입력에 계약 발췌(contract_excerpts), 기존 자동 리뷰 스레드와 답글(previous_findings), 테스트를 뺄 때의 테스트 이름을
 #   더했다(#26). 경로로 매기던 위험 점수를 없애고 모델이 REVIEW.md "위험 판단 기준"으로 위험 등급을 판단한다. 규칙은 CI·리뷰
-#   실행 경로와 미평가에만 바닥으로 남겼다(#36). 각 위치에 "plasurf-admin-api:" 주석을 단다.
+#   실행 경로와 미평가에만 바닥으로 남겼다(#36). diff와 리뷰 코멘트는 gh를 거치지 않고 읽는다(read_pages).
+#   각 위치에 "plasurf-admin-api:" 주석을 단다.
 # plasurf-api에서 바꾼 것: score()의 민감 경로에 우리 경로 추가, plasurf-docs 서브모듈과 REVIEW.md를 동작 변경으로 분류, incomplete_patch()에서 삭제된 파일은 patch가 없어도 완전한 것으로 봄, codex()에서 입력 상한을 넘으면 테스트 patch를 빼고 다시 시도, Codex 실패 이유를 로그에 남김.
 """PR Review Lite. Python 3.11+, Git for local diffs, gh for GitHub."""
 import argparse
@@ -56,6 +57,7 @@ MAX_CONTRACT_BYTES = 40_000
 MAX_PREVIOUS_FINDINGS = 30
 MAX_TEST_NAMES = 60
 MARKER = "pr-review-lite"
+GITHUB_API = "https://api.github.com"
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -681,6 +683,29 @@ def gh(endpoint, *, paginate=False, method="GET", data=None):
     return result
 
 
+# plasurf-admin-api: gh는 JSON 응답의 제어 문자 이스케이프를 화면용 표기로 바꿔 출력한다. 소스에 적힌 \\u0000도 \\^@가 되어
+#   모델이 올바른 테스트를 잘못된 JSON이라고 지적했다(PR #98, #104). 바뀐 글자는 원래 ^@인 코드와 구분할 수 없어 되돌리지 못한다.
+#   그래서 모델에 원문을 넘기는 목록은 API에서 직접 읽는다. 토큰은 gh가 쓰는 것과 같다(CI에서는 GH_TOKEN).
+def read_pages(endpoint):
+    token = command(["gh", "auth", "token"]).decode().strip()
+    items, page = [], 1
+    while True:
+        request = Request(f"{GITHUB_API}/{endpoint}?per_page=100&page={page}", headers={
+            "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}", "User-Agent": MARKER,
+        })
+        try:
+            with urlopen(request, timeout=30) as response:
+                items += json.load(response)
+                more = 'rel="next"' in (response.headers.get("Link") or "")
+        except HTTPError as error:
+            raise ValueError(f"GitHub returned HTTP {error.code} for {endpoint}.") from error
+        except (URLError, TimeoutError) as error:
+            raise ValueError(f"Could not reach GitHub for {endpoint}.") from error
+        if not more:
+            return items
+        page += 1
+
+
 def ci_status(repo, head):
     endpoint = f"repos/{repo}/commits/{head}"
     try:
@@ -716,7 +741,7 @@ def read_rules(repo, ref):
 
 
 def read_files(endpoint, pr):
-    files = gh(endpoint + "/files?per_page=100", paginate=True)
+    files = read_pages(endpoint + "/files")
     if len(files) != pr["changed_files"]:
         raise ValueError(f"PR #{pr['number']} changed-files listing is incomplete.")
     return files
@@ -788,7 +813,7 @@ def github_review(repo, number, expected_head, *, post, merge_if_ready=False, wa
         rules = read_rules(repo, pr["base"]["sha"])
         # plasurf-admin-api: 계약 발췌와 기존 스레드(#26). 둘 다 없어도 지금처럼 리뷰한다.
         contract = contract_excerpts(pr.get("body"), docs_dir)
-        previous = previous_findings(gh(endpoint + "/comments?per_page=100", paginate=True))
+        previous = previous_findings(read_pages(endpoint + "/comments"))
         try:
             review = codex(pr, key, model, os.environ.get("PR_REVIEW_LANGUAGE") or "Korean", rules, contract, previous)
             source = ("Codex 리뷰 · REVIEW.md 사용 / Codex review · used REVIEW.md" if rules
