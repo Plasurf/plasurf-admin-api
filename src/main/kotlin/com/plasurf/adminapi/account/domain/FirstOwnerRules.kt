@@ -47,7 +47,7 @@ sealed interface FirstOwnerStep {
     /** 다른 이메일의 계정이 OWNER다. 중단한다. */
     data object OwnerIsAnotherAccount : FirstOwnerStep
 
-    /** 승인된 이메일의 계정이 있지만 OWNER가 아니다. 계약의 표에 없는 상태라 아무것도 바꾸지 않고 중단한다. */
+    /** 승인된 이메일의 계정이 있지만 OWNER가 아니다. 아무것도 바꾸지 않고 중단한다. */
     data object EmailInUse : FirstOwnerStep
 }
 
@@ -65,7 +65,7 @@ object FirstOwnerRules {
 
             account == null -> FirstOwnerStep.Create
 
-            // CONTRACT-GAP(#92): 승인된 이메일의 계정이 OWNER가 아니면 역할을 더하지 않고 중단한다.
+            // 역할을 더하거나 메일을 보내지 않는다. 운영자가 계정 충돌을 해결하고 다시 실행한다.
             state.ownerId == null -> FirstOwnerStep.EmailInUse
 
             account.status == AdminAccountStatus.ACTIVE -> FirstOwnerStep.AlreadyActive
