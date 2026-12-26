@@ -3,7 +3,9 @@
 import io
 import json
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
@@ -155,8 +157,8 @@ class PreviousFindingsTest(unittest.TestCase):
 class ReadPagesTest(unittest.TestCase):
     def read(self, *responses):
         with mock.patch.object(review, "command", return_value=b"token\n"), \
-                mock.patch.object(review, "urlopen", side_effect=responses) as urlopen:
-            return review.read_pages("repos/o/r/pulls/1/files"), [call.args[0] for call in urlopen.call_args_list]
+                mock.patch.object(review, "open_without_redirect", side_effect=responses) as opened:
+            return review.read_pages("repos/o/r/pulls/1/files"), [call.args[0] for call in opened.call_args_list]
 
     def page(self, body, link=None):
         response = mock.MagicMock()
@@ -181,6 +183,40 @@ class ReadPagesTest(unittest.TestCase):
             self.read(HTTPError("https://api.github.com/x", 403, "Forbidden", {}, io.BytesIO()))
         self.assertIn("403", str(caught.exception))
         self.assertNotIn("token", str(caught.exception))
+
+    def test_redirect_stops_before_the_token_reaches_another_host(self):
+        reached = []
+
+        class Other(BaseHTTPRequestHandler):
+            def do_GET(self):
+                reached.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"[]")
+
+            def log_message(self, *args):
+                pass
+
+        class Redirecting(Other):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{other.server_port}/")
+                self.end_headers()
+
+        def serve(handler):
+            server = HTTPServer(("127.0.0.1", 0), handler)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+            return server
+
+        other = serve(Other)
+        api = serve(Redirecting)
+        with mock.patch.object(review, "command", return_value=b"token\n"), \
+                mock.patch.object(review, "GITHUB_API", f"http://127.0.0.1:{api.server_port}"), \
+                self.assertRaisesRegex(ValueError, "HTTP 302"):
+            review.read_pages("repos/o/r/pulls/1/files")
+        self.assertEqual(reached, [])
 
 
 class BuildContextTest(unittest.TestCase):

@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 GRADES = {"low": "잎 / LOW", "medium": "중간 / MEDIUM", "high": "줄기 / HIGH"}
 ROUTES = {"low": "일반 리뷰", "medium": "변경 담당자 확인", "high": "사람 리뷰 우선"}
@@ -683,6 +683,16 @@ def gh(endpoint, *, paginate=False, method="GET", data=None):
     return result
 
 
+class RefuseRedirect(HTTPRedirectHandler):
+    """urllib은 다른 호스트로 넘어갈 때도 Authorization을 그대로 보낸다. 따라가지 않으면 3xx가 HTTPError가 된다."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+open_without_redirect = build_opener(RefuseRedirect).open
+
+
 # plasurf-admin-api: gh는 JSON 응답의 제어 문자 이스케이프를 화면용 표기로 바꿔 출력한다. 소스에 적힌 \\u0000도 \\^@가 되어
 #   모델이 올바른 테스트를 잘못된 JSON이라고 지적했다(PR #98, #104). 바뀐 글자는 원래 ^@인 코드와 구분할 수 없어 되돌리지 못한다.
 #   그래서 모델에 원문을 넘기는 목록은 API에서 직접 읽는다. 토큰은 gh가 쓰는 것과 같다(CI에서는 GH_TOKEN).
@@ -694,7 +704,7 @@ def read_pages(endpoint):
             "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}", "User-Agent": MARKER,
         })
         try:
-            with urlopen(request, timeout=30) as response:
+            with open_without_redirect(request, timeout=30) as response:
                 items += json.load(response)
                 more = 'rel="next"' in (response.headers.get("Link") or "")
         except HTTPError as error:
