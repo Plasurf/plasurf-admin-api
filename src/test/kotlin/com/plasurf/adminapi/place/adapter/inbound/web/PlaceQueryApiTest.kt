@@ -8,9 +8,13 @@ import com.plasurf.adminapi.support.PlaceFixtures.NewPlace
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import com.plasurf.adminapi.support.TaxonomyFixtures
 import com.plasurf.adminapi.support.TaxonomyFixtures.Companion.uniqueCode
+import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import com.plasurf.adminapi.taxonomy.adapter.inbound.web.TaxonomyApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -258,6 +262,40 @@ class PlaceQueryApiTest {
         listOf("description", "locationDetail", "photo", "region").forEach { assertThat(body["place"][it].isNull).`as`(it).isTrue() }
         assertThat(body["place"]["labels"].toString()).isEqualTo("[]")
         assertThat(body["place"]["photos"].toString()).isEqualTo("[]")
+    }
+
+    // 옛 연결과 새 버전이 함께 나가면, 그 버전으로 보낸 수정이 충돌 없이 다른 관리자의 변경을 되돌린다.
+    // places를 잠가 조회를 장소 행에서 멈춘다. 연결을 장소 행보다 먼저 읽으면 이미 읽은 옛 연결이 새 버전과 짝지어진다.
+    @Test
+    @DisplayName("상세를 읽는 사이 장소가 수정돼도 수정 전 분류·사진을 수정 후 버전과 함께 돌려주지 않는다")
+    fun doesNotPairNewVersionWithOldLinks() {
+        val (added, label) = listOf(uniqueCode(), uniqueCode())
+        val token = superadminToken
+        val body =
+            runBlocking {
+                val id = places.create(NewPlace(mark))
+                val categoryId = taxonomy.createCategory(code = added)
+                val labelId = taxonomy.createLabel(code = label)
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    exec("LOCK TABLE places IN ACCESS EXCLUSIVE MODE")
+                    val reading =
+                        this@runBlocking.async(Dispatchers.IO) { api.success(200, HttpMethod.GET, "/api/v1/places/$id", token) }
+                    awaitBlockedByThisTransaction(reading)
+                    exec("UPDATE places SET edit_version = 2 WHERE id = '$id'")
+                    exec("INSERT INTO place_category_assignments (place_id, category_id, is_primary) VALUES ('$id', '$categoryId', false)")
+                    exec("INSERT INTO place_label_assignments (place_id, label_id) VALUES ('$id', '$labelId')")
+                    exec(
+                        "INSERT INTO place_photos (id, place_id, position, storage_key, created_at) " +
+                            "VALUES (gen_random_uuid(), '$id', 1, '$mark', now())",
+                    )
+                    reading
+                }.await()
+            }
+
+        assertThat(body["version"].asString()).isEqualTo("2")
+        assertThat(body["place"]["categories"].toList().map { it["code"].asString() }).contains(added)
+        assertThat(body["place"]["labels"].toList().map { it["code"].asString() }).containsExactly(label)
+        assertThat(body["place"]["photos"].size()).isEqualTo(1)
     }
 
     @Test
