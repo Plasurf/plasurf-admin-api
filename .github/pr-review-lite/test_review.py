@@ -178,6 +178,15 @@ class ReadPagesTest(unittest.TestCase):
         self.assertEqual([request.full_url.rpartition("?")[2] for request in requests],
                          ["per_page=100&page=1", "per_page=100&page=2"])
 
+    def test_sends_only_the_github_com_token(self):
+        with mock.patch.object(review, "command", return_value=b"token\n") as command, \
+                mock.patch.object(review, "open_without_redirect", side_effect=[self.page(b"[]")]) as opened:
+            review.read_pages("repos/o/r/pulls/1/files")
+        command.assert_called_once_with(["gh", "auth", "token", "--hostname", "github.com"])
+        request = opened.call_args.args[0]
+        self.assertEqual(request.host, "api.github.com")
+        self.assertEqual(request.get_header("Authorization"), "Bearer token")
+
     def test_http_failure_stops_without_exposing_the_token(self):
         with self.assertRaises(ValueError) as caught:
             self.read(HTTPError("https://api.github.com/x", 403, "Forbidden", {}, io.BytesIO()))

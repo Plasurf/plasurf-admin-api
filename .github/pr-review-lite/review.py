@@ -697,7 +697,8 @@ open_without_redirect = build_opener(RefuseRedirect).open
 #   모델이 올바른 테스트를 잘못된 JSON이라고 지적했다(PR #98, #104). 바뀐 글자는 원래 ^@인 코드와 구분할 수 없어 되돌리지 못한다.
 #   그래서 모델에 원문을 넘기는 목록은 API에서 직접 읽는다. 토큰은 gh가 쓰는 것과 같다(CI에서는 GH_TOKEN).
 def read_pages(endpoint):
-    token = command(["gh", "auth", "token"]).decode().strip()
+    # 호스트를 빼면 gh의 기본 호스트(GH_HOST) 토큰이 나와, GitHub Enterprise 토큰을 github.com에 보낼 수 있다.
+    token = command(["gh", "auth", "token", "--hostname", "github.com"]).decode().strip()
     items, page = [], 1
     while True:
         request = Request(f"{GITHUB_API}/{endpoint}?per_page=100&page={page}", headers={
