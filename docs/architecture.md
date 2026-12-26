@@ -77,7 +77,7 @@ flowchart LR
 |---|---|---|
 | `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
 | `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
-| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter` |
+| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식) |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |

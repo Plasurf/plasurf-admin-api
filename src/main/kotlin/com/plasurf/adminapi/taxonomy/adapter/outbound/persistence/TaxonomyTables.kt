@@ -1,11 +1,6 @@
 package com.plasurf.adminapi.taxonomy.adapter.outbound.persistence
 
-import org.jetbrains.exposed.v1.core.Expression
-import org.jetbrains.exposed.v1.core.ExpressionWithColumnType
-import org.jetbrains.exposed.v1.core.IColumnType
-import org.jetbrains.exposed.v1.core.QueryBuilder
 import org.jetbrains.exposed.v1.core.Table
-import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
@@ -52,21 +47,4 @@ internal object PlaceLabelAssignmentsTable : Table("place_label_assignments") {
     val labelId = javaUUID("label_id")
 
     override val primaryKey = PrimaryKey(placeId, labelId)
-}
-
-/**
- * `expr COLLATE "C"`. 분류 코드는 코드 포인트 순서(로케일과 무관)로 정렬한다(plasurf-docs design/api/places-and-records.md
- * 분류 목록 "같으면 `code`의 코드 포인트 순서"). DB 기본 정렬 규칙(예: en_US)은 `_`를 무시하고 비교해 `a_b`와 `ab`의 순서가
- * 코드 포인트 순서와 달라지므로, 정렬과 커서 비교에 같은 식을 쓴다.
- */
-internal class CodePointOrder(
-    private val expr: Expression<String>,
-) : ExpressionWithColumnType<String>() {
-    override val columnType: IColumnType<String> = TextColumnType()
-
-    override fun toQueryBuilder(queryBuilder: QueryBuilder) {
-        queryBuilder.append("(")
-        expr.toQueryBuilder(queryBuilder)
-        queryBuilder.append(" COLLATE \"C\")")
-    }
 }
