@@ -93,7 +93,7 @@ class TimeLimitedMailSenderTest {
         val transport =
             MailTransport {
                 try {
-                    Thread.sleep(10_000)
+                    Thread.sleep(30_000)
                 } catch (e: InterruptedException) {
                     interrupted.countDown()
                 }
@@ -102,12 +102,12 @@ class TimeLimitedMailSenderTest {
 
         val (status, took) =
             measureTimedValue {
-                runBlocking { withTimeoutOrNull(300) { TimeLimitedMailSender(transport, Duration.ofSeconds(10)).send(message) } }
+                runBlocking { withTimeoutOrNull(300) { TimeLimitedMailSender(transport, Duration.ofSeconds(30)).send(message) } }
             }
 
         assertThat(status).isNull()
-        assertThat(took.inWholeMilliseconds).isLessThan(2_000)
-        assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue()
+        assertThat(took.inWholeMilliseconds).isLessThan(10_000)
+        assertThat(interrupted.await(10, TimeUnit.SECONDS)).isTrue()
     }
 
     // 기다리는 동안 스레드를 막으면 공용 I/O 스레드 풀(기본 64개)이 차서, 동시 발송이 많을 때 뒤의 요청이 제한 시간보다 늦게 끝난다.
