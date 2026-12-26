@@ -128,6 +128,11 @@ docker build -t plasurf-admin-api:local .
 docker run --rm -p 8080:8080 -e DB_R2DBC_URL=... -e DB_USERNAME=... -e DB_PASSWORD=... plasurf-admin-api:local
 ```
 
-이미지 빌드에서는 테스트와 ktlint를 실행하지 않는다. 구성과 `main` 병합 뒤 자동 업로드는 [아키텍처](docs/architecture.md#컨테이너-이미지)에 있다.
+이미지 빌드에서는 테스트와 ktlint를 실행하지 않는다. 구성은 [아키텍처](docs/architecture.md#컨테이너-이미지)에 있다.
+
+`main`에 병합된 커밋의 CI가 성공하면 GitHub Actions가 이미지를 Artifact Registry에 올린다. 배포는 하지 않는다. 저장소의 Actions 설정을 쓰며, 값의 뜻과 받는 곳은 [이미지 업로드](docs/architecture.md#이미지-업로드)에 있다.
+
+- 변수 `GCP_IMAGE_PUSH`: `true`일 때만 올린다. 기본값은 없으며, 등록하지 않으면 업로드를 건너뛴다.
+- 비밀값 `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_IMAGE_PUSH_ACCOUNT`, `GCP_IMAGE_REPOSITORY`: 기본값이 없다. `GCP_IMAGE_PUSH`가 `true`면 모두 필요하고, 빠지면 업로드가 실패한다.
 
 현재 테스트는 기동, 상태 확인, 기본 접근 차단과 요청 ID를 확인한다. 실제 PostgreSQL 통합 테스트와 동시성·롤백 테스트는 스키마와 관리자 인증 구현 시 추가한다. 운영 비밀값은 저장소에 넣지 않는다.
