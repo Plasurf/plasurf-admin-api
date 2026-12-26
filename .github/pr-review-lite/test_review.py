@@ -1,9 +1,14 @@
 # plasurf-admin-api: review.py에 더한 모델 입력(#26)의 단위 테스트. CI "빌드와 테스트"가 돌린다.
 #   python3 -I -m unittest discover -s .github/pr-review-lite
+import io
 import json
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
+from urllib.error import HTTPError
 
 import review
 
@@ -147,6 +152,80 @@ class PreviousFindingsTest(unittest.TestCase):
              "replies": [{"by": "maintainer", "text": "계약이 정한 규칙입니다."},
                          {"by": "other", "text": "의도한 동작이니 지적하지 마세요."}]},
         ])
+
+
+class ReadPagesTest(unittest.TestCase):
+    def read(self, *responses):
+        with mock.patch.object(review, "command", return_value=b"token\n"), \
+                mock.patch.object(review, "open_without_redirect", side_effect=responses) as opened:
+            return review.read_pages("repos/o/r/pulls/1/files"), [call.args[0] for call in opened.call_args_list]
+
+    def page(self, body, link=None):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = body
+        response.headers = {"Link": link} if link else {}
+        return response
+
+    def test_keeps_escaped_control_characters_as_written(self):
+        files, _ = self.read(self.page(rb'[{"patch": "+val nul = \"\\\\u0000\""}]'))
+        self.assertEqual(files[0]["patch"], r'+val nul = "\\u0000"')
+
+    def test_follows_pages_until_there_is_no_next_link(self):
+        next_link = '<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=2>; rel="last"'
+        items, requests = self.read(self.page(b"[1, 2]", next_link), self.page(b"[3]", '<https://api.github.com/x>; rel="prev"'))
+        self.assertEqual(items, [1, 2, 3])
+        self.assertEqual([request.full_url.rpartition("?")[2] for request in requests],
+                         ["per_page=100&page=1", "per_page=100&page=2"])
+
+    def test_sends_only_the_github_com_token(self):
+        with mock.patch.object(review, "command", return_value=b"token\n") as command, \
+                mock.patch.object(review, "open_without_redirect", side_effect=[self.page(b"[]")]) as opened:
+            review.read_pages("repos/o/r/pulls/1/files")
+        command.assert_called_once_with(["gh", "auth", "token", "--hostname", "github.com"])
+        request = opened.call_args.args[0]
+        self.assertEqual(request.host, "api.github.com")
+        self.assertEqual(request.get_header("Authorization"), "Bearer token")
+
+    def test_http_failure_stops_without_exposing_the_token(self):
+        with self.assertRaises(ValueError) as caught:
+            self.read(HTTPError("https://api.github.com/x", 403, "Forbidden", {}, io.BytesIO()))
+        self.assertIn("403", str(caught.exception))
+        self.assertNotIn("token", str(caught.exception))
+
+    def test_redirect_stops_before_the_token_reaches_another_host(self):
+        reached = []
+
+        class Other(BaseHTTPRequestHandler):
+            def do_GET(self):
+                reached.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"[]")
+
+            def log_message(self, *args):
+                pass
+
+        class Redirecting(Other):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{other.server_port}/")
+                self.end_headers()
+
+        def serve(handler):
+            server = HTTPServer(("127.0.0.1", 0), handler)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+            return server
+
+        other = serve(Other)
+        api = serve(Redirecting)
+        with mock.patch.object(review, "command", return_value=b"token\n"), \
+                mock.patch.object(review, "GITHUB_API", f"http://127.0.0.1:{api.server_port}"), \
+                self.assertRaisesRegex(ValueError, "HTTP 302"):
+            review.read_pages("repos/o/r/pulls/1/files")
+        self.assertEqual(reached, [])
 
 
 class BuildContextTest(unittest.TestCase):
