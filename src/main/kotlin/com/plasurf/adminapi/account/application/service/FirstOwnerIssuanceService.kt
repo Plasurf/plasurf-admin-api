@@ -65,7 +65,7 @@ class FirstOwnerIssuanceService(
                         if (invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) {
                             grantOwner(adminId, now)
                             invitations.startAttempt(adminId, attemptId, token.hash, issuedBy = null, now)
-                            Prepared.Send(adminId)
+                            Prepared.Send(adminId, now)
                         } else {
                             stopped(FirstOwnerOutcome.EMAIL_IN_USE)
                         }
@@ -73,7 +73,7 @@ class FirstOwnerIssuanceService(
 
                     is FirstOwnerStep.Reissue -> {
                         invitations.startAttempt(step.adminId, attemptId, token.hash, issuedBy = null, now)
-                        Prepared.Send(step.adminId)
+                        Prepared.Send(step.adminId, now)
                     }
 
                     FirstOwnerStep.AlreadyActive -> {
@@ -103,7 +103,7 @@ class FirstOwnerIssuanceService(
             }
 
             is Prepared.Send -> {
-                val delivered = sender.deliver(prepared.adminId, command.email, attemptId, token, issuerId = null)
+                val delivered = sender.deliver(prepared.adminId, command.email, attemptId, token, prepared.startedAt, issuerId = null)
                 val outcome = if (delivered.linkActivated) FirstOwnerOutcome.INVITATION_SENT else notActivated(prepared.adminId, delivered)
                 IssueFirstOwnerResult(outcome, prepared.adminId)
             }
@@ -162,6 +162,7 @@ class FirstOwnerIssuanceService(
     private sealed interface Prepared {
         data class Send(
             val adminId: UUID,
+            val startedAt: Instant,
         ) : Prepared
 
         data class Stop(

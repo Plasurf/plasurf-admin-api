@@ -58,7 +58,8 @@ object AdminInvitationRules {
      * 메일은 실제로 접수됐으므로 상태는 그대로 `ACCEPTED`로 기록한다.
      *
      * @param issuerRoles 발급자의 현재 활성 역할. 최초 OWNER 시스템 발급은 `null`이고 발급자 확인을 생략한다
-     * @param receivedAt 발송 결과를 받은 시각. 계정 행 잠금을 기다린 시간은 시한에 넣지 않는다
+     * @param receivedAt 발송 결과를 받은 시각. 계정 행 잠금을 기다린 시간은 시한에 넣지 않는다. 보내지 않았으면 늦을 응답이 없으므로
+     *   `null`이고 시한을 보지 않는다
      * @param now 결과를 반영하는 시각
      */
     fun settle(
@@ -66,14 +67,15 @@ object AdminInvitationRules {
         attemptId: UUID,
         mail: MailDeliveryStatus,
         issuerRoles: Set<AdminRole>?,
-        receivedAt: Instant,
+        receivedAt: Instant?,
         now: Instant,
     ): InvitationSettlement {
         if (attempt.lastAttemptId != attemptId || attempt.delivery?.status != InvitationDeliveryStatus.PENDING) {
             return InvitationSettlement.Stale
         }
         val issuedAt = attempt.attemptIssuedAt ?: return InvitationSettlement.Stale
-        if (receivedAt.isAfter(issuedAt.plus(ACCEPTANCE_DEADLINE)) || !now.isBefore(issuedAt.plus(PENDING_LIMIT))) {
+        val late = receivedAt != null && receivedAt.isAfter(issuedAt.plus(ACCEPTANCE_DEADLINE))
+        if (late || !now.isBefore(issuedAt.plus(PENDING_LIMIT))) {
             return InvitationSettlement.Record(InvitationDeliveryStatus.UNKNOWN, activate = false)
         }
         return when (mail) {

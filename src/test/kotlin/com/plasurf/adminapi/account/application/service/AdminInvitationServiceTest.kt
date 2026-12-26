@@ -32,6 +32,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlin.time.measureTimedValue
 
 // 세션 확인 뒤 행위자 역할이 바뀐 경우처럼 실제 DB로 재현하기 어려운 순서를 가짜 포트로 확인한다.
 class AdminInvitationServiceTest {
@@ -124,6 +125,7 @@ class AdminInvitationServiceTest {
     private var now = Instant.parse("2026-12-15T00:00:00Z")
     private var mailTakes = Duration.ZERO
     private var lockWait = Duration.ZERO
+    private var commitTakes = Duration.ZERO
 
     private val clock =
         object : Clock() {
@@ -157,7 +159,7 @@ class AdminInvitationServiceTest {
 
     private val transactions =
         object : TransactionPort {
-            override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+            override suspend fun <T> inTransaction(block: suspend () -> T): T = block().also { now = now.plus(commitTakes) }
         }
 
     private fun service(actorRoles: Set<AdminRole>) =
@@ -241,6 +243,40 @@ class AdminInvitationServiceTest {
 
         assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
         assertThat(writes).doesNotContain("activate")
+    }
+
+    @Test
+    @DisplayName("커밋이 늦어 접수 시한이 지났으면 메일을 보내지 않고 FAILED로 기록하며 링크를 활성화하지 않는다")
+    fun doesNotSendAfterDeadline() {
+        commitTakes = Duration.ofSeconds(5)
+
+        val delivery = runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.FAILED)
+        assertThat(mailSent).isEmpty()
+        assertThat(writes).doesNotContain("activate")
+    }
+
+    @Test
+    @DisplayName("커밋이 늦은 만큼 접수를 덜 기다리고, 남은 시간 안에 응답이 없으면 UNKNOWN이다")
+    fun waitsOnlyForRemainingTime() {
+        commitTakes = Duration.ofMillis(4_700)
+        // 남은 시간은 0.3초다. 발송기는 5초 뒤에 접수로 답한다.
+        val release = CompletableDeferred<Unit>().also { releaseMail = it }
+        Thread.ofVirtual().start {
+            Thread.sleep(5_000)
+            release.complete(Unit)
+        }
+
+        val (delivery, took) =
+            measureTimedValue {
+                runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+            }
+
+        assertThat(mailSent).hasSize(1)
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
+        assertThat(writes).doesNotContain("activate")
+        assertThat(took.inWholeMilliseconds).isBetween(250, 3_000)
     }
 
     @Test

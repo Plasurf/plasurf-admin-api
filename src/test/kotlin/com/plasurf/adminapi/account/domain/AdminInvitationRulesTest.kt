@@ -72,6 +72,23 @@ class AdminInvitationRulesTest {
     }
 
     @Test
+    @DisplayName("시한이 지나 보내지 않은 시도는 FAILED이고, 이미 unknown으로 보이는 1분 뒤부터는 UNKNOWN이다")
+    fun unsentIsFailed() {
+        fun unsent(after: Duration) =
+            AdminInvitationRules.settle(
+                attempt(),
+                attemptId,
+                MailDeliveryStatus.FAILED,
+                superadmin,
+                receivedAt = null,
+                issuedAt.plus(after),
+            )
+
+        assertThat(unsent(Duration.ofSeconds(6))).isEqualTo(Record(InvitationDeliveryStatus.FAILED, activate = false))
+        assertThat(unsent(Duration.ofSeconds(60))).isEqualTo(Record(InvitationDeliveryStatus.UNKNOWN, activate = false))
+    }
+
+    @Test
     @DisplayName("5초 안에 받은 접수는 반영이 늦어도 인정하지만, 이미 unknown으로 보이는 1분 뒤부터는 UNKNOWN이다")
     fun settlingLateKeepsTimelyResultUntilPendingLimit() {
         assertThat(settle(settled = Duration.ofSeconds(59))).isEqualTo(Record(InvitationDeliveryStatus.ACCEPTED, activate = true))
