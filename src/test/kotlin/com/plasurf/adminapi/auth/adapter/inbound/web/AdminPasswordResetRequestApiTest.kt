@@ -124,13 +124,26 @@ class AdminPasswordResetRequestApiTest {
         val message = mailsTo(admin.email, 1).single()
         val token = mail.resetTokenIn(message)
         val resetLink = "https://admin.plasurf.com/password-reset/confirm#token=$token"
-        val wording =
-            "Plasurf 관리자 계정의 비밀번호 재설정 요청을 받았습니다. 아래 버튼에서 새 비밀번호를 설정해 주세요. " +
-                "링크는 30분 동안 유효하며 한 번만 사용할 수 있습니다. 요청하지 않았다면 이 메일을 무시해 주세요. " +
-                "비밀번호는 바뀌지 않습니다."
         assertThat(message.subject).isEqualTo("[Plasurf 관리자] 비밀번호 재설정")
-        assertThat(message.text).contains(wording, resetLink)
-        assertThat(message.html).contains(wording, "href=\"$resetLink\"", ">새 비밀번호 설정</a>")
+        // 계약의 평문 본문. plasurf-docs design/authentication.md "관리자 이메일 링크"
+        assertThat(message.text).isEqualTo(
+            """
+            Plasurf 관리자 계정의 비밀번호 재설정 요청을 받았습니다.
+
+            아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 30분 동안 유효하며 한 번만 사용할 수 있습니다.
+
+            $resetLink
+
+            요청하지 않았다면 이 메일을 무시해 주세요. 비밀번호는 바뀌지 않습니다.
+            """.trimIndent(),
+        )
+        assertThat(message.html).containsSubsequence(
+            "<p>Plasurf 관리자 계정의 비밀번호 재설정 요청을 받았습니다.</p>",
+            "<p>아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 30분 동안 유효하며 한 번만 사용할 수 있습니다.</p>",
+            "href=\"$resetLink\"",
+            ">새 비밀번호 설정</a>",
+            "<p>요청하지 않았다면 이 메일을 무시해 주세요. 비밀번호는 바뀌지 않습니다.</p>",
+        )
         val link = runBlocking { resets.linksOf(admin.id) }.single()
         assertThat(link.tokenHash).isEqualTo(OneTimeToken.hashOf(token))
         assertThat(link.expiresAt).isEqualTo(link.issuedAt.plus(Duration.ofMinutes(30)))
