@@ -42,7 +42,7 @@ import java.util.UUID
  *
  * 1. 첫 트랜잭션: 행위자(와 재발급 대상) 계정 행을 잠그고 행위자 역할을 다시 읽어 판정한 뒤, 계정·역할·미활성 링크·`PENDING`과
  *    감사 이벤트를 쓴다(초대). 재발급은 이전 미활성 시도를 폐기하고 새 시도를 등록한다.
- * 2. 트랜잭션 밖에서 메일을 보낸다(최대 `plasurf.mail.send-timeout`). 트랜잭션을 연 채 기다리지 않는다.
+ * 2. 트랜잭션 밖에서 메일을 보낸다(시도 저장부터 최대 5초). 트랜잭션을 연 채 기다리지 않는다.
  * 3. 두 번째 트랜잭션: 대상과 발급자 계정 행을 잠그고, 최근 시도인지·계정 상태·발급자 초대 권한·확인 시한을 다시 본 뒤 링크
  *    활성화와 발송 결과를 함께 쓴다. 2와 3은 [InvitationSender]가 한다.
  *
@@ -70,24 +70,37 @@ class AdminInvitationService(
         // 최초 비밀번호는 아무도 모르는 무작위 값이고 해시만 저장한다(product-policy "관리자 초대와 활성화" 1).
         // 해시는 CPU를 오래 써서 트랜잭션 밖에서 만든다.
         val passwordHash = passwords.hash(OneTimeToken.generate().value)
-        transactions.inTransaction {
-            val actorRoles = lockAndRecheck(command.actor, adminId)
-            // 새 계정은 역할이 없어 OWNER 계정 보호에 걸리지 않지만, 역할 부여와 같은 범위 규칙을 그대로 적용한다.
-            command.roles.forEach { AdminRoleChangeRules.requireAllowed(actorId, actorRoles, adminId, emptySet(), it, RoleChange.GRANT) }
-            val now = clock.nowInMicros()
-            if (!invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) throw AdminEmailInUseException()
-            command.roles.forEach { roles.grant(adminId, it, actorId, now) }
-            invitations.startAttempt(adminId, attemptId, token.hash, actorId, now)
-            audit.record(
-                RecordAuditEventCommand(
-                    occurredAt = now,
-                    actor = AuditActor.admin(actorId),
-                    target = AuditTarget.adminAccount(adminId),
-                    details = AuditDetails.AdminInvited(command.roles),
-                ),
-            )
-        }
-        sender.deliver(adminId, command.email, attemptId, token, actorId)
+        val startedAt =
+            transactions.inTransaction {
+                val actorRoles = lockAndRecheck(command.actor, adminId)
+                // 새 계정은 역할이 없어 OWNER 계정 보호에 걸리지 않지만, 역할 부여와 같은 범위 규칙을 그대로 적용한다.
+                command.roles.forEach {
+                    AdminRoleChangeRules.requireAllowed(
+                        actorId,
+                        actorRoles,
+                        adminId,
+                        emptySet(),
+                        it,
+                        RoleChange.GRANT,
+                    )
+                }
+                val now = clock.nowInMicros()
+                if (!invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) throw AdminEmailInUseException()
+                command.roles.forEach { roles.grant(adminId, it, actorId, now) }
+                // 접수 시한은 시도 저장부터 센다. 위의 저장이 걸린 시간을 넣지 않게 시각을 새로 읽는다.
+                val startedAt = clock.nowInMicros()
+                invitations.startAttempt(adminId, attemptId, token.hash, actorId, startedAt)
+                audit.record(
+                    RecordAuditEventCommand(
+                        occurredAt = now,
+                        actor = AuditActor.admin(actorId),
+                        target = AuditTarget.adminAccount(adminId),
+                        details = AuditDetails.AdminInvited(command.roles),
+                    ),
+                )
+                startedAt
+            }
+        sender.deliver(adminId, command.email, attemptId, token, startedAt, actorId)
         // 결과 반영은 취소와 관계없이 끝냈다. 취소된 요청이면 응답용 요약은 읽지 않는다.
         currentCoroutineContext().ensureActive()
         return accounts.get(GetAdminAccountQuery(command.actor, adminId)).summary
@@ -98,7 +111,7 @@ class AdminInvitationService(
         command.actor.requirePermission(AdminPermission.MANAGE_ADMINS)
         val attemptId = UUID.randomUUID()
         val token = OneTimeToken.generate()
-        val email =
+        val (email, startedAt) =
             transactions.inTransaction {
                 val actorRoles = lockAndRecheck(command.actor, command.adminId)
                 val target = invitations.targetOf(command.adminId) ?: throw AdminAccountNotFoundException()
@@ -113,10 +126,11 @@ class AdminInvitationService(
                     RoleChange.GRANT,
                 )
                 if (target.status != AdminAccountStatus.INVITED) throw AdminNotInvitedException()
-                invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, clock.nowInMicros())
-                target.email
+                val now = clock.nowInMicros()
+                invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, now)
+                target.email to now
             }
-        return sender.deliver(command.adminId, email, attemptId, token, actorId).delivery
+        return sender.deliver(command.adminId, email, attemptId, token, startedAt, actorId).delivery
     }
 
     /**

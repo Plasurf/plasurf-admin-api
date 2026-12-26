@@ -1,12 +1,15 @@
 package com.plasurf.adminapi.account.application.service
 
+import com.plasurf.adminapi.account.application.port.inbound.FirstOwnerOutcome
 import com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountUseCase
 import com.plasurf.adminapi.account.application.port.inbound.InviteAdminCommand
+import com.plasurf.adminapi.account.application.port.inbound.IssueFirstOwnerCommand
 import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitationCommand
 import com.plasurf.adminapi.account.application.port.outbound.AdminInvitationsPort
 import com.plasurf.adminapi.account.application.port.outbound.ChangeAdminRolesPort
 import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.account.application.port.outbound.InvitationTarget
+import com.plasurf.adminapi.account.application.port.outbound.LoadFirstOwnerStatePort
 import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.InvitationAttempt
 import com.plasurf.adminapi.account.domain.InvitationDelivery
@@ -20,8 +23,13 @@ import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -78,7 +86,10 @@ class AdminInvitationServiceTest {
                 email: String,
                 passwordHash: String,
                 at: Instant,
-            ) = true.also { writes += "account" }
+            ) = true.also {
+                writes += "account"
+                now = now.plus(createTakes)
+            }
 
             override suspend fun targetOf(adminId: UUID) =
                 InvitationTarget("target@example.com", AdminAccountStatus.INVITED).takeIf { adminId == targetId }
@@ -124,6 +135,8 @@ class AdminInvitationServiceTest {
     private var now = Instant.parse("2026-12-15T00:00:00Z")
     private var mailTakes = Duration.ZERO
     private var lockWait = Duration.ZERO
+    private var commitTakes = Duration.ZERO
+    private var createTakes = Duration.ZERO
 
     private val clock =
         object : Clock() {
@@ -157,7 +170,7 @@ class AdminInvitationServiceTest {
 
     private val transactions =
         object : TransactionPort {
-            override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+            override suspend fun <T> inTransaction(block: suspend () -> T): T = block().also { now = now.plus(commitTakes) }
         }
 
     private fun service(actorRoles: Set<AdminRole>) =
@@ -177,6 +190,37 @@ class AdminInvitationServiceTest {
                 object : GetAdminAccountUseCase {
                     override suspend fun get(query: com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountQuery) =
                         error("호출되면 안 된다")
+                },
+            transactions = transactions,
+            clock = clock,
+        )
+
+    /** 아직 OWNER도 계정도 없는 상태의 최초 OWNER 발급. */
+    private fun firstOwnerService() =
+        FirstOwnerIssuanceService(
+            states =
+                object : LoadFirstOwnerStatePort {
+                    override suspend fun lockIssuance() = Unit
+
+                    override suspend fun activeOwnerId(): UUID? = null
+
+                    override suspend fun accountIdOf(email: String): UUID? = null
+
+                    override suspend fun hasUsableInvitation(
+                        adminId: UUID,
+                        now: Instant,
+                    ) = false
+                },
+            invitations = invitationsPort,
+            roles = rolesPort(emptySet()),
+            sender = InvitationSender(invitationsPort, rolesPort(emptySet()), mailPort, transactions, clock),
+            passwords =
+                object : HashPasswordUseCase {
+                    override suspend fun hash(password: String) = "hash"
+                },
+            audit =
+                object : RecordAuditEventUseCase {
+                    override suspend fun record(command: RecordAuditEventCommand) = UUID.randomUUID().also { writes += "audit" }
                 },
             transactions = transactions,
             clock = clock,
@@ -242,6 +286,68 @@ class AdminInvitationServiceTest {
         assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
         assertThat(writes).doesNotContain("activate")
     }
+
+    // 같은 이메일의 동시 초대를 기다리는 등으로 계정 저장이 늦어도, 접수 시한은 그 뒤에 저장한 시도부터 센다(PR #96 리뷰).
+    @Test
+    @DisplayName("초대에서 계정 저장이 5초 넘게 걸려도 메일을 보내고 접수로 기록한다")
+    fun slowAccountCreationDoesNotCountTowardDeadline() {
+        createTakes = Duration.ofSeconds(6)
+        val service = service(setOf(AdminRole.SUPERADMIN))
+
+        // 응답용 계정 조회는 이 테스트의 가짜 포트가 막는다. 발송 결과는 그 전에 기록한다.
+        runCatching { runBlocking { service.invite(InviteAdminCommand(actor, "new@example.com", setOf(AdminRole.SUPERADMIN))) } }
+
+        assertThat(mailSent).containsExactly("new@example.com")
+        assertThat(recorded).containsExactly(InvitationDeliveryStatus.ACCEPTED)
+        assertThat(writes).contains("activate")
+    }
+
+    @Test
+    @DisplayName("최초 OWNER 신규 발급에서 계정 저장이 5초 넘게 걸려도 메일을 보내고 접수로 기록한다")
+    fun slowFirstOwnerCreationDoesNotCountTowardDeadline() {
+        createTakes = Duration.ofSeconds(6)
+
+        val result = runBlocking { firstOwnerService().issue(IssueFirstOwnerCommand("owner@example.com", reissue = false)) }
+
+        assertThat(result.outcome).isEqualTo(FirstOwnerOutcome.INVITATION_SENT)
+        assertThat(mailSent).containsExactly("owner@example.com")
+        assertThat(recorded).containsExactly(InvitationDeliveryStatus.ACCEPTED)
+    }
+
+    @Test
+    @DisplayName("커밋이 늦어 접수 시한이 지났으면 메일을 보내지 않고 FAILED로 기록하며 링크를 활성화하지 않는다")
+    fun doesNotSendAfterDeadline() {
+        commitTakes = Duration.ofSeconds(5)
+
+        val delivery = runBlocking { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+        assertThat(delivery.status).isEqualTo(InvitationDeliveryStatus.FAILED)
+        assertThat(mailSent).isEmpty()
+        assertThat(writes).doesNotContain("activate")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @DisplayName("커밋이 늦은 만큼 접수를 덜 기다리고, 남은 시간 안에 응답이 없으면 UNKNOWN이다")
+    fun waitsOnlyForRemainingTime() =
+        runTest {
+            // 남은 시간은 0.3초다. 발송기는 끝내 답하지 않는다.
+            commitTakes = Duration.ofMillis(4_700)
+            releaseMail = CompletableDeferred()
+
+            val delivery = async { service(setOf(AdminRole.SUPERADMIN)).reissue(ReissueAdminInvitationCommand(actor, targetId)) }
+
+            advanceTimeBy(299)
+            runCurrent()
+            assertThat(mailSent).hasSize(1)
+            assertThat(delivery.isCompleted).isFalse()
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertThat(delivery.isCompleted).isTrue()
+            assertThat(delivery.await().status).isEqualTo(InvitationDeliveryStatus.UNKNOWN)
+            assertThat(writes).doesNotContain("activate")
+        }
 
     @Test
     @DisplayName("접수 응답을 5초 안에 받았으면 반영할 때 잠금을 오래 기다려도 접수로 기록하고 링크를 활성화한다")

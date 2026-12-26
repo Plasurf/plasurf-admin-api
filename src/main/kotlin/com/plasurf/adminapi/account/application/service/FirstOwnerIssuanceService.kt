@@ -64,8 +64,10 @@ class FirstOwnerIssuanceService(
                         // 일반 초대가 그 사이 같은 이메일의 계정을 만들었으면 아무것도 쓰지 않고 중단한다.
                         if (invitations.createInvitedAccount(adminId, command.email, passwordHash, now)) {
                             grantOwner(adminId, now)
-                            invitations.startAttempt(adminId, attemptId, token.hash, issuedBy = null, now)
-                            Prepared.Send(adminId)
+                            // 접수 시한은 시도 저장부터 센다. 위의 저장이 걸린 시간을 넣지 않게 시각을 새로 읽는다.
+                            val startedAt = clock.nowInMicros()
+                            invitations.startAttempt(adminId, attemptId, token.hash, issuedBy = null, startedAt)
+                            Prepared.Send(adminId, startedAt)
                         } else {
                             stopped(FirstOwnerOutcome.EMAIL_IN_USE)
                         }
@@ -73,7 +75,7 @@ class FirstOwnerIssuanceService(
 
                     is FirstOwnerStep.Reissue -> {
                         invitations.startAttempt(step.adminId, attemptId, token.hash, issuedBy = null, now)
-                        Prepared.Send(step.adminId)
+                        Prepared.Send(step.adminId, now)
                     }
 
                     FirstOwnerStep.AlreadyActive -> {
@@ -103,7 +105,7 @@ class FirstOwnerIssuanceService(
             }
 
             is Prepared.Send -> {
-                val delivered = sender.deliver(prepared.adminId, command.email, attemptId, token, issuerId = null)
+                val delivered = sender.deliver(prepared.adminId, command.email, attemptId, token, prepared.startedAt, issuerId = null)
                 val outcome = if (delivered.linkActivated) FirstOwnerOutcome.INVITATION_SENT else notActivated(prepared.adminId, delivered)
                 IssueFirstOwnerResult(outcome, prepared.adminId)
             }
@@ -162,6 +164,7 @@ class FirstOwnerIssuanceService(
     private sealed interface Prepared {
         data class Send(
             val adminId: UUID,
+            val startedAt: Instant,
         ) : Prepared
 
         data class Stop(
