@@ -9,6 +9,7 @@ import com.plasurf.adminapi.place.application.port.inbound.UpdatePlaceUseCase
 import com.plasurf.adminapi.place.application.port.outbound.LoadPlacesPort
 import com.plasurf.adminapi.place.application.port.outbound.SavePlacesPort
 import com.plasurf.adminapi.place.application.port.outbound.SignPlacePhotoUrlsPort
+import com.plasurf.adminapi.place.domain.PlaceChangeRules
 import com.plasurf.adminapi.place.domain.PlaceChanges
 import com.plasurf.adminapi.place.domain.PlaceEditing
 import com.plasurf.adminapi.place.domain.PlaceInvalidException
@@ -27,6 +28,7 @@ import java.util.UUID
  * 공용 장소 등록과 수정. 근거: plasurf-docs design/api/admin.md "공용 장소 등록", "공용 장소 수정", design/data-model.md `places`
  *
  * - 둘 다 SUPERADMIN(`OPERATE`)이 필요하고, 권한을 대상 존재 확인보다 먼저 본다.
+ * - 요청 본문만으로 알 수 있는 값 오류는 장소를 찾기 전에 알린다.
  * - 수정은 장소 행을 잠근 뒤 버전을 비교한다. 실제로 바뀐 값이 있을 때만 저장하고 버전을 올린다.
  * - 잠금 순서는 장소 → 카테고리 → 레이블이다. 분류 수정은 분류 행 하나만 잠그므로 서로 기다리며 멈추지 않는다.
  * - 감사 대상 작업이 아니다(policies/product-policy.md "감사 기록").
@@ -44,6 +46,7 @@ class PlaceWriteService(
     UpdatePlaceUseCase {
     override suspend fun create(command: CreatePlaceCommand): PlaceDetailResult {
         command.actor.requirePermission(AdminPermission.OPERATE)
+        PlaceChangeRules.check(command.content, clock.instant())
         val placeId = UUID.randomUUID()
         val place =
             transactions.inTransaction {
@@ -57,6 +60,7 @@ class PlaceWriteService(
 
     override suspend fun update(command: UpdatePlaceCommand): PlaceDetailResult {
         command.actor.requirePermission(AdminPermission.OPERATE)
+        PlaceChangeRules.check(command.changes, clock.instant())
         val place =
             transactions.inTransaction {
                 val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
@@ -78,7 +82,6 @@ class PlaceWriteService(
             activeCategoryCodes =
                 savePlaces.lockActiveCategories(changes.categoryCodes.orEmpty() + setOfNotNull(changes.primaryCategoryCode)),
             activeLabelCodes = savePlaces.lockActiveLabels(changes.labelCodes.orEmpty()),
-            now = clock.instant(),
         )
 
     /** 사진 업로드 API가 아직 없어 쓸 수 있는 업로드도, 장소에 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */

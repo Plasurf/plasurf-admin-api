@@ -9,6 +9,7 @@ import com.plasurf.adminapi.place.domain.PlaceInvalidException
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.input.web.RequestBodyErrors
 import tools.jackson.databind.JsonNode
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -18,8 +19,8 @@ import java.time.format.DateTimeParseException
  * 장소 등록·수정 본문의 해석과 필드별 검사. 근거: plasurf-docs design/api/admin.md "장소 등록·수정 입력과 응답",
  * policies/product-policy.md "공통 입력 기준", "주소 정규화"
  *
- * 형식 오류는 `VALIDATION_FAILED`, 값 오류는 `PLACE_INVALID`다. 여러 필드나 현재 값을 함께 보는 규칙은 `PlaceEditing`이 한다.
- * CONTRACT-GAP(#101): 분류 코드의 중복과 허용하지 않는 영업 상태의 오류 코드가 계약에 없어 공통 필드 코드에서 골랐다.
+ * 형식 오류는 `VALIDATION_FAILED`, 값 오류는 `PLACE_INVALID`다. 여러 필드나 현재 시각을 함께 보는 규칙은
+ * `PlaceChangeRules`, 저장된 값을 함께 보는 규칙은 `PlaceEditing`이 한다.
  */
 internal class PlaceInput {
     private val errors = RequestBodyErrors(::PlaceInvalidException)
@@ -91,7 +92,11 @@ internal class PlaceInput {
 
     private fun name(node: JsonNode): String? {
         val name = InputNormalization.text(storable(errors.string(node) ?: return null, "name") ?: return null)
-        return name.ifEmpty { errors.invalid("name", "REQUIRED") }
+        return when {
+            name.isEmpty() -> errors.invalid("name", "REQUIRED")
+            InputNormalization.codePointLength(name) > NAME_MAX_LENGTH -> errors.invalid("name", "TOO_LONG")
+            else -> name
+        }
     }
 
     /** 비울 수 있는 텍스트. 앞뒤 공백 제거와 NFC 정규화 뒤 비면 비우기다. */
@@ -108,26 +113,20 @@ internal class PlaceInput {
         }
 
     /**
-     * 주소. NFC, 앞뒤 공백 제거에 더해 내부의 연속 공백을 일반 공백 한 칸으로 줄인다.
+     * 주소. 근거: plasurf-docs policies/product-policy.md "주소 정규화"
      *
-     * CONTRACT-GAP(#101): 어떤 문자가 공백인지 계약에 없다. 웹에서 복사한 주소에 섞이는 줄바꿈 없는 공백(U+00A0)도 공백으로 본다.
-     * 그대로 두면 화면에서는 같아 보이는데 일반 공백으로 검색해 찾지 못한다.
+     * 공백은 유니코드 `White_Space`로 판정한다. 일반 텍스트의 공백 기준([InputNormalization.text])과 달리 줄바꿈 없는 공백(U+00A0)을
+     * 포함하고 구분 제어 문자(U+001C~U+001F)는 포함하지 않는다.
      */
     private fun address(
         node: JsonNode?,
         field: String,
-    ): Change<String>? = text(node, field)?.let { Change(it.value?.let(::collapseWhitespace)?.ifEmpty { null }) }
-
-    private fun collapseWhitespace(value: String): String =
-        buildString {
-            value.forEach { char ->
-                if (!Character.isWhitespace(char) && !Character.isSpaceChar(char)) {
-                    append(char)
-                } else if (!endsWith(' ')) {
-                    append(' ')
-                }
-            }
-        }.trim(' ')
+    ): Change<String>? =
+        nullable(node) {
+            val raw = storable(errors.string(it) ?: return@nullable null, field) ?: return@nullable null
+            val address = Normalizer.normalize(raw, Normalizer.Form.NFC).replace(WHITE_SPACES, " ").trim(' ')
+            Change(address.ifEmpty { null })
+        }
 
     /** 영업 상태의 출처. `null`은 비우기지만, 보낸 문자열에는 공백이 아닌 문자가 있어야 한다. */
     private fun businessStatusSource(node: JsonNode?): Change<String>? {
@@ -222,9 +221,11 @@ internal class PlaceInput {
         }
 
     private companion object {
+        const val NAME_MAX_LENGTH = 100
         const val DESCRIPTION_MAX_LENGTH = 500
         const val LOCATION_DETAIL_MAX_LENGTH = 100
         const val PHOTO_MAX_COUNT = 5
+        val WHITE_SPACES = Regex("\\p{IsWhite_Space}+")
         val VERSION = Regex("^[1-9][0-9]*$")
 
         // 0000년은 ISO 형식이지만 실제 날짜가 아니다.
