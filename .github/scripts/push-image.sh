@@ -12,7 +12,9 @@ if [ "$(git rev-parse HEAD)" != "$sha" ]; then
   echo "체크아웃한 커밋이 $sha 가 아닙니다." >&2
   exit 1
 fi
-if [ -n "$(git status --porcelain)" ]; then
+# 조건문 안에서 바로 실행하면 git status가 실패해도 변경이 없는 것으로 보고 넘어간다.
+changes=$(git status --porcelain)
+if [ -n "$changes" ]; then
   echo "커밋하지 않은 변경이 있어 이미지를 만들지 않습니다." >&2
   exit 1
 fi
