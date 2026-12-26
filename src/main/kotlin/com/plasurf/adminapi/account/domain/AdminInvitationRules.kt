@@ -57,6 +57,7 @@ object AdminInvitationRules {
      * 접수가 확인돼도 계정이 아직 `INVITED`이고, 링크가 폐기되지 않았고, 발급자에게 초대 권한이 있을 때만 링크를 활성화한다.
      * 메일은 실제로 접수됐으므로 상태는 그대로 `ACCEPTED`로 기록한다.
      *
+     * @param issuerRoles 발급자의 현재 활성 역할. 최초 OWNER 시스템 발급은 `null`이고 발급자 확인을 생략한다
      * @param receivedAt 발송 결과를 받은 시각. 계정 행 잠금을 기다린 시간은 시한에 넣지 않는다
      * @param now 결과를 반영하는 시각
      */
@@ -64,7 +65,7 @@ object AdminInvitationRules {
         attempt: InvitationAttempt,
         attemptId: UUID,
         mail: MailDeliveryStatus,
-        issuerRoles: Set<AdminRole>,
+        issuerRoles: Set<AdminRole>?,
         receivedAt: Instant,
         now: Instant,
     ): InvitationSettlement {
@@ -90,7 +91,7 @@ object AdminInvitationRules {
                     activate =
                         attempt.accountStatus == AdminAccountStatus.INVITED &&
                             !attempt.attemptRevoked &&
-                            AdminPermission.MANAGE_ADMINS.isGrantedTo(issuerRoles),
+                            (issuerRoles == null || AdminPermission.MANAGE_ADMINS.isGrantedTo(issuerRoles)),
                 )
             }
         }

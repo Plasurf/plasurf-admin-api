@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.account.adapter.inbound.web
 
+import com.plasurf.adminapi.account.adapter.inbound.AdminEmailInput
 import com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountQuery
 import com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountUseCase
 import com.plasurf.adminapi.account.application.port.inbound.ListAdminAccountsQuery

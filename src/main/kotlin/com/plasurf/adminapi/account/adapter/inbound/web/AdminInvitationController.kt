@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.account.adapter.inbound.web
 
+import com.plasurf.adminapi.account.adapter.inbound.AdminEmailInput
 import com.plasurf.adminapi.account.application.port.inbound.InviteAdminCommand
 import com.plasurf.adminapi.account.application.port.inbound.InviteAdminUseCase
 import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitationCommand

@@ -9,15 +9,12 @@ import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitat
 import com.plasurf.adminapi.account.application.port.inbound.ReissueAdminInvitationUseCase
 import com.plasurf.adminapi.account.application.port.outbound.AdminInvitationsPort
 import com.plasurf.adminapi.account.application.port.outbound.ChangeAdminRolesPort
-import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.account.domain.AdminAccountNotFoundException
 import com.plasurf.adminapi.account.domain.AdminAccountStatus
 import com.plasurf.adminapi.account.domain.AdminEmailInUseException
-import com.plasurf.adminapi.account.domain.AdminInvitationRules
 import com.plasurf.adminapi.account.domain.AdminNotInvitedException
 import com.plasurf.adminapi.account.domain.AdminRoleChangeRules
 import com.plasurf.adminapi.account.domain.InvitationDelivery
-import com.plasurf.adminapi.account.domain.InvitationSettlement
 import com.plasurf.adminapi.account.domain.RoleChange
 import com.plasurf.adminapi.audit.application.port.inbound.AuditActor
 import com.plasurf.adminapi.audit.application.port.inbound.AuditDetails
@@ -29,21 +26,13 @@ import com.plasurf.adminapi.shared.auth.AdminPermission
 import com.plasurf.adminapi.shared.auth.AdminPermissionDeniedException
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
-import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.time.nowInMicros
-import com.plasurf.adminapi.shared.token.IssuedOneTimeToken
 import com.plasurf.adminapi.shared.token.OneTimeToken
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
 import java.util.UUID
 
 /**
@@ -55,7 +44,7 @@ import java.util.UUID
  *    감사 이벤트를 쓴다(초대). 재발급은 이전 미활성 시도를 폐기하고 새 시도를 등록한다.
  * 2. 트랜잭션 밖에서 메일을 보낸다(최대 `plasurf.mail.send-timeout`). 트랜잭션을 연 채 기다리지 않는다.
  * 3. 두 번째 트랜잭션: 대상과 발급자 계정 행을 잠그고, 최근 시도인지·계정 상태·발급자 초대 권한·확인 시한을 다시 본 뒤 링크
- *    활성화와 발송 결과를 함께 쓴다([AdminInvitationRules.settle]).
+ *    활성화와 발송 결과를 함께 쓴다. 2와 3은 [InvitationSender]가 한다.
  *
  * 초대 수락(auth)도 대상 계정 행을 잠가, 활성화·수락·발급자 권한 변경이 서로 줄을 선다.
  * 이메일·토큰·링크는 로그·예외 메시지·감사 이벤트에 넣지 않는다.
@@ -64,7 +53,7 @@ import java.util.UUID
 class AdminInvitationService(
     private val invitations: AdminInvitationsPort,
     private val roles: ChangeAdminRolesPort,
-    private val mail: InvitationMailPort,
+    private val sender: InvitationSender,
     private val passwords: HashPasswordUseCase,
     private val audit: RecordAuditEventUseCase,
     private val accounts: GetAdminAccountUseCase,
@@ -98,7 +87,7 @@ class AdminInvitationService(
                 ),
             )
         }
-        deliver(adminId, command.email, attemptId, token, actorId)
+        sender.deliver(adminId, command.email, attemptId, token, actorId)
         // 결과 반영은 취소와 관계없이 끝냈다. 취소된 요청이면 응답용 요약은 읽지 않는다.
         currentCoroutineContext().ensureActive()
         return accounts.get(GetAdminAccountQuery(command.actor, adminId)).summary
@@ -127,7 +116,7 @@ class AdminInvitationService(
                 invitations.startAttempt(command.adminId, attemptId, token.hash, actorId, clock.nowInMicros())
                 target.email
             }
-        return deliver(command.adminId, email, attemptId, token, actorId)
+        return sender.deliver(command.adminId, email, attemptId, token, actorId).delivery
     }
 
     /**
@@ -142,71 +131,5 @@ class AdminInvitationService(
         val actorRoles = roles.activeAssignmentsOf(setOf(actor.adminId))[actor.adminId]?.keys.orEmpty()
         if (actor.adminId !in existing || !AdminPermission.MANAGE_ADMINS.isGrantedTo(actorRoles)) throw AdminPermissionDeniedException()
         return actorRoles
-    }
-
-    /**
-     * 메일을 보내고 결과를 반영한다. 반영한(또는 더 최근 시도가 이미 기록한) 발송 상태를 돌려준다.
-     *
-     * 요청이 취소돼도(관리자 웹이 연결을 끊음) 끝까지 반영한다. 메일은 이미 접수됐을 수 있는데 반영하지 않으면, 받은 사람은
-     * 링크를 받았지만 링크가 활성화되지 않는다. 발송 대기는 제한 시간(5초) 안에 끝나므로 취소된 요청을 오래 붙잡지 않는다.
-     */
-    private suspend fun deliver(
-        adminId: UUID,
-        email: String,
-        attemptId: UUID,
-        token: IssuedOneTimeToken,
-        issuerId: UUID,
-    ): InvitationDelivery =
-        withContext(NonCancellable) {
-            val sent = send(email, token)
-            settle(adminId, attemptId, sent, receivedAt = clock.nowInMicros(), issuerId)
-        }
-
-    /**
-     * 발송 포트는 예외를 던지지 않기로 했지만(`InvitationMailPort`), 구현(문구 조립, 이후의 운영 발송 어댑터)에 버그가 있어도
-     * 결과는 기록해야 한다. 접수됐는지 알 수 없으므로 `UNKNOWN`으로 보고 링크는 활성화하지 않는다(재발급으로 다시 보낸다).
-     */
-    private suspend fun send(
-        email: String,
-        token: IssuedOneTimeToken,
-    ): MailDeliveryStatus =
-        try {
-            mail.send(email, token.value)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // 예외 메시지에 받는 주소가 들어 있을 수 있어 종류만 남긴다.
-            log.error("초대 메일 발송기가 예외를 던져 접수 미확인으로 기록한다: cause={}", e.javaClass.name)
-            MailDeliveryStatus.UNKNOWN
-        }
-
-    private suspend fun settle(
-        adminId: UUID,
-        attemptId: UUID,
-        sent: MailDeliveryStatus,
-        receivedAt: Instant,
-        issuerId: UUID,
-    ): InvitationDelivery =
-        transactions.inTransaction {
-            roles.lockAccounts(setOf(adminId, issuerId))
-            val attempt = invitations.attemptOf(adminId) ?: throw AdminAccountNotFoundException()
-            val issuerRoles = roles.activeAssignmentsOf(setOf(issuerId))[issuerId]?.keys.orEmpty()
-            val now = clock.nowInMicros()
-            when (val settlement = AdminInvitationRules.settle(attempt, attemptId, sent, issuerRoles, receivedAt, now)) {
-                // 더 최근 시도가 이미 PENDING 이상을 기록했다. 그 상태를 그대로 돌려준다.
-                InvitationSettlement.Stale -> {
-                    checkNotNull(attempt.delivery) { "최근 초대 시도에 발송 상태가 없음" }
-                }
-
-                is InvitationSettlement.Record -> {
-                    if (settlement.activate) invitations.activate(adminId, attemptId, now, now.plus(AdminInvitationRules.LINK_VALIDITY))
-                    invitations.recordDelivery(adminId, settlement.status, now)
-                    InvitationDelivery(settlement.status, now)
-                }
-            }
-        }
-
-    private companion object {
-        val log: Logger = LoggerFactory.getLogger(AdminInvitationService::class.java)
     }
 }

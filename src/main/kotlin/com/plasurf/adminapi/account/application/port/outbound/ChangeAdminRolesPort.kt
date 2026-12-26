@@ -17,11 +17,14 @@ interface ChangeAdminRolesPort {
     /** 계정별 현재 활성 역할과 그 부여 이력 ID. 계약에 없는 역할 코드는 뺀다. */
     suspend fun activeAssignmentsOf(adminIds: Set<UUID>): Map<UUID, Map<AdminRole, UUID>>
 
-    /** @return 새 부여 이력 ID. 재부여도 새 행이다. */
+    /**
+     * @param grantedBy 부여한 관리자. 최초 OWNER 시스템 발급은 `null`
+     * @return 새 부여 이력 ID. 재부여도 새 행이다.
+     */
     suspend fun grant(
         adminId: UUID,
         role: AdminRole,
-        grantedBy: UUID,
+        grantedBy: UUID?,
         at: Instant,
     ): UUID
 

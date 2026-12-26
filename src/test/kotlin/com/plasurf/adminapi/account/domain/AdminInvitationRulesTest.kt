@@ -27,7 +27,7 @@ class AdminInvitationRulesTest {
     private fun settle(
         attempt: InvitationAttempt = attempt(),
         mail: MailDeliveryStatus = MailDeliveryStatus.ACCEPTED,
-        issuerRoles: Set<AdminRole> = superadmin,
+        issuerRoles: Set<AdminRole>? = superadmin,
         received: Duration = Duration.ofSeconds(3),
         settled: Duration = received,
     ) = AdminInvitationRules.settle(attempt, attemptId, mail, issuerRoles, issuedAt.plus(received), issuedAt.plus(settled))
@@ -43,6 +43,13 @@ class AdminInvitationRulesTest {
     fun recordsFailures() {
         assertThat(settle(mail = MailDeliveryStatus.FAILED)).isEqualTo(Record(InvitationDeliveryStatus.FAILED, activate = false))
         assertThat(settle(mail = MailDeliveryStatus.UNKNOWN)).isEqualTo(Record(InvitationDeliveryStatus.UNKNOWN, activate = false))
+    }
+
+    // plasurf-docs design/authentication.md "초대와 활성화" 3: 최초 OWNER 시스템 발급은 발급자 확인을 생략한다.
+    @Test
+    @DisplayName("최초 OWNER 시스템 발급은 발급자가 없어도 활성화한다")
+    fun systemIssuanceSkipsIssuerCheck() {
+        assertThat(settle(issuerRoles = null)).isEqualTo(Record(InvitationDeliveryStatus.ACCEPTED, activate = true))
     }
 
     @Test

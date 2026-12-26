@@ -58,7 +58,7 @@ class AdminInvitationPersistenceAdapter : AdminInvitationsPort {
         adminId: UUID,
         attemptId: UUID,
         tokenHash: ByteArray,
-        issuedBy: UUID,
+        issuedBy: UUID?,
         at: Instant,
     ) {
         // "새 초대 시도는 계정 행을 잠근 상태에서 이전 미활성 시도를 폐기하고 최신 시도로 등록한다"(data-model).

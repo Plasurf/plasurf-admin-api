@@ -51,7 +51,7 @@ class AdminInvitationServiceTest {
             override suspend fun grant(
                 adminId: UUID,
                 role: AdminRole,
-                grantedBy: UUID,
+                grantedBy: UUID?,
                 at: Instant,
             ) = UUID.randomUUID().also { writes += "grant" }
 
@@ -87,7 +87,7 @@ class AdminInvitationServiceTest {
                 adminId: UUID,
                 attemptId: UUID,
                 tokenHash: ByteArray,
-                issuedBy: UUID,
+                issuedBy: UUID?,
                 at: Instant,
             ) {
                 writes += "attempt"
@@ -140,24 +140,31 @@ class AdminInvitationServiceTest {
     private var mailFailure: RuntimeException? = null
     private val recorded = mutableListOf<InvitationDeliveryStatus>()
 
+    private val mailPort =
+        object : InvitationMailPort {
+            override suspend fun send(
+                email: String,
+                token: String,
+            ): MailDeliveryStatus {
+                mailSent += email
+                mailStarted.complete(Unit)
+                releaseMail?.await()
+                mailFailure?.let { throw it }
+                now = now.plus(mailTakes)
+                return MailDeliveryStatus.ACCEPTED
+            }
+        }
+
+    private val transactions =
+        object : TransactionPort {
+            override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+        }
+
     private fun service(actorRoles: Set<AdminRole>) =
         AdminInvitationService(
             invitations = invitationsPort,
             roles = rolesPort(actorRoles),
-            mail =
-                object : InvitationMailPort {
-                    override suspend fun send(
-                        email: String,
-                        token: String,
-                    ): MailDeliveryStatus {
-                        mailSent += email
-                        mailStarted.complete(Unit)
-                        releaseMail?.await()
-                        mailFailure?.let { throw it }
-                        now = now.plus(mailTakes)
-                        return MailDeliveryStatus.ACCEPTED
-                    }
-                },
+            sender = InvitationSender(invitationsPort, rolesPort(actorRoles), mailPort, transactions, clock),
             passwords =
                 object : HashPasswordUseCase {
                     override suspend fun hash(password: String) = "hash"
@@ -171,10 +178,7 @@ class AdminInvitationServiceTest {
                     override suspend fun get(query: com.plasurf.adminapi.account.application.port.inbound.GetAdminAccountQuery) =
                         error("호출되면 안 된다")
                 },
-            transactions =
-                object : TransactionPort {
-                    override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
-                },
+            transactions = transactions,
             clock = clock,
         )
 

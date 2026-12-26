@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.account.adapter.inbound.web
+package com.plasurf.adminapi.account.adapter.inbound
 
 import com.plasurf.adminapi.shared.error.ValidationFailedException
 import com.plasurf.adminapi.shared.input.InputNormalization
@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Email
 import org.springframework.stereotype.Component
 
 /**
- * 관리자 이메일 입력(목록의 `email` 쿼리, 초대 본문의 `email`)을 정리하고 형식을 본다. OpenAPI `format: email`.
+ * 관리자 이메일 입력(목록의 `email` 쿼리, 초대 본문의 `email`, 최초 OWNER 발급 명령의 승인된 이메일)을 정리하고 형식을 본다. OpenAPI `format: email`.
  *
  * 저장할 수 없는 문자는 바꾸지 않고 입력 오류이고(docs/conventions.md "입력 검증"), 앞뒤 공백 제거·소문자로 정리한 값이
  * 이메일 형식이 아니면 `400 VALIDATION_FAILED`다. 형식 기준은 plasurf-api `LoginRequest`와 같은 `@Email`이다.

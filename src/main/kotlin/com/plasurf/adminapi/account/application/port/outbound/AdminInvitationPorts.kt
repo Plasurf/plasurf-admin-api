@@ -31,12 +31,14 @@ interface AdminInvitationsPort {
     /**
      * 새 초대 시도를 등록한다. 이전 미활성 시도는 폐기하고(이미 활성화한 링크는 접수 확인까지 유지), 활성화 전 링크를 저장하고,
      * 계정의 최근 시도·`PENDING`·시각을 함께 갱신한다.
+     *
+     * @param issuedBy 발급한 관리자. 최초 OWNER 시스템 발급은 `null`
      */
     suspend fun startAttempt(
         adminId: UUID,
         attemptId: UUID,
         tokenHash: ByteArray,
-        issuedBy: UUID,
+        issuedBy: UUID?,
         at: Instant,
     )
 

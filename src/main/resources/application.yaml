@@ -69,6 +69,9 @@ plasurf:
     # sender=resend일 때 쓰는 발송 전용 API 키. 운영은 Secret Manager에서 넣는다.
     resend:
       api-key: ${ADMIN_RESEND_API_KEY:}
+  # 최초 OWNER 발급 명령(issue-first-owner)만 쓴다. 운영은 승인된 이메일을 Secret Manager에서 넣는다.
+  first-owner:
+    email: ${ADMIN_FIRST_OWNER_EMAIL:}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}
   # 관리자 로그인 실패 제한 (plasurf-docs design/authentication.md "로그인 실패 제한").

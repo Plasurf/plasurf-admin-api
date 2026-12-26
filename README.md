@@ -14,12 +14,13 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 역할 권한 검사와 감사 이벤트 기록(`audit_outbox`, 업무 변경과 같은 트랜잭션)
 - 관리자 목록·상세·역할 이력 조회(`GET /admins`, `GET /admins/{adminId}`, `GET /admins/{adminId}/role-assignments`)와 역할 부여·해제(`PUT`·`DELETE /admins/{adminId}/roles/{roleCode}`)
 - 관리자 초대와 초대 링크 재발급(`POST /admin-invitations`, `POST /admins/{adminId}/invitations`, 메일 접수 확인 후 링크 활성화)
+- 최초 `OWNER` 발급 명령(`issue-first-owner`, 웹 서버 없이 한 번 실행하고 종료)
 - 메일 발송(운영 Resend, 로컬 SMTP·Mailpit, 발송 대기 제한)
 - 초대·재설정 링크 사전 확인과 초대 수락(`POST /auth/link-validations`, `POST /auth/invitation-acceptances`, 관리자 비밀번호 15~128자·흔한 비밀번호 차단)
 - 비밀번호 재설정 요청과 재설정(`POST /auth/password-reset-requests`, `POST /auth/password-resets`, 60분 요청 한도, 재설정 뒤 모든 세션 폐기와 이메일 단위 로그인 제한 초기화)
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-증빙 사진 열람(서명 URL), 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 최초 관리자 계정을 만드는 절차가 없어, 로컬에서 로그인하려면 `admin_accounts`에 Argon2id 해시와 함께 직접 넣는다.
+증빙 사진 열람(서명 URL), 장소 관리, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
 
 ## 로컬 실행
 
@@ -75,8 +76,21 @@ set -a; source .env; set +a     # 셸을 새로 열 때마다
 
 `plasurf-infra/local/.env`를 예전에 만들었다면 `ADMIN_LOGIN_THROTTLE_HMAC_KEY`나 `ADMIN_PASSWORD_RESET_HMAC_KEY`가 없어 `--profile admin up`에서 관리자 API만 시작하지 않는다(DB·Mailpit은 뜬다). `.env.example`을 보고 빠진 키를 다른 키와 다른 32바이트 이상 값으로 더한다.
 
+### 최초 OWNER 발급
+
+DB와 Mailpit을 띄우고 `.env`를 불러온 셸에서 실행한다. 웹 서버를 띄우지 않고 한 번 처리한 뒤 끝난다.
+
+```sh
+ADMIN_FIRST_OWNER_EMAIL=owner@example.com ./gradlew bootRun --args='issue-first-owner'
+```
+
+Mailpit에 온 초대 메일의 링크로 관리자 웹에서 비밀번호를 설정하면 로그인할 수 있다. 이미 보낸 링크가 유효하면 다시 보내지 않으며, 다시 보내려면 `--args='issue-first-owner --reissue'`로 실행한다. 종료 코드는 초대했거나 할 일이 없으면 `0`, 확인할 일이 남았으면 `1`, 명령이나 옵션이 틀렸으면 `2`다. 운영 절차는 `plasurf-docs/infrastructure/initial-setup.md`가 기준이고, 컨테이너 이미지에는 `issue-first-owner`를 인자로 넘긴다.
+
+### 환경 변수
+
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
+- `ADMIN_FIRST_OWNER_EMAIL`: 최초 `OWNER`로 승인된 이메일. `issue-first-owner` 명령만 쓰며, 이때는 필수다. 운영은 Secret Manager에서 넣는다. 웹 서버에는 넣지 않는다.
 - `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
 - `ADMIN_PASSWORD_RESET_HMAC_KEY`: **필수.** 비밀번호 재설정 요청 집계(`password_reset_requests`)에 이메일과 IP 대신 저장하는 HMAC의 키. `ADMIN_LOGIN_THROTTLE_HMAC_KEY`와 다른 값으로 두고, 조건은 같다(32바이트 이상, 없거나 짧으면 시작하지 않음, 운영은 Secret Manager).
 - 로그인 실패 제한 수치(`plasurf.login-throttle.*`): 기본값은 계약의 관리자 기준이다(`plasurf-docs/design/authentication.md` "로그인 실패 제한"). 같은 이메일은 15분 안에 5번 실패하면 5분부터 두 배씩 최대 30분, 같은 출처는 15분 안에 20번 실패하면 15분부터 두 배씩 최대 1시간 막힌다. 바꿀 때는 `PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD`처럼 Spring 환경 변수로 넣는다. 동시 로그인은 인스턴스당 2개다.
