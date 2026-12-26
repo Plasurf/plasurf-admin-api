@@ -430,6 +430,29 @@ class PlaceWriteApiTest {
     }
 
     @Test
+    @DisplayName("확인 정보 한쪽만 null로 보내면, 상태가 바뀔 때는 생략한 쪽까지 알리고 그대로면 null로 보낸 쪽만 알린다")
+    fun reportsMissingVerificationByStatusChange() {
+        category(category)
+        val verification = """"businessStatusSource":"전화","businessStatusVerifiedAt":"2026-01-02T03:04:05Z""""
+        val operating = create("{${required()},$verification}").id()
+        val closed = create("{${required()},\"businessStatus\":\"closed\",$verification}").id()
+        val places = mapOf("operating" to operating, "closed" to closed)
+        val fields = listOf("businessStatusSource", "businessStatusVerifiedAt")
+
+        places.forEach { (stored, id) ->
+            places.keys.forEach { requested ->
+                fields.forEach { cleared ->
+                    val error = patchError(400, "PLACE_INVALID", id, "1", """"businessStatus":"$requested","$cleared":null""")
+                    val missing = if (requested == stored) listOf(cleared) else fields
+                    assertThat(api.fieldErrors(error))
+                        .`as`("$stored → $requested, $cleared")
+                        .containsExactlyElementsOf(missing.map { "$it:REQUIRED" })
+                }
+            }
+        }
+    }
+
+    @Test
     @DisplayName("이름은 정리한 뒤 100 코드 포인트까지, 확인 시각은 서기 1년부터 받는다")
     fun acceptsBoundaryValues() {
         category(category)

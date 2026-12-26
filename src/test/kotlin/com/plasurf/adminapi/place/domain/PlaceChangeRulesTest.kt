@@ -38,7 +38,7 @@ class PlaceChangeRulesTest {
     }
 
     @Test
-    @DisplayName("출처와 확인 시각은 한쪽만 보낼 수 없고, 휴업·폐업을 보내면서 null로 비울 수 없다")
+    @DisplayName("출처와 확인 시각은 한쪽만 보낼 수 없고, 휴업·폐업을 보내면서 둘 다 null로 비울 수 없다")
     fun requiresVerificationPair() {
         assertThat(errors(PlaceChanges(businessStatusSource = source))).containsExactly("businessStatusVerifiedAt:REQUIRED")
         assertThat(errors(PlaceChanges(businessStatusSource = none, businessStatusVerifiedAt = Change(now))))
@@ -78,6 +78,8 @@ class PlaceChangeRulesTest {
         listOf(
             PlaceChanges(),
             PlaceChanges(businessStatus = BusinessStatus.CLOSED),
+            PlaceChanges(businessStatus = BusinessStatus.CLOSED, businessStatusSource = none),
+            PlaceChanges(businessStatus = BusinessStatus.CLOSED, businessStatusVerifiedAt = none),
             PlaceChanges(businessStatusSource = none),
             PlaceChanges(businessStatusSource = none, businessStatusVerifiedAt = none),
             PlaceChanges(openedOn = Change(LocalDate.of(2020, 1, 2))),

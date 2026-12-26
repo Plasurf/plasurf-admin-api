@@ -23,17 +23,23 @@ object PlaceChangeRules {
         if (errors.isNotEmpty()) throw PlaceInvalidException(errors)
     }
 
-    /** 출처와 확인 시각은 한쪽만 보낼 수 없고, 휴업·폐업을 보내면서 비울 수 없다. */
+    /**
+     * 출처와 확인 시각은 한쪽만 보낼 수 없고, 휴업·폐업을 보내면서 둘 다 비울 수 없다.
+     *
+     * 휴업·폐업을 보내면서 한쪽만 비우고 다른 쪽을 생략한 요청은 여기서 판단하지 않는다. 생략한 쪽도 필요한지는 상태가 실제로
+     * 바뀌는지에 달려 있어 [PlaceEditing]이 알린다.
+     */
     private fun verificationErrors(
         changes: PlaceChanges,
         now: Instant,
     ): List<FieldError> {
         val source = changes.businessStatusSource
         val verifiedAt = changes.businessStatusVerifiedAt
-        val mustVerify = changes.businessStatus != null && changes.businessStatus != BusinessStatus.OPERATING
+        val closing = changes.businessStatus != null && changes.businessStatus != BusinessStatus.OPERATING
+        val clearsBoth = closing && source.clears() && verifiedAt.clears()
         return listOfNotNull(
-            required("businessStatusSource").takeIf { source.missingBeside(verifiedAt) || (mustVerify && source.clears()) },
-            required("businessStatusVerifiedAt").takeIf { verifiedAt.missingBeside(source) || (mustVerify && verifiedAt.clears()) },
+            required("businessStatusSource").takeIf { clearsBoth || source.missingBeside(verifiedAt) },
+            required("businessStatusVerifiedAt").takeIf { clearsBoth || verifiedAt.missingBeside(source) },
             unsupported("businessStatusVerifiedAt").takeIf { verifiedAt?.value?.isAfter(now) == true },
         )
     }
