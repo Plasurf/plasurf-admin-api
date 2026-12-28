@@ -25,8 +25,8 @@ data class PlacePhotoUpload(
     }
 
     companion object {
-        // CONTRACT-GAP(#116): 장소 사진의 객체 키 규칙이 정해지지 않아 회원 이미지와 같은 모양으로 만든다. 장소에 연결해도 키를 유지하므로
-        // 장소 ID를 넣지 않는다.
+        // 객체 키는 업로드 ID로만 정한다. 장소에 연결하거나 순서를 바꿔도 그대로 쓴다.
+        // 근거: plasurf-docs design/data-model.md `place_photo_uploads`
         fun sourceKeyOf(uploadId: UUID): String = "places/$uploadId"
 
         fun displayKeyOf(uploadId: UUID): String = "places/$uploadId.webp"
