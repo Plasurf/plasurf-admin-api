@@ -267,7 +267,11 @@ class PlaceWriteApiTest {
         val updated = patch(id, "1", """"name":"먼저"""")
 
         // 분류 상태처럼 저장된 값을 봐야 하는 오류보다 버전 충돌을 먼저 알린다.
-        listOf(""""name":"나중"""", """"primaryCategoryCode":"${uniqueCode()}"""").forEach {
+        listOf(
+            """"name":"나중"""",
+            """"primaryCategoryCode":"${uniqueCode()}"""",
+            """"businessStatus":"closed","businessStatusSource":null""",
+        ).forEach {
             patchError(409, "PLACE_VERSION_CONFLICT", id, "1", it)
         }
         assertThat(get(id)).isEqualTo(updated)
@@ -391,8 +395,8 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("사진이 연결된 장소는 응답을 만들 수 없는 동안 저장하지 않고 실패해, 값과 버전이 그대로다")
-    fun failsBeforeSavingPlaceWithPhotos() {
+    @DisplayName("사진 URL을 서명하지 못하면 저장도 되돌려, 값과 버전이 그대로다")
+    fun rollsBackWhenPhotosCannotBeSigned() {
         val name = uniqueCode()
         val id =
             runBlocking { places.create(NewPlace(name)).also { places.addPhoto(it, 1, "$name/1") } }.toString()

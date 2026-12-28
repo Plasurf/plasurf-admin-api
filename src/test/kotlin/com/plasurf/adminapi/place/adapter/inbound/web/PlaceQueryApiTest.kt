@@ -282,6 +282,26 @@ class PlaceQueryApiTest {
     }
 
     @Test
+    @DisplayName("사진이 연결된 장소를 수정하면 사진을 그대로 두고 URL과 함께 돌려주며, 사진 변경은 아직 저장하지 않고 실패한다")
+    fun updatesPlaceKeepingPhotos() {
+        val id = create(NewPlace(mark))
+        val photo = runBlocking { places.addPhoto(id, 1, "$mark/1") }
+        val uri = "/api/v1/places/$id"
+
+        val updated = api.success(200, HttpMethod.PATCH, uri, superadminToken, """{"expectedVersion":"1","description":"새 소개"}""")
+        assertThat(updated["version"].asString()).isEqualTo("2")
+        assertThat(updated["place"]["description"].asString()).isEqualTo("새 소개")
+        assertThat(updated["place"]["photos"].toString())
+            .isEqualTo("""[{"id":"$photo","url":"https://signed.test/$mark/1","source":null}]""")
+
+        listOf("[]", """[{"photoId":"$photo"}]""").forEach { photos ->
+            val body = """{"expectedVersion":"2","description":"또 다른 소개","photos":$photos}"""
+            api.error(500, "INTERNAL_ERROR", HttpMethod.PATCH, uri, superadminToken, body)
+        }
+        assertThat(api.success(200, HttpMethod.GET, uri, superadminToken)).isEqualTo(updated)
+    }
+
+    @Test
     @DisplayName("상세의 없는 값은 null이고 레이블·사진이 없으면 빈 배열이다")
     fun detailWithoutOptionalValues() {
         val body = api.success(200, HttpMethod.GET, "/api/v1/places/${create(NewPlace(mark))}", superadminToken)
