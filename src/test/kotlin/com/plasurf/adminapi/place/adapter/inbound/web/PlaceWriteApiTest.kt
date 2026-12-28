@@ -267,7 +267,11 @@ class PlaceWriteApiTest {
         val updated = patch(id, "1", """"name":"먼저"""")
 
         // 분류 상태처럼 저장된 값을 봐야 하는 오류보다 버전 충돌을 먼저 알린다.
-        listOf(""""name":"나중"""", """"primaryCategoryCode":"${uniqueCode()}"""").forEach {
+        listOf(
+            """"name":"나중"""",
+            """"primaryCategoryCode":"${uniqueCode()}"""",
+            """"businessStatus":"closed","businessStatusSource":null""",
+        ).forEach {
             patchError(409, "PLACE_VERSION_CONFLICT", id, "1", it)
         }
         assertThat(get(id)).isEqualTo(updated)
