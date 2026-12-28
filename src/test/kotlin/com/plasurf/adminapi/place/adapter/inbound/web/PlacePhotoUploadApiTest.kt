@@ -20,6 +20,7 @@ import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 // plasurf-docs design/api/admin.md "공용 장소 사진 업로드 주소 발급", "공용 장소 사진 처리 상태 조회",
@@ -57,7 +58,9 @@ class PlacePhotoUploadApiTest {
     @Test
     @DisplayName("업로드 주소와 헤더를 발급하고, 같은 ID의 원본·표시용 키와 만료 시각을 PENDING 행으로 저장한다")
     fun issuesUpload() {
+        val before = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         val issued = issue()
+        val after = Instant.now()
 
         val id = issued["uploadId"].asString()
         assertThat(issued.propertyNames().asSequence().toSet()).containsExactlyInAnyOrder("uploadId", "status", "upload")
@@ -68,7 +71,7 @@ class PlacePhotoUploadApiTest {
         assertThat(upload["url"].asString()).startsWith("https://storage.googleapis.com/test-uploads/places/$id?")
         assertThat(upload["headers"].toString()).isEqualTo("""{"Content-Type":"image/png","x-goog-content-length-range":"1,20971520"}""")
         val expiresAt = Instant.parse(upload["expiresAt"].asString())
-        assertThat(Duration.between(Instant.now(), expiresAt)).isBetween(Duration.ofMinutes(9), Duration.ofMinutes(10))
+        assertThat(expiresAt.minus(Duration.ofMinutes(10))).isBetween(before, after)
 
         val row =
             runBlocking {
