@@ -48,12 +48,6 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
                 .select(LabelRefsTable.code)
                 .where { LabelLinksTable.placeId eq placeId }
                 .toList()
-        val photo =
-            PlacePhotosTable
-                .select(PlacePhotosTable.id)
-                .where { PlacePhotosTable.placeId eq placeId }
-                .limit(1)
-                .firstOrNull()
         return LockedPlace(
             content =
                 PlaceContent(
@@ -73,7 +67,7 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
                     labelCodes = labels.map { it[LabelRefsTable.code] }.toSet(),
                 ),
             version = row[PlacesTable.editVersion],
-            hasPhotos = photo != null,
+            photos = linkedPhotosOf(placeId),
         )
     }
 

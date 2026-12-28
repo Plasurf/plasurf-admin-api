@@ -88,7 +88,7 @@ class PlacePersistenceAdapter : LoadPlacesPort {
             locationDetail = row[PlacesTable.detailLocation],
             categories = categories.map { it.toCategoryRef() },
             labels = labelsOf(placeId),
-            photos = photosOf(placeId),
+            photos = linkedPhotosOf(placeId),
             version = row[PlacesTable.editVersion],
             updatedAt = row[PlacesTable.updatedAt].toInstant(),
             businessStatusSource = row[PlacesTable.businessStatusSource],
@@ -113,14 +113,6 @@ class PlacePersistenceAdapter : LoadPlacesPort {
             .orderBy(CodePointOrder(LabelRefsTable.code) to SortOrder.ASC)
             .toList()
             .map { PlaceLabelRef(it[LabelRefsTable.code], it[LabelRefsTable.name]) }
-
-    private suspend fun photosOf(placeId: UUID): List<PlacePhoto> =
-        PlacePhotosTable
-            .selectAll()
-            .where { PlacePhotosTable.placeId eq placeId }
-            .orderBy(PlacePhotosTable.position to SortOrder.ASC)
-            .toList()
-            .map { PlacePhoto(it[PlacePhotosTable.id], it[PlacePhotosTable.storageKey], it[PlacePhotosTable.photoSource]) }
 
     private fun ResultRow.toOverview(primaryCategory: PlaceCategoryRef) =
         PlaceOverview(
@@ -149,3 +141,12 @@ class PlacePersistenceAdapter : LoadPlacesPort {
                 }.join(CategoryRefsTable, JoinType.INNER, CategoryLinksTable.categoryId, CategoryRefsTable.id)
     }
 }
+
+/** 장소에 연결된 사진. 표시 순서대로다. */
+internal suspend fun linkedPhotosOf(placeId: UUID): List<PlacePhoto> =
+    PlacePhotosTable
+        .selectAll()
+        .where { PlacePhotosTable.placeId eq placeId }
+        .orderBy(PlacePhotosTable.position to SortOrder.ASC)
+        .toList()
+        .map { PlacePhoto(it[PlacePhotosTable.id], it[PlacePhotosTable.storageKey], it[PlacePhotosTable.photoSource]) }

@@ -51,7 +51,6 @@ internal class PlaceInput {
             labelCodes = request.labelCodes?.let { codes(it, "labelCodes") },
         )
 
-    /** 새 사진의 출처는 형식만 검사한다. 사진 업로드를 구현할 때 저장한다. */
     fun photos(
         node: JsonNode?,
         creating: Boolean,
@@ -61,7 +60,7 @@ internal class PlaceInput {
         val photos = node.toList().map { photo(it, creating) ?: return null }
         return when {
             photos.size > PHOTO_MAX_COUNT -> errors.invalid("photos", "TOO_MANY")
-            photos.toSet().size != photos.size -> errors.invalid("photos", "DUPLICATE")
+            photos.distinctBy(::photoKey).size != photos.size -> errors.invalid("photos", "DUPLICATE")
             else -> photos
         }
     }
@@ -78,9 +77,13 @@ internal class PlaceInput {
             }
 
             fields == setOf("uploadId") || fields == setOf("uploadId", "source") -> {
-                val source = node["source"]
-                if (source != null && !source.isNull && storable(errors.string(source) ?: return null, "photos") == null) return null
-                errors.uuid(node["uploadId"])?.let(PlacePhotoInput::Upload)
+                val source =
+                    node["source"]
+                        ?.takeUnless { it.isNull }
+                        ?.let { storable(errors.string(it) ?: return null, "photos") ?: return null }
+                        ?.let(InputNormalization::text)
+                        ?.ifEmpty { null }
+                errors.uuid(node["uploadId"])?.let { PlacePhotoInput.Upload(it, source) }
             }
 
             else -> {
@@ -88,6 +91,13 @@ internal class PlaceInput {
             }
         }
     }
+
+    /** 같은 사진인지 가르는 값. 출처만 다른 같은 업로드도 중복이다. */
+    private fun photoKey(photo: PlacePhotoInput): PlacePhotoInput =
+        when (photo) {
+            is PlacePhotoInput.Existing -> photo
+            is PlacePhotoInput.Upload -> photo.copy(source = null)
+        }
 
     private fun name(node: JsonNode): String? {
         val name = InputNormalization.text(storable(errors.string(node) ?: return null, "name") ?: return null)

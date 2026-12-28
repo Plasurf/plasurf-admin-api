@@ -381,7 +381,7 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("새 사진 업로드는 409, 이 장소에 없는 사진은 400이고 장소를 저장하지 않는다")
+    @DisplayName("없는 사진 업로드는 409, 이 장소에 없는 사진은 400이고 장소를 저장하지 않는다")
     fun rejectsUnavailablePhotos() {
         category(category)
         val upload = """"photos":[{"uploadId":"${UUID.randomUUID()}","source":null}]"""

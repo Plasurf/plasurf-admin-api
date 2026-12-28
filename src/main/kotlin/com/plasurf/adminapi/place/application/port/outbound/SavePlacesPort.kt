@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.place.application.port.outbound
 
 import com.plasurf.adminapi.place.domain.PlaceContent
+import com.plasurf.adminapi.place.domain.PlacePhoto
 import java.time.Instant
 import java.util.UUID
 
@@ -25,7 +26,7 @@ interface SavePlacesPort {
         at: Instant,
     )
 
-    /** [current]와 달라진 값을 저장하고 편집 버전을 1 올린다. 좌표가 달라졌으면 행정구역을 비운다. */
+    /** [current]와 달라진 값을 저장하고 편집 버전을 1 올린다. 사진만 바뀌어 달라진 값이 없어도 버전은 올린다. 좌표가 달라졌으면 행정구역을 비운다. */
     suspend fun update(
         placeId: UUID,
         current: PlaceContent,
@@ -34,8 +35,9 @@ interface SavePlacesPort {
     )
 }
 
+/** @property photos 연결된 사진. 표시 순서대로다 */
 data class LockedPlace(
     val content: PlaceContent,
     val version: Long,
-    val hasPhotos: Boolean,
+    val photos: List<PlacePhoto>,
 )

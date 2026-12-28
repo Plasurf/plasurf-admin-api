@@ -7,6 +7,7 @@ import com.plasurf.adminapi.place.domain.PlacePhotoUpload
 import com.plasurf.adminapi.place.domain.PlacePhotoUploadStatus
 import com.plasurf.adminapi.shared.time.toUtcOffset
 import kotlinx.coroutines.flow.firstOrNull
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
@@ -35,14 +36,15 @@ class PlacePhotoUploadPersistenceAdapter :
             .selectAll()
             .where { PlacePhotoUploadsTable.id eq uploadId }
             .firstOrNull()
-            ?.let { row ->
-                PlacePhotoUpload(
-                    id = row[PlacePhotoUploadsTable.id],
-                    createdBy = row[PlacePhotoUploadsTable.createdByAdminId],
-                    status = PlacePhotoUploadStatus.valueOf(row[PlacePhotoUploadsTable.status]),
-                    displayStorageKey = row[PlacePhotoUploadsTable.displayStorageKey],
-                    errorCode = row[PlacePhotoUploadsTable.errorCode],
-                    unattachedExpiresAt = row[PlacePhotoUploadsTable.unattachedExpiresAt]?.toInstant(),
-                )
-            }
+            ?.toPlacePhotoUpload()
 }
+
+internal fun ResultRow.toPlacePhotoUpload() =
+    PlacePhotoUpload(
+        id = this[PlacePhotoUploadsTable.id],
+        createdBy = this[PlacePhotoUploadsTable.createdByAdminId],
+        status = PlacePhotoUploadStatus.valueOf(this[PlacePhotoUploadsTable.status]),
+        displayStorageKey = this[PlacePhotoUploadsTable.displayStorageKey],
+        errorCode = this[PlacePhotoUploadsTable.errorCode],
+        unattachedExpiresAt = this[PlacePhotoUploadsTable.unattachedExpiresAt]?.toInstant(),
+    )

@@ -39,8 +39,9 @@ sealed interface PlacePhotoInput {
         val photoId: UUID,
     ) : PlacePhotoInput
 
-    /** 새로 올린 사진. */
+    /** 새로 올린 사진. [source]는 사진 출처이고 없으면 `null`이다. */
     data class Upload(
         val uploadId: UUID,
+        val source: String?,
     ) : PlacePhotoInput
 }
