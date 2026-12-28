@@ -147,6 +147,31 @@ class PlacePhotoUploadApiTest {
         api.error(404, "NOT_FOUND", HttpMethod.GET, "$PATH/${UUID.randomUUID()}", token)
     }
 
+    @Test
+    @DisplayName("Origin이 없거나 허용 출처와 다르면 SUPERADMIN이어도 403이고 업로드를 만들지 않는다")
+    fun rejectsForeignOrigin() {
+        val uploader = runBlocking { admins.createAdmin() }
+        val body = """{"contentType":"image/png","sizeBytes":1}"""
+
+        listOf(null, "https://evil.example").forEach {
+            api
+                .call(HttpMethod.POST, PATH, admins.sessionOf(uploader.id), body, origin = it)
+                .expectStatus()
+                .isForbidden
+        }
+
+        val count =
+            runBlocking {
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    exec(
+                        "SELECT count(*)::text FROM place_photo_uploads WHERE created_by_admin_id = '${uploader.id}'",
+                        explicitStatementType = StatementType.SELECT,
+                    ) { it.get(0, String::class.java)!! }!!.single()
+                }
+            }
+        assertThat(count).isEqualTo("0")
+    }
+
     companion object {
         private const val PATH = "/api/v1/place-photo-uploads"
 
