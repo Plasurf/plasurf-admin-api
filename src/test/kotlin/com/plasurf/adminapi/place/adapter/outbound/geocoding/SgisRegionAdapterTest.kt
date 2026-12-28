@@ -26,10 +26,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.measureTimedValue
 
 // SGIS 응답 해석과 토큰 재사용. 근거: plasurf-docs design/external-integrations.md "장소 행정구역 조회"
 // 응답 모양은 SGIS OpenAPI 정의서의 예시를 따른다. 실제 SGIS는 부르지 않는다.
@@ -38,7 +36,6 @@ class SgisRegionAdapterTest {
     private val loopback = InetAddress.getLoopbackAddress()
     private val lookups = CopyOnWriteArrayList<Map<String, String>>()
     private val tokenRequests = CopyOnWriteArrayList<Map<String, String>>()
-    private val release = CountDownLatch(1)
     private val issued = AtomicInteger()
 
     @Volatile
@@ -81,7 +78,6 @@ class SgisRegionAdapterTest {
 
     @AfterEach
     fun stop() {
-        release.countDown()
         server.stop(0)
         executor.close()
     }
@@ -199,21 +195,19 @@ class SgisRegionAdapterTest {
     @Test
     @DisplayName("토큰 발급과 조회를 합쳐 제한 시간까지만 기다린다")
     fun limitsWaiting(output: CapturedOutput) {
+        // 각각은 제한 시간 안에 끝나고 합치면 넘는다. 단계마다 따로 기다리면 성공한다.
+        val (issue, reply) = answerToken to answerLookup
         answerToken = {
-            Thread.sleep(300)
-            it.reply("""{"result":{"accessToken":"$TOKEN","accessTimeout":"${now.plusSeconds(3600).toEpochMilli()}"},"errCd":0}""")
+            Thread.sleep(600)
+            issue(it)
         }
         answerLookup = {
-            release.await()
-            it.close()
+            Thread.sleep(600)
+            reply(it)
         }
 
-        val (region, took) = measureTimedValue { adapter(Duration.ofMillis(500)).find() }
-
-        assertThat(region).isNull()
-        // 단계마다 따로 기다리면 800ms를 넘는다.
-        assertThat(took.inWholeMilliseconds).isBetween(450, 780)
-        assertThat(output.all).contains("제한 시간 안에 끝나지 않았다")
+        assertThat(adapter(Duration.ofSeconds(1)).find()).isNull()
+        assertThat(output.all).contains("SGIS 조회가")
     }
 
     private fun HttpExchange.query(): Map<String, String> =
