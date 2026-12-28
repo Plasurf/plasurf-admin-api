@@ -44,6 +44,20 @@ internal object PlacePhotosTable : Table("place_photos") {
     override val primaryKey = PrimaryKey(id)
 }
 
+internal object PlacePhotoUploadsTable : Table("place_photo_uploads") {
+    val id = javaUUID("id")
+    val createdByAdminId = javaUUID("created_by_admin_id")
+    val status = text("status")
+    val sourceStorageKey = text("source_storage_key").nullable()
+    val displayStorageKey = text("display_storage_key").nullable()
+    val errorCode = text("error_code").nullable()
+    val uploadExpiresAt = timestampWithTimeZone("upload_expires_at")
+    val unattachedExpiresAt = timestampWithTimeZone("unattached_expires_at").nullable()
+    val createdAt = timestampWithTimeZone("created_at")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
 internal object CategoryRefsTable : Table("place_categories") {
     val id = javaUUID("id")
     val code = text("code")

@@ -64,7 +64,7 @@ class PlaceWriteService(
         return transactions.inTransaction {
             val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
             if (locked.version.toString() != command.expectedVersion) throw PlaceVersionConflictException()
-            // CONTRACT-GAP(#116): 사진의 연결·순서 변경·제거는 객체 키 규칙이 정해진 뒤 업로드와 함께 구현한다. 그 전에는 요청한 배열을
+            // 사진의 연결·순서 변경·제거는 아직 구현하지 않았다(#116). 그 전에는 요청한 배열을
             // 무시하고 성공으로 답하지 않는다.
             check(command.photos == null || !locked.hasPhotos) { "연결된 사진의 변경을 아직 지원하지 않는다: ${command.placeId}" }
             val updated = editingOf(command.changes).update(locked.content, command.changes)
@@ -82,7 +82,7 @@ class PlaceWriteService(
             activeLabelCodes = savePlaces.lockActiveLabels(changes.labelCodes.orEmpty()),
         )
 
-    /** 사진 업로드 API가 아직 없어 쓸 수 있는 업로드가 없고, 이 검사에 오는 장소에는 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */
+    /** 올린 사진을 아직 연결하지 못하고, 이 검사에 오는 장소에는 연결된 사진도 없다. 새 사진은 모두 "준비되지 않은 업로드"로 답한다. */
     private fun checkPhotos(photos: List<PlacePhotoInput>) {
         if (photos.any { it is PlacePhotoInput.Existing }) {
             throw PlaceInvalidException(listOf(FieldError("photos", "UNKNOWN_PHOTO")))

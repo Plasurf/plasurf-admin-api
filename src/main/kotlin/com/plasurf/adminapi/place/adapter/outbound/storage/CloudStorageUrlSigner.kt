@@ -28,10 +28,35 @@ class CloudStorageUrlSigner(
         key: String,
         at: Instant,
         validity: Duration,
+    ): String = sign("GET", bucket, key, emptyMap(), at, validity)
+
+    /**
+     * [bucket]의 객체 [key]로 파일을 올릴 수 있는 `PUT` URL.
+     *
+     * @param headers 올리는 쪽이 같은 값으로 보내야 하는 헤더. 서명에 넣는다
+     */
+    fun uploadUrl(
+        bucket: String,
+        key: String,
+        headers: Map<String, String>,
+        at: Instant,
+        validity: Duration,
+    ): String = sign("PUT", bucket, key, headers, at, validity)
+
+    private fun sign(
+        method: String,
+        bucket: String,
+        key: String,
+        headers: Map<String, String>,
+        at: Instant,
+        validity: Duration,
     ): String {
         val timestamp = TIMESTAMP.format(at)
         val scope = "${timestamp.substringBefore('T')}/$LOCATION/$SERVICE/$REQUEST_TYPE"
         val path = "/$bucket/" + key.split('/').joinToString("/", transform = ::encode)
+        // 헤더 이름은 소문자로, 이름 순서대로 서명한다.
+        val signed = (headers.mapKeys { it.key.lowercase() } + ("host" to HOST)).toSortedMap()
+        val signedNames = signed.keys.joinToString(";")
         // 이름 순서대로 둔다. 서명할 때 매개변수가 정렬돼 있어야 한다.
         val query =
             listOf(
@@ -39,9 +64,10 @@ class CloudStorageUrlSigner(
                 "X-Goog-Credential" to "$accessId/$scope",
                 "X-Goog-Date" to timestamp,
                 "X-Goog-Expires" to validity.toSeconds().toString(),
-                "X-Goog-SignedHeaders" to "host",
+                "X-Goog-SignedHeaders" to signedNames,
             ).joinToString("&") { (name, value) -> "$name=${encode(value)}" }
-        val request = listOf("GET", path, query, "host:$HOST", "", "host", "UNSIGNED-PAYLOAD").joinToString("\n")
+        val headerLines = signed.map { (name, value) -> "$name:$value\n" }.joinToString("")
+        val request = listOf(method, path, query, headerLines, signedNames, "UNSIGNED-PAYLOAD").joinToString("\n")
         val stringToSign = listOf(ALGORITHM, timestamp, scope, hex(sha256(request))).joinToString("\n")
         val signingKey = scope.split('/').fold("GOOG4$secret".toByteArray(), ::hmac)
         return "https://$HOST$path?$query&X-Goog-Signature=${hex(hmac(signingKey, stringToSign))}"
