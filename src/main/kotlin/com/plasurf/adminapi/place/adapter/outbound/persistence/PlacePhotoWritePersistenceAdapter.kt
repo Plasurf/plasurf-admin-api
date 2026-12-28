@@ -75,13 +75,15 @@ class PlacePhotoWritePersistenceAdapter : SavePlacePhotosPort {
         }
     }
 
-    // 공용 장소 사진이라 소유 프로필은 비운다. 실제 삭제는 worker가 한다.
+    // 공용 장소 사진이라 소유 프로필은 비운다. 연결된 사진은 표시용 파일이라 media 버킷에 있다. 실제 삭제는 worker가 하며,
+    // 버킷이 빈 작업은 처리하지 않는다.
     private suspend fun queueDeletion(
         key: String,
         at: Instant,
     ) {
         MediaDeletionJobsTable.insert {
             it[id] = UUID.randomUUID()
+            it[bucketCode] = "media"
             it[objectKey] = key
             it[status] = "QUEUED"
             it[attemptCount] = 0

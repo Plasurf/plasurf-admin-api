@@ -62,6 +62,7 @@ internal object PlacePhotoUploadsTable : Table("place_photo_uploads") {
 /** 파일 삭제 작업. 등록만 하고 처리는 worker가 한다. */
 internal object MediaDeletionJobsTable : Table("media_deletion_jobs") {
     val id = javaUUID("id")
+    val bucketCode = text("bucket_code").nullable()
     val objectKey = text("object_key")
     val status = text("status")
     val attemptCount = integer("attempt_count")
