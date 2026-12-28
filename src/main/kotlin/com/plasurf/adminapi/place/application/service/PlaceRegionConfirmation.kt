@@ -9,12 +9,14 @@ import org.springframework.stereotype.Component
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 새로 저장한 좌표의 행정구역 확인. 근거: plasurf-docs design/external-integrations.md "장소 행정구역 조회",
+ * 새로 저장한 좌표의 행정구역 확인. 근거: plasurf-docs design/external-integrations.md "관리자 등록·좌표 변경",
  * design/data-model.md `places`
  *
  * 장소를 커밋한 뒤에 부른다. 외부 호출을 기다리는 동안 장소 행을 잠그지 않고, 조회가 실패해도 저장은 남는다.
+ * 조회는 한 번만 한다. 재시도는 SGIS 배치(plasurf-infra)가 `sigungu_code`가 비어 있는 장소를 골라서 한다.
  *
- * CONTRACT-GAP(#125): 조회 시점과 재시도 주체가 정해져 있지 않다. 응답 전에 한 번만 조회하고, 실패한 조회는 다시 실행하지 않는다.
+ * CONTRACT-GAP(#129): 정상 응답에 시·군·구 코드가 없던 결과를 누가 기록하는지 정해져 있지 않다. 기록하지 않으므로 배치가 한 번 더
+ * 조회한다.
  */
 @Component
 class PlaceRegionConfirmation(
