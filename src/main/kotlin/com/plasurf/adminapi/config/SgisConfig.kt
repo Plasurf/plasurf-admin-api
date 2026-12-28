@@ -30,11 +30,13 @@ class SgisConfig {
         require(PRINTABLE.matches(consumerKey) && PRINTABLE.matches(consumerSecret)) {
             "ADMIN_SGIS_CONSUMER_KEY와 ADMIN_SGIS_CONSUMER_SECRET은 함께 넣고, 공백이나 줄바꿈이 없어야 한다"
         }
-        require(timeout.isPositive) { "ADMIN_SGIS_TIMEOUT은 0보다 커야 한다" }
+        require(timeout.isPositive && timeout <= MAX_TIMEOUT) { "ADMIN_SGIS_TIMEOUT은 0보다 크고 3초를 넘지 않아야 한다" }
         return SgisRegionAdapter(consumerKey, consumerSecret, timeout, clock)
     }
 
     private companion object {
+        // plasurf-docs design/external-integrations.md "관리자 등록·좌표 변경"의 상한
+        val MAX_TIMEOUT: Duration = Duration.ofSeconds(3)
         val PRINTABLE = Regex("[\\x21-\\x7e]+")
         val log = LoggerFactory.getLogger(SgisConfig::class.java)
     }

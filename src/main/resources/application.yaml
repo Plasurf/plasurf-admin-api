@@ -89,7 +89,7 @@ plasurf:
   sgis:
     consumer-key: ${ADMIN_SGIS_CONSUMER_KEY:}
     consumer-secret: ${ADMIN_SGIS_CONSUMER_SECRET:}
-    # 토큰 발급을 포함해 응답 전에 기다리는 시간. 계약의 상한은 3초다.
+    # 토큰 발급을 포함해 응답 전에 기다리는 시간. 계약의 상한인 3초를 넘길 수 없다.
     timeout: ${ADMIN_SGIS_TIMEOUT:3s}
   # 최초 OWNER 발급 명령(issue-first-owner)만 쓴다. 운영은 승인된 이메일을 Secret Manager에서 넣는다.
   first-owner:
