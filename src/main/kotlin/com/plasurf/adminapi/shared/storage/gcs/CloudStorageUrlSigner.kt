@@ -22,13 +22,18 @@ class CloudStorageUrlSigner(
     private val accessId: String,
     private val secret: String,
 ) {
-    /** [bucket]의 객체 [key]를 [at]부터 [validity] 동안 읽을 수 있는 URL. */
+    /**
+     * [bucket]의 객체 [key]를 [at]부터 [validity] 동안 읽을 수 있는 URL.
+     *
+     * @param generation 객체의 세대 번호. 있으면 그 버전만 열린다
+     */
     fun readUrl(
         bucket: String,
         key: String,
         at: Instant,
         validity: Duration,
-    ): String = sign("GET", bucket, key, emptyMap(), at, validity)
+        generation: String? = null,
+    ): String = sign("GET", bucket, key, emptyMap(), at, validity, generation)
 
     /**
      * [bucket]의 객체 [key]로 파일을 올릴 수 있는 `PUT` URL.
@@ -50,6 +55,7 @@ class CloudStorageUrlSigner(
         headers: Map<String, String>,
         at: Instant,
         validity: Duration,
+        generation: String? = null,
     ): String {
         val timestamp = TIMESTAMP.format(at)
         val scope = "${timestamp.substringBefore('T')}/$LOCATION/$SERVICE/$REQUEST_TYPE"
@@ -59,12 +65,13 @@ class CloudStorageUrlSigner(
         val signedNames = signed.keys.joinToString(";")
         // 이름 순서대로 둔다. 서명할 때 매개변수가 정렬돼 있어야 한다.
         val query =
-            listOf(
+            listOfNotNull(
                 "X-Goog-Algorithm" to ALGORITHM,
                 "X-Goog-Credential" to "$accessId/$scope",
                 "X-Goog-Date" to timestamp,
                 "X-Goog-Expires" to validity.toSeconds().toString(),
                 "X-Goog-SignedHeaders" to signedNames,
+                generation?.let { "generation" to it },
             ).joinToString("&") { (name, value) -> "$name=${encode(value)}" }
         val headerLines = signed.map { (name, value) -> "$name:$value\n" }.joinToString("")
         val request = listOf(method, path, query, headerLines, signedNames, "UNSIGNED-PAYLOAD").joinToString("\n")

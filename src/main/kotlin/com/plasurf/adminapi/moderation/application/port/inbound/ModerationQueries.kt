@@ -39,6 +39,16 @@ interface GetReportSnapshotUseCase {
     suspend fun get(query: GetReportSnapshotQuery): ReportSnapshot
 }
 
+/** 신고 증빙 사진 열람. 근거: plasurf-docs design/api/admin.md "신고 증빙 사진 열람" */
+interface GetEvidencePhotoUrlUseCase {
+    /**
+     * 사진을 여는 서명 URL. 발급부터 2분간 유효하다. 주소만 알면 열 수 있으므로 로그에 남기지 않는다.
+     *
+     * @throws com.plasurf.adminapi.moderation.domain.ReportSnapshotNotFoundException 보관 중인 신고가 참조하지 않는 증빙이거나 그 증빙에 없는 사진일 때
+     */
+    suspend fun get(query: GetEvidencePhotoUrlQuery): String
+}
+
 /** 대상별 신고 수. 근거: plasurf-docs design/api/admin.md "대상별 신고 수 조회" */
 interface GetReportCountsUseCase {
     suspend fun get(query: GetReportCountsQuery): ReportCounts
@@ -82,6 +92,12 @@ data class ListReportsQuery(
 data class GetReportSnapshotQuery(
     val actor: AuthenticatedAdmin,
     val snapshotId: UUID,
+)
+
+data class GetEvidencePhotoUrlQuery(
+    val actor: AuthenticatedAdmin,
+    val snapshotId: UUID,
+    val photoId: UUID,
 )
 
 data class GetReportQuery(
