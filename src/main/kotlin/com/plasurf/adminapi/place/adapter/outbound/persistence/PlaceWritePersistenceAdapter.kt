@@ -157,10 +157,10 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
                 (PlacesTable.latitude eq position.latitude) and
                 (PlacesTable.longitude eq position.longitude)
         }) {
-            it[sido] = region.names.sido
-            it[sigungu] = region.names.sigungu
+            it[sido] = region.names?.sido
+            it[sigungu] = region.names?.sigungu
             it[sigunguCode] = region.sigunguCode
-            it[eupmyeondong] = region.names.eupmyeondong
+            it[eupmyeondong] = region.names?.eupmyeondong
         } == 1
 
     private fun PlacesTable.write(

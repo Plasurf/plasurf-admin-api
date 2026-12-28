@@ -115,6 +115,17 @@ class PlaceRegionApiTest {
     }
 
     @Test
+    @DisplayName("이름 없이 코드만 확인되면 코드는 저장하고 응답의 행정구역은 null이다")
+    fun storesCodeWithoutNames() {
+        regions.answer = { ConfirmedRegion(names = null, sigunguCode = "25030") }
+
+        val created = create()
+
+        assertThat(created["place"]["region"].isNull).isTrue()
+        assertThat(regionColumns(created.id())).isEqualTo("25030")
+    }
+
+    @Test
     @DisplayName("좌표가 바뀐 수정만 다시 확인하고, 새 좌표를 확인하지 못하면 이전 행정구역을 남기지 않는다")
     fun confirmsOnMove() {
         val id = create().id()

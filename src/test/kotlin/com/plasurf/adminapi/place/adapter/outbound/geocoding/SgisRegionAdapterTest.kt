@@ -111,13 +111,16 @@ class SgisRegionAdapterTest {
     }
 
     @Test
-    @DisplayName("빠진 값은 비우고, 시·도나 시·군·구 코드가 하나라도 없으면 코드를 만들지 않으며, 이름이 하나도 없으면 확인하지 못한 것이다")
+    @DisplayName("빠진 값은 비우고, 시·도나 시·군·구 코드가 하나라도 없으면 코드를 만들지 않으며, 이름이 없어도 확인한 코드는 남긴다")
     fun keepsMissingValuesEmpty() {
         val adapter = adapter()
         answerLookup = { it.reply("""{"result":[{"sido_nm":"세종특별자치시","sido_cd":"29","sgg_nm":" "}],"errCd":0}""") }
         assertThat(adapter.find()).isEqualTo(ConfirmedRegion(PlaceRegion("세종특별자치시", null, null), null))
 
-        listOf("""[{"sido_cd":"25","sgg_cd":"030"}]""", "[]", "null").forEach { result ->
+        answerLookup = { it.reply("""{"result":[{"sido_cd":"25","sgg_cd":"030"}],"errCd":0}""") }
+        assertThat(adapter.find()).isEqualTo(ConfirmedRegion(names = null, sigunguCode = "25030"))
+
+        listOf("""[{"sido_cd":"25"}]""", "[]", "null").forEach { result ->
             answerLookup = { it.reply("""{"result":$result,"errCd":0}""") }
             assertThat(adapter.find()).`as`(result).isNull()
         }
