@@ -14,9 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * 장소를 커밋한 뒤에 부른다. 외부 호출을 기다리는 동안 장소 행을 잠그지 않고, 조회가 실패해도 저장은 남는다.
  * 조회는 한 번만 한다. 재시도는 SGIS 배치(plasurf-infra)가 `sigungu_code`가 비어 있는 장소를 골라서 한다.
- *
- * CONTRACT-GAP(#127): 조회 결과를 SGIS 배치와 공유할 테이블이 아직 없어 기록하지 않는다. 정상 응답에 시·군·구 코드가 없던 좌표도
- * 배치가 한 번 더 조회한다.
+ * 재시도에 쓰는 조회 상태도 배치만 기록한다. 여기서는 확인한 행정구역만 저장한다.
  */
 @Component
 class PlaceRegionConfirmation(

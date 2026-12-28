@@ -109,8 +109,8 @@ class PlacePhotoEditingApiTest {
 
     private fun deletionJobs(uploadId: String) =
         rows(
-            "SELECT concat_ws(',', status, attempt_count, coalesce(owner_profile_id::text, 'none')) FROM media_deletion_jobs " +
-                "WHERE object_key = 'places/$uploadId.webp'",
+            "SELECT concat_ws(',', bucket_code, status, attempt_count, coalesce(owner_profile_id::text, 'none')) " +
+                "FROM media_deletion_jobs WHERE object_key = 'places/$uploadId.webp'",
         )
 
     @Test
@@ -152,7 +152,7 @@ class PlacePhotoEditingApiTest {
     }
 
     @Test
-    @DisplayName("사진을 추가하고 순서를 맞바꾸고 빼면 남은 사진의 ID를 유지하고, 빠진 사진의 파일만 삭제 작업에 등록한다")
+    @DisplayName("사진을 추가하고 순서를 맞바꾸고 빼면 남은 사진의 ID를 유지하고, 빠진 사진의 파일만 media 버킷의 삭제 작업에 등록한다")
     fun replacesPhotos() {
         val id = place()
         val (a, b, c) = listOf(upload(), upload(), upload())
@@ -168,7 +168,7 @@ class PlacePhotoEditingApiTest {
         assertThat(replaced["place"]["description"].asString()).isEqualTo("새 소개")
         assertThat(replaced.photoIds()[1]).isEqualTo(photoA)
         assertThat(storedPhotos(id)).containsExactly("1,places/$c.webp", "2,places/$a.webp")
-        assertThat(deletionJobs(b)).containsExactly("QUEUED,0,none")
+        assertThat(deletionJobs(b)).containsExactly("media,QUEUED,0,none")
 
         val current = replaced.photoIds()
         assertThat(patch(id, body("4", current.joinToString(",") { kept(it) })).version()).isEqualTo("4")
