@@ -26,11 +26,11 @@ internal fun cloudStorageSignerOf(
     require(PRINTABLE.matches(accessId.value) && PRINTABLE.matches(secret.value)) {
         "서명 키(${accessId.name}, ${secret.name})는 함께 넣고, 공백이나 줄바꿈이 없어야 한다"
     }
-    require(buckets.all { BUCKET.matches(it.value) }) {
+    require(buckets.all { BUCKET_NAME.matches(it.value) }) {
         "서명 키를 넣으면 버킷 이름(${buckets.joinToString { it.name }})도 필요하다"
     }
     return CloudStorageUrlSigner(accessId.value, secret.value)
 }
 
 private val PRINTABLE = Regex("[\\x21-\\x7e]+")
-private val BUCKET = Regex("[a-z0-9._-]+")
+internal val BUCKET_NAME = Regex("[a-z0-9._-]+")

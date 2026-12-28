@@ -77,12 +77,13 @@ plasurf:
     hmac:
       access-id: ${ADMIN_STORAGE_HMAC_ACCESS_ID:}
       secret: ${ADMIN_STORAGE_HMAC_SECRET:}
-    # 신고 증빙 사진의 열람 서명 URL. 장소 사진과 다른 전용 키를 쓴다. 키가 없으면 앱은 뜨고 증빙 사진 열람만 실패한다.
+    # 신고 증빙 사진의 열람 서명 URL. 장소 사진과 달리 증빙 전용 서비스 계정으로 IAM signBlob을 호출해 서명한다.
+    # 서명 계정이 없으면 앱은 뜨고 증빙 사진 열람만 실패한다.
     evidence:
       bucket: ${ADMIN_STORAGE_EVIDENCE_BUCKET:}
-      hmac:
-        access-id: ${ADMIN_STORAGE_EVIDENCE_HMAC_ACCESS_ID:}
-        secret: ${ADMIN_STORAGE_EVIDENCE_HMAC_SECRET:}
+      signer-account: ${ADMIN_STORAGE_EVIDENCE_SIGNER_ACCOUNT:}
+      # 서명 한 번을 기다리는 시간
+      sign-timeout: ${ADMIN_STORAGE_EVIDENCE_SIGN_TIMEOUT:5s}
   # 장소 좌표의 행정구역 조회(SGIS). 인증 정보가 없으면 앱은 뜨고 행정구역을 비워 둔다. 인증 정보는 운영에서 Secret Manager로 넣는다.
   # 근거: plasurf-docs design/external-integrations.md "장소 행정구역 조회"
   sgis:
