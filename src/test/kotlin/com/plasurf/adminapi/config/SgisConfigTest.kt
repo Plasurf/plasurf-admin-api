@@ -39,7 +39,7 @@ class SgisConfigTest {
     }
 
     @Test
-    @DisplayName("하나만 있거나 공백·줄바꿈이 섞이거나 대기 시간이 0이면, 값을 드러내지 않고 시작을 막는다")
+    @DisplayName("하나만 있거나 공백·줄바꿈이 섞이거나 대기 시간이 0이거나 3초를 넘으면, 값을 드러내지 않고 시작을 막는다")
     fun rejectsInvalidSettings() {
         listOf(
             runner(KEY, ""),
@@ -47,6 +47,7 @@ class SgisConfigTest {
             runner("$KEY\n", SECRET),
             runner(KEY, "$SECRET "),
             runner(KEY, SECRET, timeout = "0s"),
+            runner(KEY, SECRET, timeout = "3001ms"),
         ).forEachIndexed { index, runner ->
             runner.run { context ->
                 assertThat(context).`as`("$index").hasFailed()

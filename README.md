@@ -22,7 +22,7 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 장소 사진 업로드 주소 발급과 처리 상태 조회(`POST /place-photo-uploads`, `GET /place-photo-uploads/{uploadId}`). 변환은 회원 API 저장소의 이미지 처리기가 함
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`)와 증빙 사진 열람(`GET /report-snapshots/{snapshotId}/photos/{photoId}`, 2분짜리 서명 URL로 이동), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-실패한 행정구역 조회의 재시도, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
+감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
 
 ## 로컬 실행
 
@@ -106,7 +106,7 @@ Mailpit에 온 초대 메일의 링크로 관리자 웹에서 비밀번호를 �
 - `ADMIN_STORAGE_EVIDENCE_BUCKET`, `ADMIN_STORAGE_EVIDENCE_SIGNER_ACCOUNT`: 신고 증빙 사진의 열람 서명 URL에 쓰는 버킷 이름과 증빙 전용 서명 서비스 계정의 이메일. 기본값은 없다. 앱의 실행 계정으로 IAM `signBlob`을 호출해 서명하므로 키는 필요 없고, 실행 계정에 그 계정을 대상으로 한 `iam.serviceAccounts.signBlob` 권한이 있어야 한다. 서명 계정이 없으면 앱은 뜨지만 증빙 사진 열람이 실패한다. 서명 계정만 있고 버킷 이름이 없으면 앱이 시작하지 않는다. 로컬에는 필요 없다.
 - `ADMIN_STORAGE_EVIDENCE_SIGN_TIMEOUT`(기본 `5s`): 증빙 사진 URL의 서명을 기다리는 시간. 시간이 지나면 열람이 실패한다.
 - `ADMIN_SGIS_CONSUMER_KEY`, `ADMIN_SGIS_CONSUMER_SECRET`: 장소 좌표의 행정구역을 조회하는 SGIS 서비스 ID와 보안 키. 기본값은 없다. 둘 다 없으면 앱은 뜨고 행정구역을 비워 둔다. 하나만 있으면 앱이 시작하지 않는다. 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
-- `ADMIN_SGIS_TIMEOUT`(기본 `3s`): 장소 등록·수정에 응답하기 전에 행정구역 조회를 기다리는 시간. 시간이 지나면 행정구역을 비운 채 응답한다.
+- `ADMIN_SGIS_TIMEOUT`(기본 `3s`): 장소 등록·수정에 응답하기 전에 행정구역 조회를 기다리는 시간. 인증 정보가 있을 때 계약의 상한인 3초를 넘기면 앱이 시작하지 않는다. 시간이 지나면 행정구역을 비운 채 응답한다.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대·재설정 메일 링크의 관리자 웹 주소(`{값}/invitation#token=…`, `{값}/password-reset/confirm#token=…`). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - 비밀번호 재설정 메일은 백그라운드에서 보내고 `202` 응답은 발송을 기다리지 않는다. Cloud Run이 요청 처리 중에만 CPU를 주는 설정이면 응답 뒤에 남은 발송이 늦어지거나 끊길 수 있으므로, 관리자 API는 CPU를 항상 할당하는 설정(인스턴스 기반 청구)으로 배포해야 한다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
