@@ -47,7 +47,10 @@ class IamBlobSigner(
 
     private suspend fun accessToken(): String {
         val request = HttpRequest.newBuilder(metadata.resolve(TOKEN_PATH)).header("Metadata-Flavor", "Google")
-        return call("token", request).requiredText("token", "access_token")
+        val token = call("token", request).requiredText("token", "access_token")
+        // 헤더에 넣을 수 없는 문자가 있으면 JDK가 값 전체를 예외 메시지에 넣는다. 먼저 확인한다.
+        check(HEADER_VALUE.matches(token)) { "IAM 서명에 쓸 토큰의 형식이 잘못됐다" }
+        return token
     }
 
     private suspend fun signWith(
@@ -90,6 +93,7 @@ class IamBlobSigner(
         val METADATA: URI = URI.create("http://metadata.google.internal")
         val CREDENTIALS: URI = URI.create("https://iamcredentials.googleapis.com")
         const val TOKEN_PATH = "/computeMetadata/v1/instance/service-accounts/default/token"
+        val HEADER_VALUE = Regex("[\\x21-\\x7e]+")
         val json: JsonMapper = JsonMapper.builder().build()
     }
 }
