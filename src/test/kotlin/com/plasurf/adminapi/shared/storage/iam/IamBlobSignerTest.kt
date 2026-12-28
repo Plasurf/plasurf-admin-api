@@ -8,6 +8,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertTimeoutPreemptively
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -15,6 +16,7 @@ import java.net.URI
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
 // 메타데이터 서버와 IAM Service Account Credentials API의 응답 모양은 Google Cloud 문서를 따른다. 실제 Google API는 부르지 않는다.
@@ -23,6 +25,9 @@ class IamBlobSignerTest {
     private val calls = CopyOnWriteArrayList<String>()
     private var answerToken: (HttpExchange) -> Unit = { it.reply("""{"access_token":"$TOKEN","expires_in":3599,"token_type":"Bearer"}""") }
     private var answerSign: (HttpExchange) -> Unit = { it.reply("""{"keyId":"1","signedBlob":"${base64(SIGNATURE)}"}""") }
+
+    // 응답을 보류한 처리기를 테스트가 끝날 때 풀어 준다.
+    private val release = CountDownLatch(1)
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
     private val server =
         HttpServer.create(InetSocketAddress(loopback, 0), 0).apply {
@@ -42,6 +47,7 @@ class IamBlobSignerTest {
 
     @AfterEach
     fun stop() {
+        release.countDown()
         server.stop(0)
         executor.close()
     }
@@ -93,20 +99,36 @@ class IamBlobSignerTest {
     @Test
     @DisplayName("토큰 발급과 서명을 합쳐 제한 시간까지만 기다리고, 요청 취소가 아니라 일반 오류로 실패한다")
     fun limitsWaiting() {
-        // 각각은 제한 시간 안에 끝나고 합치면 넘는다. 단계마다 따로 기다리면 성공한다.
+        // 각각은 제한 시간 안에 끝나고 합치면 넘는다. 단계마다 따로 기다리면 성공한다. CI가 느려도 서명은 시작하도록 토큰은 일찍 준다.
         val (issue, reply) = answerToken to answerSign
         answerToken = {
-            Thread.sleep(600)
+            Thread.sleep(500)
             issue(it)
         }
         answerSign = {
-            Thread.sleep(600)
+            Thread.sleep(1_700)
             reply(it)
         }
 
-        val failure = runCatching { sign(Duration.ofSeconds(1)) }.exceptionOrNull()
+        val failure = runCatching { sign(Duration.ofSeconds(2)) }.exceptionOrNull()
 
         assertThat(failure).isInstanceOf(IllegalStateException::class.java).isNotInstanceOf(CancellationException::class.java)
+        assertThat(calls).hasSize(2)
+    }
+
+    @Test
+    @DisplayName("서명 API가 응답하지 않으면 응답을 기다리지 않고 제한 시간에 실패한다")
+    fun failsWhileResponseIsHeld() {
+        answerSign = {
+            release.await()
+            it.close()
+        }
+
+        val failure =
+            assertTimeoutPreemptively(Duration.ofSeconds(20)) { runCatching { sign(Duration.ofSeconds(2)) }.exceptionOrNull() }
+
+        assertThat(failure).isInstanceOf(IllegalStateException::class.java).isNotInstanceOf(CancellationException::class.java)
+        assertThat(calls).hasSize(2)
     }
 
     private fun assertSafeFailure(name: String) {
