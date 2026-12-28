@@ -1,6 +1,9 @@
 package com.plasurf.adminapi.moderation.adapter.inbound.web
 
+import com.plasurf.adminapi.moderation.adapter.outbound.storage.CloudStorageEvidencePhotoUrlAdapter
+import com.plasurf.adminapi.moderation.application.port.outbound.SignEvidencePhotoUrlPort
 import com.plasurf.adminapi.shared.auth.AdminRole
+import com.plasurf.adminapi.shared.storage.gcs.CloudStorageAccountUrlSigner
 import com.plasurf.adminapi.support.AdminFixtures
 import com.plasurf.adminapi.support.ModerationFixtures
 import com.plasurf.adminapi.support.PostgresTestDatabase
@@ -9,24 +12,21 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.http.HttpHeaders
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
 // plasurf-docs design/api/admin.md "신고 증빙 사진 열람", "신고와 조치의 보관 기한"
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = [
-        "plasurf.storage.evidence.bucket=test-evidence",
-        "plasurf.storage.evidence.hmac.access-id=GOOGTEST",
-        "plasurf.storage.evidence.hmac.secret=test-secret",
-    ],
-)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EvidencePhotoApiTest {
     @LocalServerPort
     private var port: Int = 0
@@ -103,7 +103,12 @@ class EvidencePhotoApiTest {
 
         assertThat(headers.getFirst(HttpHeaders.LOCATION))
             .startsWith("https://storage.googleapis.com/test-evidence/reports/attempt/$second.webp?")
-            .contains("X-Goog-Credential=GOOGTEST%2F", "X-Goog-Expires=120&", "&generation=17&", "&X-Goog-Signature=")
+            .contains(
+                "X-Goog-Credential=signer%40test.iam.gserviceaccount.com%2F",
+                "X-Goog-Expires=120&",
+                "&generation=17&",
+                "&X-Goog-Signature=",
+            )
     }
 
     @Test
@@ -130,6 +135,19 @@ class EvidencePhotoApiTest {
         error(403, "FORBIDDEN", get(snapshotId, UUID.randomUUID(), noRole))
         error(403, "FORBIDDEN", get(UUID.randomUUID(), photo, noRole))
         get(snapshotId, photo, session = null).expectStatus().isUnauthorized
+    }
+
+    /** IAM은 부르지 않고 서명만 정해 둔 값으로 바꾼다. */
+    @TestConfiguration
+    class Config {
+        @Bean
+        @Primary
+        fun testEvidenceSigner(clock: Clock): SignEvidencePhotoUrlPort =
+            CloudStorageEvidencePhotoUrlAdapter(
+                CloudStorageAccountUrlSigner("signer@test.iam.gserviceaccount.com") { byteArrayOf(1) },
+                "test-evidence",
+                clock,
+            )
     }
 
     companion object {

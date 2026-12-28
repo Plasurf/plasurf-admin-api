@@ -322,7 +322,13 @@ class ArchitectureTest {
 
         /** shared에서 프레임워크를 쓸 수 있는 기술 이름 패키지. 프레임워크를 쓰는 새 기술을 shared에 들이면 여기에 더한다. */
         val SHARED_FRAMEWORK_PACKAGES =
-            arrayOf("$ROOT.shared..web..", "$ROOT.shared..exposed..", "$ROOT.shared..smtp..", "$ROOT.shared..resend..")
+            arrayOf(
+                "$ROOT.shared..web..",
+                "$ROOT.shared..exposed..",
+                "$ROOT.shared..smtp..",
+                "$ROOT.shared..resend..",
+                "$ROOT.shared..iam..",
+            )
 
         /** shared의 기술 이름 패키지 전체. `gcs`는 JDK만 쓰지만, 도메인이 직접 쓰지 못하게 여기에 둔다. */
         val SHARED_TECH_PACKAGES = arrayOf(*SHARED_FRAMEWORK_PACKAGES, "$ROOT.shared..gcs..")
