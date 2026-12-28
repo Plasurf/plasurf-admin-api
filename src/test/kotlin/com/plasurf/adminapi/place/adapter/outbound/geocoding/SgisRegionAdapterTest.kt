@@ -195,19 +195,20 @@ class SgisRegionAdapterTest {
     @Test
     @DisplayName("토큰 발급과 조회를 합쳐 제한 시간까지만 기다린다")
     fun limitsWaiting(output: CapturedOutput) {
-        // 각각은 제한 시간 안에 끝나고 합치면 넘는다. 단계마다 따로 기다리면 성공한다.
+        // 각각은 제한 시간 안에 끝나고 합치면 넘는다. 단계마다 따로 기다리면 성공한다. CI가 느려도 조회는 시작하도록 토큰은 일찍 준다.
         val (issue, reply) = answerToken to answerLookup
         answerToken = {
-            Thread.sleep(600)
+            Thread.sleep(500)
             issue(it)
         }
         answerLookup = {
-            Thread.sleep(600)
+            Thread.sleep(1_700)
             reply(it)
         }
 
-        assertThat(adapter(Duration.ofSeconds(1)).find()).isNull()
-        assertThat(output.all).contains("SGIS 조회가")
+        assertThat(adapter(Duration.ofSeconds(2)).find()).isNull()
+        assertThat(lookups).hasSize(1)
+        assertThat(output.all).contains("제한 시간 안에 끝나지 않았다")
     }
 
     private fun HttpExchange.query(): Map<String, String> =
