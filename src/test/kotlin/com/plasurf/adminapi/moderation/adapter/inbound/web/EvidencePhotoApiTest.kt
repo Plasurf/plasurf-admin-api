@@ -120,7 +120,7 @@ class EvidencePhotoApiTest {
     }
 
     @Test
-    @DisplayName("SUPERADMIN이 아니면 사진이 있는지 알려 주지 않고 403이고, 세션이 없으면 401이다")
+    @DisplayName("SUPERADMIN이 아니면 증빙이나 사진이 있는지 알려 주지 않고 403이고, 세션이 없으면 401이다")
     fun requiresOperatePermission() {
         val photo = UUID.randomUUID()
         val snapshotId = snapshot(photo)
@@ -128,6 +128,7 @@ class EvidencePhotoApiTest {
 
         error(403, "FORBIDDEN", get(snapshotId, photo, noRole))
         error(403, "FORBIDDEN", get(snapshotId, UUID.randomUUID(), noRole))
+        error(403, "FORBIDDEN", get(UUID.randomUUID(), photo, noRole))
         get(snapshotId, photo, session = null).expectStatus().isUnauthorized
     }
 
