@@ -64,7 +64,8 @@ class PlaceWriteService(
         return transactions.inTransaction {
             val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
             if (locked.version.toString() != command.expectedVersion) throw PlaceVersionConflictException()
-            // 연결된 사진의 순서 변경과 제거는 사진 업로드와 함께 구현한다. 그 전에는 요청한 배열을 무시하고 성공으로 답하지 않는다.
+            // CONTRACT-GAP(#116): 사진의 연결·순서 변경·제거는 객체 키 규칙이 정해진 뒤 업로드와 함께 구현한다. 그 전에는 요청한 배열을
+            // 무시하고 성공으로 답하지 않는다.
             check(command.photos == null || !locked.hasPhotos) { "연결된 사진의 변경을 아직 지원하지 않는다: ${command.placeId}" }
             val updated = editingOf(command.changes).update(locked.content, command.changes)
             command.photos?.let(::checkPhotos)

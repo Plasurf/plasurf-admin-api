@@ -101,7 +101,7 @@ Mailpit에 온 초대 메일의 링크로 관리자 웹에서 비밀번호를 �
 - `ADMIN_SMTP_STARTTLS`: 기본 `true`(켜고 필수). TLS가 없는 Mailpit을 쓰는 로컬에서만 `false`로 둔다.
 - `ADMIN_MAIL_SEND_TIMEOUT`(기본 `5s`), `ADMIN_SMTP_TIMEOUT_MILLIS`(기본 `5000`): 발송 접수를 기다리는 시간과 SMTP 연결·읽기·쓰기 시간 제한. 기본값은 계약의 5초다. 시간 안에 답이 없으면 접수 미확인이다.
 - `ADMIN_MAIL_FROM`: 발신 주소. 기본 `no-reply@plasurf.com`.
-- `ADMIN_STORAGE_MEDIA_BUCKET`, `ADMIN_STORAGE_HMAC_ACCESS_ID`, `ADMIN_STORAGE_HMAC_SECRET`: 장소 사진의 서명 URL에 쓰는 버킷 이름과 관리자 API 전용 Cloud Storage HMAC 키. 기본값은 없다. 키가 둘 다 없으면 앱은 뜨지만 사진이 연결된 장소의 조회와 수정이 실패한다. 키가 하나만 있거나 버킷 이름이 없으면 앱이 시작하지 않는다. 키는 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
+- `ADMIN_STORAGE_MEDIA_BUCKET`, `ADMIN_STORAGE_HMAC_ACCESS_ID`, `ADMIN_STORAGE_HMAC_SECRET`: 장소 사진의 서명 URL에 쓰는 버킷 이름과 관리자 API 전용 Cloud Storage HMAC 키. 기본값은 없다. 키가 둘 다 없으면 앱은 뜨지만 사진이 연결된 장소의 조회와 수정이 실패한다. 키를 넣을 때는 셋이 모두 필요하고, 하나라도 빠지면 앱이 시작하지 않는다. 키 없이 버킷 이름만 넣는 것은 괜찮다. 키는 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대·재설정 메일 링크의 관리자 웹 주소(`{값}/invitation#token=…`, `{값}/password-reset/confirm#token=…`). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - 비밀번호 재설정 메일은 백그라운드에서 보내고 `202` 응답은 발송을 기다리지 않는다. Cloud Run이 요청 처리 중에만 CPU를 주는 설정이면 응답 뒤에 남은 발송이 늦어지거나 끊길 수 있으므로, 관리자 API는 CPU를 항상 할당하는 설정(인스턴스 기반 청구)으로 배포해야 한다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.
