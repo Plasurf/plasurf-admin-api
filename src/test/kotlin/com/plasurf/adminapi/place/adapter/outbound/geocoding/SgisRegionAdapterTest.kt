@@ -13,6 +13,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertTimeoutPreemptively
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
@@ -26,6 +27,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -50,6 +52,8 @@ class SgisRegionAdapterTest {
     }
     private var answerLookup: (HttpExchange) -> Unit = { it.reply(FOUND) }
 
+    // 응답을 보류한 처리기를 테스트가 끝날 때 풀어 준다.
+    private val release = CountDownLatch(1)
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
     private val server =
         HttpServer.create(InetSocketAddress(loopback, 0), 0).apply {
@@ -78,6 +82,7 @@ class SgisRegionAdapterTest {
 
     @AfterEach
     fun stop() {
+        release.countDown()
         server.stop(0)
         executor.close()
     }
@@ -207,6 +212,21 @@ class SgisRegionAdapterTest {
         }
 
         assertThat(adapter(Duration.ofSeconds(2)).find()).isNull()
+        assertThat(lookups).hasSize(1)
+        assertThat(output.all).contains("제한 시간 안에 끝나지 않았다")
+    }
+
+    @Test
+    @DisplayName("SGIS가 응답하지 않으면 응답을 기다리지 않고 제한 시간에 끝낸다")
+    fun returnsWhileResponseIsHeld(output: CapturedOutput) {
+        answerLookup = {
+            release.await()
+            it.close()
+        }
+
+        val region = assertTimeoutPreemptively(Duration.ofSeconds(20)) { adapter(Duration.ofSeconds(2)).find() }
+
+        assertThat(region).isNull()
         assertThat(lookups).hasSize(1)
         assertThat(output.all).contains("제한 시간 안에 끝나지 않았다")
     }
