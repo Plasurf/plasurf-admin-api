@@ -40,6 +40,7 @@ internal object PlacePhotosTable : Table("place_photos") {
     val position = short("position")
     val storageKey = text("storage_key")
     val photoSource = text("source").nullable()
+    val createdAt = timestampWithTimeZone("created_at")
 
     override val primaryKey = PrimaryKey(id)
 }
@@ -54,6 +55,18 @@ internal object PlacePhotoUploadsTable : Table("place_photo_uploads") {
     val uploadExpiresAt = timestampWithTimeZone("upload_expires_at")
     val unattachedExpiresAt = timestampWithTimeZone("unattached_expires_at").nullable()
     val createdAt = timestampWithTimeZone("created_at")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** 파일 삭제 작업. 등록만 하고 처리는 worker가 한다. */
+internal object MediaDeletionJobsTable : Table("media_deletion_jobs") {
+    val id = javaUUID("id")
+    val objectKey = text("object_key")
+    val status = text("status")
+    val attemptCount = integer("attempt_count")
+    val createdAt = timestampWithTimeZone("created_at")
+    val updatedAt = timestampWithTimeZone("updated_at")
 
     override val primaryKey = PrimaryKey(id)
 }

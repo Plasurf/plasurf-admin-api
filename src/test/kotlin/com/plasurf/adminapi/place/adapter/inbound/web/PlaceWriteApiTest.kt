@@ -381,7 +381,7 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("새 사진 업로드는 409, 이 장소에 없는 사진은 400이고 장소를 저장하지 않는다")
+    @DisplayName("없는 사진 업로드는 409, 이 장소에 없는 사진은 400이고 장소를 저장하지 않는다")
     fun rejectsUnavailablePhotos() {
         category(category)
         val upload = """"photos":[{"uploadId":"${UUID.randomUUID()}","source":null}]"""
@@ -414,6 +414,40 @@ class PlaceWriteApiTest {
                 }
             }
         assertThat(stored).isEqualTo("$name,1")
+    }
+
+    @Test
+    @DisplayName("새 사진을 연결한 뒤 URL을 서명하지 못하면 연결과 업로드 소비도 되돌려, 같은 업로드를 다시 쓸 수 있다")
+    fun rollsBackAttachedPhotos() {
+        val admin = runBlocking { admins.createAdmin() }
+        val id = runBlocking { places.create(NewPlace("장소")) }
+        val uploadId = UUID.randomUUID()
+        val key = "places/$uploadId.webp"
+        runBlocking {
+            suspendTransaction(db = PostgresTestDatabase.owner) {
+                exec(
+                    "INSERT INTO place_photo_uploads (id, created_by_admin_id, status, display_storage_key, upload_expires_at, " +
+                        "unattached_expires_at, created_at) VALUES ('$uploadId', '${admin.id}', 'READY', '$key', now(), " +
+                        "now() + interval '1 hour', now())",
+                )
+            }
+        }
+
+        val request = body("1", """"photos":[{"uploadId":"$uploadId"}]""")
+        api.error(500, "INTERNAL_ERROR", HttpMethod.PATCH, "/api/v1/places/$id", admins.sessionOf(admin.id), request)
+
+        val stored =
+            runBlocking {
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    exec(
+                        "SELECT concat_ws(',', u.status, u.display_storage_key, p.edit_version, " +
+                            "(SELECT count(*) FROM place_photos WHERE place_id = p.id)) " +
+                            "FROM place_photo_uploads u, places p WHERE u.id = '$uploadId' AND p.id = '$id'",
+                        explicitStatementType = StatementType.SELECT,
+                    ) { it.get(0, String::class.java)!! }!!.single()
+                }
+            }
+        assertThat(stored).isEqualTo("READY,$key,1,0")
     }
 
     @Test
