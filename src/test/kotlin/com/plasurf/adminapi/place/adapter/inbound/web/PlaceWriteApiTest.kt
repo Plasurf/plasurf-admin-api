@@ -246,17 +246,19 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("개업일만 보내면 저장된 출처를 유지하고, 출처만 null로 보내면 출처가 빠졌다고 알린다")
-    fun keepsOmittedOpeningSource() {
+    @DisplayName("개업일을 바꾸면서 출처를 생략하거나 출처만 null로 보내면 출처가 빠졌다고 알리고, 버전이 다르면 충돌을 먼저 알린다")
+    fun requiresOpeningSourceForNewDate() {
         category(category)
         val id = create("{${required()},\"openedOn\":\"2020-02-29\",\"openingSource\":\"간판\"}").id()
 
-        val moved = patch(id, "1", """"openedOn":"2021-03-01"""")
+        listOf(""""openedOn":"2021-03-01"""", """"openingSource":null""").forEach {
+            assertThat(api.fieldErrors(patchError(400, "PLACE_INVALID", id, "1", it))).`as`(it).containsExactly("openingSource:REQUIRED")
+        }
+        patchError(409, "PLACE_VERSION_CONFLICT", id, "9", """"openedOn":"2021-03-01"""")
 
+        val moved = patch(id, "1", """"openedOn":"2021-03-01","openingSource":"공식 공지"""")
         assertThat(moved["openedOn"].asString()).isEqualTo("2021-03-01")
-        assertThat(moved["openingSource"].asString()).isEqualTo("간판")
-        assertThat(api.fieldErrors(patchError(400, "PLACE_INVALID", id, "2", """"openingSource":null""")))
-            .containsExactly("openingSource:REQUIRED")
+        assertThat(moved["openingSource"].asString()).isEqualTo("공식 공지")
     }
 
     @Test

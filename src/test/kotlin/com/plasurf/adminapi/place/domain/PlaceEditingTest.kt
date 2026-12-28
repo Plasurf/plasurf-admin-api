@@ -90,7 +90,7 @@ class PlaceEditingTest {
     }
 
     @Test
-    @DisplayName("개업일과 출처는 한쪽만 바꿀 수 있고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다")
+    @DisplayName("개업일을 바꾸면 출처도 보내야 하고 출처만 바꿀 수는 있으며, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다")
     fun pairsOpening() {
         val date = Change(LocalDate.of(2020, 1, 2))
         val source = Change("간판")
@@ -105,7 +105,10 @@ class PlaceEditingTest {
         assertThat(editing().update(opened, PlaceChanges())).isEqualTo(opened)
 
         val later = LocalDate.of(2021, 1, 2)
-        assertThat(editing().update(opened, PlaceChanges(openedOn = Change(later)))).isEqualTo(opened.copy(openedOn = later))
+        assertThat(updateErrors(opened, PlaceChanges(openedOn = Change(later)))).containsExactly("openingSource:REQUIRED")
+        assertThat(editing().update(opened, PlaceChanges(openedOn = Change(later), openingSource = source)))
+            .isEqualTo(opened.copy(openedOn = later))
+        assertThat(editing().update(opened, PlaceChanges(openedOn = date))).isEqualTo(opened)
         assertThat(editing().update(opened, PlaceChanges(openingSource = Change("전화")))).isEqualTo(opened.copy(openingSource = "전화"))
 
         assertThat(updateErrors(opened, PlaceChanges(openingSource = Change(null)))).containsExactly("openingSource:REQUIRED")
