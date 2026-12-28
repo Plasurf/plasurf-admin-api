@@ -56,7 +56,7 @@ class PlacePhotoUploadService(
                 ),
             )
         }
-        return IssuedPlacePhotoUpload(id, target)
+        return IssuedPlacePhotoUpload(id, target.url, target.headers, target.expiresAt)
     }
 
     override suspend fun get(query: GetPlacePhotoUploadQuery): PlacePhotoUploadResult {

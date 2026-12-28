@@ -89,7 +89,7 @@ data class PlacePhotoUploadResponse(
             PlacePhotoUploadResponse(
                 uploadId = issued.uploadId,
                 status = "pending",
-                upload = UploadTargetResponse("PUT", issued.target.url, issued.target.headers, issued.target.expiresAt),
+                upload = UploadTargetResponse("PUT", issued.url, issued.headers, issued.expiresAt),
             )
     }
 }

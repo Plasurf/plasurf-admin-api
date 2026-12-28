@@ -63,8 +63,12 @@ class PlacePhotoUploadServiceTest {
         assertThatThrownBy { issue { error("서명 실패") } }.hasMessage("서명 실패")
         assertThat(saved).isEmpty()
 
-        val issued = issue { PhotoUploadTarget("https://storage.example/upload", emptyMap(), now.plusSeconds(600)) }
+        val issued =
+            issue { PhotoUploadTarget("https://storage.example/upload", mapOf("Content-Type" to "image/png"), now.plusSeconds(600)) }
 
+        assertThat(issued.url).isEqualTo("https://storage.example/upload")
+        assertThat(issued.headers).isEqualTo(mapOf("Content-Type" to "image/png"))
+        assertThat(issued.expiresAt).isEqualTo(now.plusSeconds(600))
         val key = "places/${issued.uploadId}"
         assertThat(saved).containsExactly(NewPlacePhotoUpload(issued.uploadId, admin.adminId, key, "$key.webp", now.plusSeconds(600), now))
     }

@@ -1,8 +1,8 @@
 package com.plasurf.adminapi.place.application.port.inbound
 
-import com.plasurf.adminapi.place.application.port.outbound.PhotoUploadTarget
 import com.plasurf.adminapi.place.domain.PlacePhotoUploadStatus
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
+import java.time.Instant
 import java.util.UUID
 
 /** `POST /place-photo-uploads`. */
@@ -21,9 +21,16 @@ data class IssuePlacePhotoUploadCommand(
     val contentType: String,
 )
 
+/**
+ * @property url 원본을 `PUT`으로 올릴 서명 URL
+ * @property headers 브라우저가 `PUT`에 그대로 보내야 하는 헤더
+ * @property expiresAt [url]의 만료 시각
+ */
 data class IssuedPlacePhotoUpload(
     val uploadId: UUID,
-    val target: PhotoUploadTarget,
+    val url: String,
+    val headers: Map<String, String>,
+    val expiresAt: Instant,
 )
 
 data class GetPlacePhotoUploadQuery(
