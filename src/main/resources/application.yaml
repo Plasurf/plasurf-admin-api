@@ -83,6 +83,13 @@ plasurf:
       hmac:
         access-id: ${ADMIN_STORAGE_EVIDENCE_HMAC_ACCESS_ID:}
         secret: ${ADMIN_STORAGE_EVIDENCE_HMAC_SECRET:}
+  # 장소 좌표의 행정구역 조회(SGIS). 인증 정보가 없으면 앱은 뜨고 행정구역을 비워 둔다. 인증 정보는 운영에서 Secret Manager로 넣는다.
+  # 근거: plasurf-docs design/external-integrations.md "장소 행정구역 조회"
+  sgis:
+    consumer-key: ${ADMIN_SGIS_CONSUMER_KEY:}
+    consumer-secret: ${ADMIN_SGIS_CONSUMER_SECRET:}
+    # 토큰 발급을 포함해 응답 전에 기다리는 시간. 계약이 수치를 정하지 않았다(#125).
+    timeout: ${ADMIN_SGIS_TIMEOUT:3s}
   # 최초 OWNER 발급 명령(issue-first-owner)만 쓴다. 운영은 승인된 이메일을 Secret Manager에서 넣는다.
   first-owner:
     email: ${ADMIN_FIRST_OWNER_EMAIL:}

@@ -1,5 +1,7 @@
 package com.plasurf.adminapi.place.application.port.outbound
 
+import com.plasurf.adminapi.place.domain.ConfirmedRegion
+import com.plasurf.adminapi.place.domain.GeoPosition
 import com.plasurf.adminapi.place.domain.PlaceContent
 import com.plasurf.adminapi.place.domain.PlacePhoto
 import java.time.Instant
@@ -33,6 +35,17 @@ interface SavePlacesPort {
         updated: PlaceContent,
         at: Instant,
     )
+
+    /**
+     * 좌표가 아직 [position]인 장소에 [region]을 저장한다. 관리자의 편집이 아니라 편집 버전과 수정 시각은 바꾸지 않는다.
+     *
+     * @return 그사이 좌표가 바뀌어 저장하지 않았으면 `false`
+     */
+    suspend fun saveRegion(
+        placeId: UUID,
+        position: GeoPosition,
+        region: ConfirmedRegion,
+    ): Boolean
 }
 
 /** @property photos 연결된 사진. 표시 순서대로다 */
