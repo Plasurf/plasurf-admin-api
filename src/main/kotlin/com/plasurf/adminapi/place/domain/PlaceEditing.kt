@@ -116,7 +116,11 @@ class PlaceEditing(
         return StatusInfo(status, source, verifiedAt?.truncatedTo(ChronoUnit.MICROS))
     }
 
-    /** 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. */
+    /**
+     * 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다.
+     *
+     * CONTRACT-GAP(#117): 날짜를 바꾸면 이 요청에 출처도 있어야 한다. 저장된 출처로 채우면 새 날짜에 옛 근거가 붙는다.
+     */
     private fun openingOf(
         current: PlaceContent?,
         changes: PlaceChanges,
@@ -124,7 +128,8 @@ class PlaceEditing(
         val openedOn = changes.openedOn.orCurrent(current?.openedOn)
         val source = changes.openingSource.orCurrent(current?.openingSource)
         if (openedOn == null && source != null) invalid("openedOn", "REQUIRED")
-        if (openedOn != null && source == null) invalid("openingSource", "REQUIRED")
+        val changesDateOnly = openedOn != current?.openedOn && changes.openingSource == null
+        if (openedOn != null && (source == null || changesDateOnly)) invalid("openingSource", "REQUIRED")
         return Opening(openedOn, source)
     }
 
