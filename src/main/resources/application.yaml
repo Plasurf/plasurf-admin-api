@@ -69,6 +69,13 @@ plasurf:
     # sender=resend일 때 쓰는 발송 전용 API 키. 운영은 Secret Manager에서 넣는다.
     resend:
       api-key: ${ADMIN_RESEND_API_KEY:}
+  # 장소 사진의 서명 URL. 키가 없으면 앱은 뜨고 사진이 연결된 장소에서만 실패한다. 키는 운영에서 Secret Manager로 넣는다.
+  # 근거: plasurf-docs infrastructure/deployment.md "회원·관리자 API의 URL 서명"
+  storage:
+    media-bucket: ${ADMIN_STORAGE_MEDIA_BUCKET:}
+    hmac:
+      access-id: ${ADMIN_STORAGE_HMAC_ACCESS_ID:}
+      secret: ${ADMIN_STORAGE_HMAC_SECRET:}
   # 최초 OWNER 발급 명령(issue-first-owner)만 쓴다. 운영은 승인된 이메일을 Secret Manager에서 넣는다.
   first-owner:
     email: ${ADMIN_FIRST_OWNER_EMAIL:}

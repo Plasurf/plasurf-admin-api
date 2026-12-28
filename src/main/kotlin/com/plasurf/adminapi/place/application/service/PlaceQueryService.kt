@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service
  * 관리할 장소 검색과 상세 조회. 근거: plasurf-docs design/api/admin.md "관리할 장소 검색", "관리용 장소 상세 조회"
  *
  * - 둘 다 SUPERADMIN(`OPERATE`)이 필요하고, 권한을 대상 존재 확인보다 먼저 본다.
- * - 사진 URL은 트랜잭션을 끝낸 뒤 서명한다. 서명은 외부 호출일 수 있어 DB 연결을 잡고 기다리지 않는다.
+ * - 사진 URL은 읽기를 마치고 DB 연결을 돌려준 뒤 서명한다.
  */
 @Service
 class PlaceQueryService(

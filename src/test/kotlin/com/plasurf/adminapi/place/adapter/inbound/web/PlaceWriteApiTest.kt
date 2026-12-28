@@ -395,8 +395,8 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("사진이 연결된 장소는 응답을 만들 수 없는 동안 저장하지 않고 실패해, 값과 버전이 그대로다")
-    fun failsBeforeSavingPlaceWithPhotos() {
+    @DisplayName("사진 URL을 서명하지 못하면 저장도 되돌려, 값과 버전이 그대로다")
+    fun rollsBackWhenPhotosCannotBeSigned() {
         val name = uniqueCode()
         val id =
             runBlocking { places.create(NewPlace(name)).also { places.addPhoto(it, 1, "$name/1") } }.toString()
