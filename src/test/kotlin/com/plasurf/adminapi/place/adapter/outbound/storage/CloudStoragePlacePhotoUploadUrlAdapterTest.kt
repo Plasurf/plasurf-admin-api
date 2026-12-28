@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.place.adapter.outbound.storage
 
 import com.plasurf.adminapi.place.application.port.outbound.PhotoUploadTarget
+import com.plasurf.adminapi.shared.storage.gcs.CloudStorageUrlSigner
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

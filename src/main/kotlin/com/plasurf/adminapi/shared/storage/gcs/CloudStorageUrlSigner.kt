@@ -1,4 +1,4 @@
-package com.plasurf.adminapi.place.adapter.outbound.storage
+package com.plasurf.adminapi.shared.storage.gcs
 
 import java.net.URLEncoder
 import java.security.MessageDigest

@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.place.adapter.outbound.storage
 
 import com.plasurf.adminapi.place.application.port.outbound.SignPlacePhotoUrlsPort
+import com.plasurf.adminapi.shared.storage.gcs.CloudStorageUrlSigner
 import java.time.Clock
 import java.time.Duration
 
