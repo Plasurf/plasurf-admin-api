@@ -3,6 +3,7 @@ package com.plasurf.adminapi.shared.input
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.text.Normalizer
 import java.util.Locale
 
 // 근거: plasurf-docs policies/product-policy.md "공통 입력 기준", "비밀번호와 로그인 실패",
@@ -91,5 +92,14 @@ class InputNormalizationTest {
         } finally {
             Locale.setDefault(original)
         }
+    }
+
+    @Test
+    @DisplayName("주소는 NFC로 바꾸고 유니코드 White_Space 구간을 일반 공백 한 칸으로 줄이며 앞뒤 공백을 지운다")
+    fun normalizesAddress() {
+        assertThat(InputNormalization.address("\u00a0서울\u0085\u3000중구\n")).isEqualTo("서울 중구")
+        assertThat(InputNormalization.address(Normalizer.normalize("서울", Normalizer.Form.NFD))).isEqualTo("서울")
+        assertThat(InputNormalization.address("\u001c서울")).isEqualTo("\u001c서울")
+        assertThat(InputNormalization.address(" \u00a0 ")).isEmpty()
     }
 }

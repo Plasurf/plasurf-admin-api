@@ -162,6 +162,7 @@ class PlaceWriteApiTest {
         val cases =
             listOf(
                 "${without("name")},\"name\":\"  \"" to "name:REQUIRED",
+                "${without("name")},\"name\":\"${"가".repeat(101)}\"" to "name:TOO_LONG",
                 "${without("name")},\"name\":\"a$nul\"" to "name:INVALID_FORMAT",
                 "$base,\"description\":\"${"가".repeat(501)}\"" to "description:TOO_LONG",
                 "$base,\"description\":\"$nul\"" to "description:INVALID_FORMAT",
@@ -206,6 +207,7 @@ class PlaceWriteApiTest {
                 "{$base,\"businessStatus\":null}",
                 "{$base,\"description\":1}",
                 "{$base,\"businessStatusSource\":\"전화\",\"businessStatusVerifiedAt\":\"어제\"}",
+                "{$base,\"businessStatusSource\":\"전화\",\"businessStatusVerifiedAt\":\"0000-12-31T23:59:59Z\"}",
                 "{$base,\"openingSource\":\"간판\",\"openedOn\":\"2021-02-29\"}",
                 "{$base,\"photos\":[{\"photoId\":\"${UUID.randomUUID()}\"}]}",
                 "{$base,\"photos\":[{\"uploadId\":\"1\"}]}",
@@ -264,7 +266,7 @@ class PlaceWriteApiTest {
         val id = create("{${required()}}").id()
         val updated = patch(id, "1", """"name":"먼저"""")
 
-        // 값이 규칙을 어겨도 버전 충돌을 먼저 알린다. 편집 화면이 최신 내용을 다시 읽어야 하기 때문이다.
+        // 분류 상태처럼 저장된 값을 봐야 하는 오류보다 버전 충돌을 먼저 알린다.
         listOf(""""name":"나중"""", """"primaryCategoryCode":"${uniqueCode()}"""").forEach {
             patchError(409, "PLACE_VERSION_CONFLICT", id, "1", it)
         }
@@ -409,13 +411,72 @@ class PlaceWriteApiTest {
     }
 
     @Test
-    @DisplayName("주소의 줄바꿈 없는 공백도 일반 공백 한 칸으로 줄이고, 그것뿐이면 비운다")
-    fun normalizesNoBreakSpaces() {
+    @DisplayName("본문만으로 알 수 있는 값 오류는 버전 충돌이나 없는 장소보다 먼저 알린다")
+    fun reportsBodyErrorsFirst() {
+        category(category)
+        val id = create("{${required()}}").id()
+        val cases =
+            listOf(
+                """"name":" """" to "name:REQUIRED",
+                """"openedOn":"2999-01-01"""" to "openedOn:UNSUPPORTED_VALUE",
+                """"businessStatusSource":"전화"""" to "businessStatusVerifiedAt:REQUIRED",
+                """"categoryCodes":["$category"],"primaryCategoryCode":"${uniqueCode()}"""" to "primaryCategoryCode:UNSUPPORTED_VALUE",
+            )
+        cases.forEach { (fields, expected) ->
+            listOf(id, UUID.randomUUID().toString()).forEach { place ->
+                assertThat(api.fieldErrors(patchError(400, "PLACE_INVALID", place, "9", fields))).`as`(fields).containsExactly(expected)
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("확인 정보 한쪽만 null로 보내면, 상태가 바뀔 때는 생략한 쪽까지 알리고 그대로면 null로 보낸 쪽만 알린다")
+    fun reportsMissingVerificationByStatusChange() {
+        category(category)
+        val verification = """"businessStatusSource":"전화","businessStatusVerifiedAt":"2026-01-02T03:04:05Z""""
+        val operating = create("{${required()},$verification}").id()
+        val closed = create("{${required()},\"businessStatus\":\"closed\",$verification}").id()
+        val places = mapOf("operating" to operating, "closed" to closed)
+        val fields = listOf("businessStatusSource", "businessStatusVerifiedAt")
+
+        places.forEach { (stored, id) ->
+            places.keys.forEach { requested ->
+                fields.forEach { cleared ->
+                    val error = patchError(400, "PLACE_INVALID", id, "1", """"businessStatus":"$requested","$cleared":null""")
+                    val missing = if (requested == stored) listOf(cleared) else fields
+                    assertThat(api.fieldErrors(error))
+                        .`as`("$stored → $requested, $cleared")
+                        .containsExactlyElementsOf(missing.map { "$it:REQUIRED" })
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("이름은 정리한 뒤 100 코드 포인트까지, 확인 시각은 서기 1년부터 받는다")
+    fun acceptsBoundaryValues() {
+        category(category)
+        val name = "😀".repeat(100)
+        val verification = """"businessStatusSource":"전화","businessStatusVerifiedAt":"0001-01-01T00:00:00Z""""
+
+        val created = create("{${required(" $name ")},$verification}")
+
+        assertThat(created["place"]["name"].asString()).isEqualTo(name)
+        assertThat(created["businessStatusVerifiedAt"].asString()).isEqualTo("0001-01-01T00:00:00Z")
+    }
+
+    @Test
+    @DisplayName("주소의 공백은 유니코드 White_Space로 판정해 일반 공백 한 칸으로 줄이고, 그것뿐이면 비운다")
+    fun normalizesAddressSpaces() {
         category(category)
         val created = create("""{${required()},"roadAddress":"\u00a0서울\u00a0 중구\u00a0","lotAddress":" \u00a0 "}""")
 
         assertThat(created["place"]["roadAddress"].asString()).isEqualTo("서울 중구")
         assertThat(created["place"]["lotAddress"].isNull).isTrue()
+
+        val others = create("""{${required()},"roadAddress":"\u3000서울\u0085중구\n","lotAddress":"\u001c서울"}""")
+        assertThat(others["place"]["roadAddress"].asString()).isEqualTo("서울 중구")
+        assertThat(others["place"]["lotAddress"].asString()).isEqualTo("\u001c서울")
     }
 
     @Test

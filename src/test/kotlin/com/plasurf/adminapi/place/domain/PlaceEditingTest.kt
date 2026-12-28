@@ -17,8 +17,7 @@ class PlaceEditingTest {
     private fun editing(
         categories: Set<String> = setOf("cafe", "bar"),
         labels: Set<String> = setOf("quiet"),
-        now: Instant = this.now,
-    ) = PlaceEditing(categories, labels, now)
+    ) = PlaceEditing(categories, labels)
 
     private val open = editing().create(creation)
     private val closed =
@@ -59,18 +58,12 @@ class PlaceEditingTest {
     }
 
     @Test
-    @DisplayName("확인 시각은 현재 시각까지만 허용한다")
-    fun rejectsFutureVerification() {
-        val changes = PlaceChanges(businessStatusSource = Change("전화"))
-        assertThat(updateErrors(open, changes.copy(businessStatusVerifiedAt = Change(now.plusNanos(1000)))))
-            .containsExactly("businessStatusVerifiedAt:UNSUPPORTED_VALUE")
-        assertThat(editing().update(open, changes.copy(businessStatusVerifiedAt = Change(now))).businessStatusVerifiedAt).isEqualTo(now)
-    }
-
-    @Test
     @DisplayName("상태를 바꾸면 저장된 확인 정보로 채우지 않고 새 확인 정보를 요구한다")
     fun requiresNewVerificationForNewStatus() {
         assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING)))
+            .containsExactly("businessStatusSource:REQUIRED", "businessStatusVerifiedAt:REQUIRED")
+        // 확인 시각도 필요한데 빠졌으므로, null로 보낸 출처만이 아니라 둘 다 알린다.
+        assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING, businessStatusSource = Change(null))))
             .containsExactly("businessStatusSource:REQUIRED", "businessStatusVerifiedAt:REQUIRED")
         assertThat(updateErrors(closed, PlaceChanges(businessStatus = BusinessStatus.OPERATING, businessStatusSource = Change("전화"))))
             .containsExactly("businessStatusVerifiedAt:REQUIRED")
@@ -84,19 +77,16 @@ class PlaceEditingTest {
         val nulls = PlaceChanges(businessStatusSource = Change(null), businessStatusVerifiedAt = Change(null))
         assertThat(editing().update(open, nulls)).isEqualTo(open)
         assertThat(updateErrors(closed, nulls)).containsExactly("businessStatusSource:REQUIRED", "businessStatusVerifiedAt:REQUIRED")
+        assertThat(updateErrors(closed, PlaceChanges(businessStatusSource = Change(null)))).containsExactly("businessStatusSource:REQUIRED")
+        assertThat(updateErrors(closed, PlaceChanges(businessStatusVerifiedAt = Change(null))))
+            .containsExactly("businessStatusVerifiedAt:REQUIRED")
     }
 
     @Test
-    @DisplayName("확인 시각은 자르기 전 값으로 현재 시각과 비교하고, 저장할 값만 마이크로초로 자른다")
-    fun comparesVerificationBeforeTruncation() {
-        val precise = PlaceEditing(setOf("cafe"), emptySet(), now.plusNanos(500))
-        val changes = PlaceChanges(businessStatusSource = Change("전화"))
-        assertThat(updateErrors(open, changes.copy(businessStatusVerifiedAt = Change(now.plusNanos(501))), precise))
-            .containsExactly("businessStatusVerifiedAt:UNSUPPORTED_VALUE")
-
-        val same = PlaceEditing(setOf("cafe"), emptySet(), now.plusNanos(500))
-        val updated = same.update(open, changes.copy(businessStatusVerifiedAt = Change(now.plusNanos(500))))
-        assertThat(updated.businessStatusVerifiedAt).isEqualTo(now)
+    @DisplayName("저장할 확인 시각은 마이크로초로 자른다")
+    fun truncatesVerification() {
+        val changes = PlaceChanges(businessStatusSource = Change("전화"), businessStatusVerifiedAt = Change(now.plusNanos(500)))
+        assertThat(editing().update(open, changes).businessStatusVerifiedAt).isEqualTo(now)
     }
 
     @Test
@@ -122,19 +112,6 @@ class PlaceEditingTest {
         assertThat(updateErrors(opened, PlaceChanges(openedOn = Change(null)))).containsExactly("openedOn:REQUIRED")
         assertThat(editing().update(opened, PlaceChanges(openedOn = Change(null), openingSource = Change(null)))).isEqualTo(open)
         assertThat(editing().update(open, PlaceChanges(openedOn = Change(null)))).isEqualTo(open)
-    }
-
-    @Test
-    @DisplayName("개업일은 한국 날짜로 오늘까지 받고, 개업일을 보내지 않은 수정은 저장된 값을 다시 검사하지 않는다")
-    fun rejectsFutureOpening() {
-        val tomorrow = LocalDate.of(2026, 12, 27)
-        val opening = PlaceChanges(openedOn = Change(tomorrow), openingSource = Change("간판"))
-        val lastSecond = Instant.parse("2026-12-26T14:59:59Z")
-
-        assertThat(updateErrors(open, opening, editing(now = lastSecond))).containsExactly("openedOn:UNSUPPORTED_VALUE")
-        val opened = editing(now = lastSecond.plusSeconds(1)).update(open, opening)
-        assertThat(opened.openedOn).isEqualTo(tomorrow)
-        assertThat(editing(now = lastSecond).update(opened, PlaceChanges(name = "새 이름")).openedOn).isEqualTo(tomorrow)
     }
 
     @Test

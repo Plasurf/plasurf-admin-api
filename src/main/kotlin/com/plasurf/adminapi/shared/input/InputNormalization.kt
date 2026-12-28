@@ -10,6 +10,8 @@ import java.util.Locale
  * 필드별 길이 한도와 오류 코드는 각 기능이 계약 값으로 검사한다.
  */
 object InputNormalization {
+    private val WHITE_SPACES = Regex("\\p{IsWhite_Space}+")
+
     /**
      * 닉네임, 소개, 판단 근거 같은 일반 텍스트를 앞뒤 공백 제거 → NFC 정규화 순서로 정리한다. 내부 공백과 줄바꿈은 보존한다.
      *
@@ -20,6 +22,15 @@ object InputNormalization {
 
     /** 선택 입력용 [text]. 정리한 결과가 비면 미입력(null)으로 본다 (계약: "처리 후 선택 입력이 비면 미입력으로 저장"). */
     fun optionalText(raw: String?): String? = raw?.let(::text)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * 장소 주소. NFC로 정규화하고 앞뒤 공백을 지운 뒤 내부 공백 구간을 일반 공백 한 칸으로 바꾼다
+     * (plasurf-docs policies/product-policy.md "주소 정규화").
+     *
+     * 공백은 유니코드 `White_Space`로 판정한다. [text]의 공백 기준과 달리 줄바꿈 없는 공백(U+00A0)을 포함하고 구분 제어
+     * 문자(U+001C~U+001F)는 포함하지 않는다.
+     */
+    fun address(raw: String): String = Normalizer.normalize(raw, Normalizer.Form.NFC).replace(WHITE_SPACES, " ").trim(' ')
 
     /** 비밀번호는 앞뒤 공백을 보존하고 NFC 정규화만 한다 (plasurf-docs policies/product-policy.md "비밀번호와 로그인 실패"). */
     fun password(raw: String): String = Normalizer.normalize(raw, Normalizer.Form.NFC)

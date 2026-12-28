@@ -3,23 +3,21 @@ package com.plasurf.adminapi.place.domain
 import com.plasurf.adminapi.shared.error.FieldError
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
  * 요청한 값을 현재 장소에 적용한 결과를 정한다. 근거: plasurf-docs design/api/admin.md "장소 등록·수정 입력과 응답",
  * design/data-model.md `places`
  *
- * 여러 필드나 현재 값을 함께 봐야 하는 규칙만 다룬다. 어긴 규칙은 모두 모아 [PlaceInvalidException] 하나로 던진다.
+ * 저장된 값이나 분류 상태를 봐야 하는 규칙을 다룬다. 요청 본문만으로 알 수 있는 오류는 [PlaceChangeRules]가 먼저 거른다. 어긴 규칙은
+ * 모두 모아 [PlaceInvalidException] 하나로 던진다.
  *
  * @param activeCategoryCodes 요청한 카테고리 중 지금 활성인 코드
  * @param activeLabelCodes 요청한 레이블 중 지금 활성인 코드
- * @param now 확인 시각과 개업일이 미래인지 판정하는 현재 시각. 자르지 않은 값이다
  */
 class PlaceEditing(
     private val activeCategoryCodes: Set<String>,
     private val activeLabelCodes: Set<String>,
-    private val now: Instant,
 ) {
     private val errors = mutableListOf<FieldError>()
 
@@ -94,7 +92,7 @@ class PlaceEditing(
      * 영업 상태와 확인 정보. 상태를 바꾸거나 확인 정보를 갱신하면 이 요청에 출처와 확인 시각이 모두 있어야 한다. 저장된 값으로 채우지
      * 않는다. 새 상태가 옛 확인 정보를 근거로 삼은 것처럼 남기 때문이다.
      *
-     * CONTRACT-GAP(#101): 저장된 확인 정보를 `null`로 지울 수 있는지 계약에 없어 `REQUIRED`로 거절한다.
+     * 저장된 확인 정보는 `null`로 지울 수 없다. 상태를 그대로 두고 지우기만 하려는 요청에는 `null`로 보낸 필드만 알린다.
      */
     private fun statusOf(
         current: PlaceContent?,
@@ -109,27 +107,22 @@ class PlaceEditing(
                 return StatusInfo(status, current.businessStatusSource, current.businessStatusVerifiedAt)
             }
         }
-        if (source == null) invalid("businessStatusSource", "REQUIRED")
-        when {
-            verifiedAt == null -> invalid("businessStatusVerifiedAt", "REQUIRED")
-            verifiedAt > now -> invalid("businessStatusVerifiedAt", "UNSUPPORTED_VALUE")
+        val onlyClearing = source == null && verifiedAt == null && status == current?.businessStatus
+        if (source == null && !(onlyClearing && changes.businessStatusSource == null)) invalid("businessStatusSource", "REQUIRED")
+        if (verifiedAt == null && !(onlyClearing && changes.businessStatusVerifiedAt == null)) {
+            invalid("businessStatusVerifiedAt", "REQUIRED")
         }
-        // DB 정밀도인 마이크로초로 자른다. 자르지 않으면 DB가 반올림해 미래 시각이 될 수 있다. 비교는 자르기 전 값으로 했다.
+        // DB 정밀도인 마이크로초로 자른다. 자르지 않으면 DB가 반올림해 미래 시각이 될 수 있다.
         return StatusInfo(status, source, verifiedAt?.truncatedTo(ChronoUnit.MICROS))
     }
 
-    /**
-     * 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. 새로 보낸 개업일은 한국 날짜로
-     * 오늘까지만 받는다.
-     */
+    /** 개업일과 출처. 생략한 쪽은 저장된 값을 쓰고, 바꾼 결과에 한쪽만 남으면 값이 없는 쪽을 알린다. */
     private fun openingOf(
         current: PlaceContent?,
         changes: PlaceChanges,
     ): Opening {
         val openedOn = changes.openedOn.orCurrent(current?.openedOn)
         val source = changes.openingSource.orCurrent(current?.openingSource)
-        val today = LocalDate.ofInstant(now, KOREA)
-        if (changes.openedOn?.value?.isAfter(today) == true) invalid("openedOn", "UNSUPPORTED_VALUE")
         if (openedOn == null && source != null) invalid("openedOn", "REQUIRED")
         if (openedOn != null && source == null) invalid("openingSource", "REQUIRED")
         return Opening(openedOn, source)
@@ -164,8 +157,4 @@ class PlaceEditing(
         val openedOn: LocalDate?,
         val source: String?,
     )
-
-    private companion object {
-        val KOREA: ZoneId = ZoneId.of("Asia/Seoul")
-    }
 }
