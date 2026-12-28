@@ -1,5 +1,7 @@
 package com.plasurf.adminapi.moderation.application.service
 
+import com.plasurf.adminapi.moderation.application.port.inbound.GetEvidencePhotoUrlQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetEvidencePhotoUrlUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetModerationBacklogQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.GetModerationBacklogUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsQuery
@@ -21,6 +23,7 @@ import com.plasurf.adminapi.moderation.application.port.outbound.LoadModerationA
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadReportSnapshotsPort
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadReportsPort
 import com.plasurf.adminapi.moderation.application.port.outbound.LoadTargetPreviewsPort
+import com.plasurf.adminapi.moderation.application.port.outbound.SignEvidencePhotoUrlPort
 import com.plasurf.adminapi.moderation.domain.Report
 import com.plasurf.adminapi.moderation.domain.ReportCounts
 import com.plasurf.adminapi.moderation.domain.ReportDetail
@@ -35,6 +38,7 @@ import com.plasurf.adminapi.shared.persistence.TransactionPort
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 
 /**
  * 신고·노출 조치 조회. 근거: plasurf-docs design/api/admin.md "신고 증빙과 노출 제한", "관리자 홈 운영 요약"
@@ -49,12 +53,14 @@ class ModerationQueryService(
     private val actions: LoadModerationActionsPort,
     private val previews: LoadTargetPreviewsPort,
     private val snapshots: LoadReportSnapshotsPort,
+    private val evidenceUrls: SignEvidencePhotoUrlPort,
     private val transactions: TransactionPort,
     private val clock: Clock,
 ) : ListReportTargetsUseCase,
     ListReportsUseCase,
     GetReportUseCase,
     GetReportSnapshotUseCase,
+    GetEvidencePhotoUrlUseCase,
     GetReportCountsUseCase,
     ListModerationActionsUseCase,
     GetModerationBacklogUseCase {
@@ -90,8 +96,18 @@ class ModerationQueryService(
 
     override suspend fun get(query: GetReportSnapshotQuery): ReportSnapshot {
         query.actor.requirePermission(AdminPermission.OPERATE)
+        return snapshotOf(query.snapshotId)
+    }
+
+    override suspend fun get(query: GetEvidencePhotoUrlQuery): String {
+        query.actor.requirePermission(AdminPermission.OPERATE)
+        val photo = snapshotOf(query.snapshotId).photos.find { it.id == query.photoId } ?: throw ReportSnapshotNotFoundException()
+        return evidenceUrls.urlOf(photo)
+    }
+
+    private suspend fun snapshotOf(snapshotId: UUID): ReportSnapshot {
         val now = Instant.now(clock)
-        return transactions.inTransaction { snapshots.findSnapshot(query.snapshotId, now) } ?: throw ReportSnapshotNotFoundException()
+        return transactions.inTransaction { snapshots.findSnapshot(snapshotId, now) } ?: throw ReportSnapshotNotFoundException()
     }
 
     override suspend fun get(query: GetReportCountsQuery): ReportCounts {

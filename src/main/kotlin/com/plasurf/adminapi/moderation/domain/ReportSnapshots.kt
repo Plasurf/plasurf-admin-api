@@ -56,9 +56,14 @@ data class SnapshotPhoto(
     val id: UUID,
     val objectKey: String,
     val objectVersion: String?,
-)
+) {
+    override fun toString(): String = "SnapshotPhoto(id=$id)"
+}
 
-/** 보관 중인 신고가 참조하는 증빙이 없다: `404 NOT_FOUND`. 근거: plasurf-docs design/api/admin.md "신고 증빙 조회" */
+/**
+ * 보관 중인 신고가 참조하는 증빙이 없거나 그 증빙에 없는 사진이다: `404 NOT_FOUND`.
+ * 근거: plasurf-docs design/api/admin.md "신고 증빙 조회", "신고 증빙 사진 열람"
+ */
 class ReportSnapshotNotFoundException :
     DomainException(
         kind = ErrorKind.NOT_FOUND,

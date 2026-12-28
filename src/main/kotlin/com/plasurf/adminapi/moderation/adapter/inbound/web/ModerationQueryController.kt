@@ -1,5 +1,7 @@
 package com.plasurf.adminapi.moderation.adapter.inbound.web
 
+import com.plasurf.adminapi.moderation.application.port.inbound.GetEvidencePhotoUrlQuery
+import com.plasurf.adminapi.moderation.application.port.inbound.GetEvidencePhotoUrlUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsQuery
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportCountsUseCase
 import com.plasurf.adminapi.moderation.application.port.inbound.GetReportQuery
@@ -23,12 +25,14 @@ import com.plasurf.adminapi.shared.page.TimeKindIdCursorKey
 import com.plasurf.adminapi.shared.page.web.CursorCodec
 import com.plasurf.adminapi.shared.page.web.PageResponse
 import com.plasurf.adminapi.shared.web.PRIVATE_NO_STORE
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.net.URI
 import java.util.UUID
 
 /**
@@ -44,6 +48,7 @@ class ModerationQueryController(
     private val listReports: ListReportsUseCase,
     private val getReport: GetReportUseCase,
     private val getSnapshot: GetReportSnapshotUseCase,
+    private val getEvidencePhotoUrl: GetEvidencePhotoUrlUseCase,
     private val getCounts: GetReportCountsUseCase,
     private val listActions: ListModerationActionsUseCase,
     private val cursors: CursorCodec,
@@ -123,6 +128,21 @@ class ModerationQueryController(
         @AuthenticationPrincipal admin: AuthenticatedAdmin,
         @PathVariable snapshotId: UUID,
     ): ResponseEntity<ReportSnapshotResponse> = ok(ReportSnapshotResponse.from(getSnapshot.get(GetReportSnapshotQuery(admin, snapshotId))))
+
+    /** 서명 URL로 보낸다. URL은 2분 뒤 열리지 않으므로 이 응답도 캐시하지 않는다. */
+    @GetMapping("/report-snapshots/{snapshotId}/photos/{photoId}")
+    suspend fun evidencePhoto(
+        @AuthenticationPrincipal admin: AuthenticatedAdmin,
+        @PathVariable snapshotId: UUID,
+        @PathVariable photoId: UUID,
+    ): ResponseEntity<Void> {
+        val url = getEvidencePhotoUrl.get(GetEvidencePhotoUrlQuery(admin, snapshotId, photoId))
+        return ResponseEntity
+            .status(HttpStatus.FOUND)
+            .location(URI.create(url))
+            .cacheControl(PRIVATE_NO_STORE)
+            .build()
+    }
 
     /** `activeOnly=true`면 항목마다 `targetPreview`가 있는 [ActiveModerationActionResponse], 아니면 [ModerationActionResponse]다. */
     @GetMapping("/moderation-actions")

@@ -82,10 +82,11 @@ flowchart LR
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig` |
+| `storage` | 없음 | `gcs/`: `CloudStorageUrlSigner`(Cloud Storage HMAC 키로 V4 서명 URL 계산). 버킷·유효시간·포트는 쓰는 도메인이 정한다 |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지(`web`, `exposed`, `smtp`, `resend`)에서만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 허용 목록(`SHARED_TECH_PACKAGES`)에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
@@ -120,6 +121,7 @@ flowchart LR
 | `taxonomy/` 카테고리·레이블 | `List`·`Create`·`UpdatePlaceCategoryUseCase`, `List`·`Create`·`UpdatePlaceLabelUseCase`. 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 코드 형식과 아이콘·레이블 타입 허용 목록은 `taxonomy/domain`, 필드별 오류(`VALIDATION_FAILED`·`TAXONOMY_INVALID`) 판정은 `adapter/inbound/web/TaxonomyInput`. 등록은 `ON CONFLICT DO NOTHING`으로 동시 등록도 `409`, 카테고리 비활성화는 행을 잠그고 대표 연결을 다시 센다. 코드 정렬은 `COLLATE "C"`(코드 포인트 순). 커서 정렬 위치 규칙은 `adapter/inbound/web/TaxonomyCursorKeys` |
 | `moderation/` 노출 제한·해제 기록 | `RecordModerationActionUseCase`(`ModerationActionService`). 근거 정규화와 연결 가능한 신고 판정은 `ModerationActionRules`(순수). 한 트랜잭션에서 대상 종류·ID별 advisory lock → 근거 신고 공유 잠금과 보관 확인 → 제한은 대상 행을 `FOR SHARE`로 잠그고 삭제·활성 제한을 확인(글·리뷰는 소유 프로필을 `FOR KEY SHARE`로 먼저 잠근다), 해제는 대상 프로필을 `FOR KEY SHARE`로 잠근 뒤 원래 제한을 확인(회원 API의 프로필 삭제와 같은 순서라 교착하지 않는다) → 조치·원래 제한 종료(종료 + 90일 보관)·근거 연결·감사 이벤트를 쓴다(`ModerationActionWriteAdapter`) |
 | `moderation/` 신고 증빙 조회 | `GetReportSnapshotUseCase`(`ModerationQueryService`). 보관 중인 신고가 하나라도 참조하는 증빙만 읽고(`ModerationSql.retainedReports`), 아니면 `404`. `payload`(jsonb)는 `SnapshotPayload`가 schemaVersion 1로 해석하고, 모르는 버전·형식은 서버 오류다. 객체 키·버전은 도메인(`SnapshotPhoto`)에만 두고 응답에는 열람 경로만 넣는다(`ReportSnapshotPersistenceAdapter`, `ReportSnapshotResponse`) |
+| `moderation/` 증빙 사진 열람 | `GetEvidencePhotoUrlUseCase`(`ModerationQueryService`). 증빙 조회와 같은 조건으로 증빙을 읽고, 그 증빙에 없는 사진은 `404`다. `SignEvidencePhotoUrlPort`가 2분짜리 서명 URL을 발급하고 컨트롤러가 `302`로 보낸다. 구현은 `CloudStorageEvidencePhotoUrlAdapter`이고 저장된 객체 버전만 열리게 서명한다. 장소 사진과 다른 전용 키를 쓰며(#122), 키가 없으면 사진 열람만 실패한다(`config/EvidenceStorageConfig`) |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
 | `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |

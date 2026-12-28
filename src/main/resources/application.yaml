@@ -77,6 +77,12 @@ plasurf:
     hmac:
       access-id: ${ADMIN_STORAGE_HMAC_ACCESS_ID:}
       secret: ${ADMIN_STORAGE_HMAC_SECRET:}
+    # 신고 증빙 사진의 열람 서명 URL. 장소 사진과 다른 전용 키를 쓴다. 키가 없으면 앱은 뜨고 증빙 사진 열람만 실패한다.
+    evidence:
+      bucket: ${ADMIN_STORAGE_EVIDENCE_BUCKET:}
+      hmac:
+        access-id: ${ADMIN_STORAGE_EVIDENCE_HMAC_ACCESS_ID:}
+        secret: ${ADMIN_STORAGE_EVIDENCE_HMAC_SECRET:}
   # 최초 OWNER 발급 명령(issue-first-owner)만 쓴다. 운영은 승인된 이메일을 Secret Manager에서 넣는다.
   first-owner:
     email: ${ADMIN_FIRST_OWNER_EMAIL:}
