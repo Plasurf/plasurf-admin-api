@@ -3,6 +3,7 @@ package com.plasurf.adminapi.place.adapter.outbound.persistence
 import com.plasurf.adminapi.place.application.port.outbound.LockedPlace
 import com.plasurf.adminapi.place.application.port.outbound.SavePlacesPort
 import com.plasurf.adminapi.place.domain.BusinessStatus
+import com.plasurf.adminapi.place.domain.ConfirmedRegion
 import com.plasurf.adminapi.place.domain.GeoPosition
 import com.plasurf.adminapi.place.domain.PlaceContent
 import com.plasurf.adminapi.shared.time.toUtcOffset
@@ -145,6 +146,22 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
             linkLabels(placeId, updated.labelCodes)
         }
     }
+
+    override suspend fun saveRegion(
+        placeId: UUID,
+        position: GeoPosition,
+        region: ConfirmedRegion,
+    ): Boolean =
+        PlacesTable.update({
+            (PlacesTable.id eq placeId) and
+                (PlacesTable.latitude eq position.latitude) and
+                (PlacesTable.longitude eq position.longitude)
+        }) {
+            it[sido] = region.names.sido
+            it[sigungu] = region.names.sigungu
+            it[sigunguCode] = region.sigunguCode
+            it[eupmyeondong] = region.names.eupmyeondong
+        } == 1
 
     private fun PlacesTable.write(
         statement: UpdateBuilder<*>,

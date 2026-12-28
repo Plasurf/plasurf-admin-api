@@ -40,9 +40,8 @@ import java.util.UUID
  *   파일의 캐시 설정도 이미지 처리기가 저장한 값을 그대로 둔다(design/data-lifecycle.md "공용 장소 사진").
  * - 사진 URL은 저장한 트랜잭션 안에서 서명한다. 서명하지 못하면 저장도 되돌린다. 저장한 뒤 실패하면 관리자는 바뀌지 않은 줄 알고
  *   옛 버전으로 다시 보낸다.
+ * - 좌표가 새로 정해지면 저장을 마친 뒤 행정구역을 확인한다([PlaceRegionConfirmation]).
  * - 감사 대상 작업이 아니다(policies/product-policy.md "감사 기록").
- *
- * CONTRACT-GAP(#102): 좌표로 행정구역을 조회하지 않는다. 등록하면 비워 두고, 좌표가 바뀌면 이전 좌표의 행정구역을 비운다.
  */
 @Service
 class PlaceWriteService(
@@ -50,6 +49,7 @@ class PlaceWriteService(
     private val savePhotos: SavePlacePhotosPort,
     private val loadPlaces: LoadPlacesPort,
     private val photoUrls: SignPlacePhotoUrlsPort,
+    private val regions: PlaceRegionConfirmation,
     private val transactions: TransactionPort,
     private val clock: Clock,
 ) : CreatePlaceUseCase,
@@ -58,30 +58,34 @@ class PlaceWriteService(
         command.actor.requirePermission(AdminPermission.OPERATE)
         PlaceChangeRules.check(command.content, clock.instant())
         val placeId = UUID.randomUUID()
-        return transactions.inTransaction {
-            val content = editingOf(command.content).create(command.content)
-            val photos = photosOf(command.photos, emptyList(), command.actor.adminId)
-            val now = clock.nowInMicros()
-            savePlaces.insert(placeId, content, now)
-            if (photos.isNotEmpty()) storePhotos(placeId, emptyList(), photos, command.photos, now)
-            savedDetailOf(placeId)
-        }
+        val saved =
+            transactions.inTransaction {
+                val content = editingOf(command.content).create(command.content)
+                val photos = photosOf(command.photos, emptyList(), command.actor.adminId)
+                val now = clock.nowInMicros()
+                savePlaces.insert(placeId, content, now)
+                if (photos.isNotEmpty()) storePhotos(placeId, emptyList(), photos, command.photos, now)
+                savedDetailOf(placeId)
+            }
+        return regions.confirm(saved)
     }
 
     override suspend fun update(command: UpdatePlaceCommand): PlaceDetailResult {
         command.actor.requirePermission(AdminPermission.OPERATE)
         PlaceChangeRules.check(command.changes, clock.instant())
-        return transactions.inTransaction {
-            val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
-            if (locked.version.toString() != command.expectedVersion) throw PlaceVersionConflictException()
-            val updated = editingOf(command.changes).update(locked.content, command.changes)
-            val photos = command.photos?.let { photosOf(it, locked.photos, command.actor.adminId) } ?: locked.photos
-            // 잠금을 얻은 뒤의 시각을 쓴다. 그래야 수정 시각이 먼저 커밋한 수정보다 앞서지 않는다.
-            val now = clock.nowInMicros()
-            if (updated != locked.content || photos != locked.photos) savePlaces.update(command.placeId, locked.content, updated, now)
-            if (photos != locked.photos) storePhotos(command.placeId, locked.photos, photos, command.photos.orEmpty(), now)
-            savedDetailOf(command.placeId)
-        }
+        val (saved, moved) =
+            transactions.inTransaction {
+                val locked = savePlaces.lock(command.placeId) ?: throw PlaceNotFoundException()
+                if (locked.version.toString() != command.expectedVersion) throw PlaceVersionConflictException()
+                val updated = editingOf(command.changes).update(locked.content, command.changes)
+                val photos = command.photos?.let { photosOf(it, locked.photos, command.actor.adminId) } ?: locked.photos
+                // 잠금을 얻은 뒤의 시각을 쓴다. 그래야 수정 시각이 먼저 커밋한 수정보다 앞서지 않는다.
+                val now = clock.nowInMicros()
+                if (updated != locked.content || photos != locked.photos) savePlaces.update(command.placeId, locked.content, updated, now)
+                if (photos != locked.photos) storePhotos(command.placeId, locked.photos, photos, command.photos.orEmpty(), now)
+                savedDetailOf(command.placeId) to (updated.position != locked.content.position)
+            }
+        return if (moved) regions.confirm(saved) else saved
     }
 
     private suspend fun editingOf(changes: PlaceChanges): PlaceEditing =

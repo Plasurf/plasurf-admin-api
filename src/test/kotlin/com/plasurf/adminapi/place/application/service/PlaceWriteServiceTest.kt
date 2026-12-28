@@ -4,12 +4,14 @@ import com.plasurf.adminapi.place.application.port.inbound.PlaceFilter
 import com.plasurf.adminapi.place.application.port.inbound.PlacePhotoInput
 import com.plasurf.adminapi.place.application.port.inbound.PlacePosition
 import com.plasurf.adminapi.place.application.port.inbound.UpdatePlaceCommand
+import com.plasurf.adminapi.place.application.port.outbound.FindRegionPort
 import com.plasurf.adminapi.place.application.port.outbound.LoadPlacesPort
 import com.plasurf.adminapi.place.application.port.outbound.LockedPlace
 import com.plasurf.adminapi.place.application.port.outbound.SavePlacePhotosPort
 import com.plasurf.adminapi.place.application.port.outbound.SavePlacesPort
 import com.plasurf.adminapi.place.application.port.outbound.SignPlacePhotoUrlsPort
 import com.plasurf.adminapi.place.domain.BusinessStatus
+import com.plasurf.adminapi.place.domain.ConfirmedRegion
 import com.plasurf.adminapi.place.domain.GeoPosition
 import com.plasurf.adminapi.place.domain.PlaceCategoryRef
 import com.plasurf.adminapi.place.domain.PlaceChanges
@@ -91,6 +93,22 @@ class PlaceWriteServiceTest {
                 updated: PlaceContent,
                 at: Instant,
             ) = Unit
+
+            override suspend fun saveRegion(
+                placeId: UUID,
+                position: GeoPosition,
+                region: ConfirmedRegion,
+            ) = error("쓰지 않는다")
+        }
+
+    private val transactions =
+        object : TransactionPort {
+            override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+        }
+
+    private val regions =
+        object : FindRegionPort {
+            override suspend fun regionAt(position: GeoPosition) = error("좌표가 그대로면 조회하지 않는다")
         }
 
     /** 업로드 행의 잠금을 [lockedAt]에 얻는다. */
@@ -163,10 +181,8 @@ class PlaceWriteServiceTest {
                     object : SignPlacePhotoUrlsPort {
                         override suspend fun urlsOf(storageKeys: Collection<String>) = storageKeys.associateWith { it }
                     },
-                transactions =
-                    object : TransactionPort {
-                        override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
-                    },
+                regions = PlaceRegionConfirmation(regions, savePlaces, transactions),
+                transactions = transactions,
                 clock = clock,
             )
         val photos = listOf(PlacePhotoInput.Upload(upload.id, source = null))

@@ -18,11 +18,11 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 메일 발송(운영 Resend, 로컬 SMTP·Mailpit, 발송 대기 제한)
 - 초대·재설정 링크 사전 확인과 초대 수락(`POST /auth/link-validations`, `POST /auth/invitation-acceptances`, 관리자 비밀번호 15~128자·흔한 비밀번호 차단)
 - 비밀번호 재설정 요청과 재설정(`POST /auth/password-reset-requests`, `POST /auth/password-resets`, 60분 요청 한도, 재설정 뒤 모든 세션 폐기와 이메일 단위 로그인 제한 초기화)
-- 장소 검색·상세 조회와 등록·수정(`GET`·`POST /places`, `GET`·`PATCH /places/{placeId}`). 올린 사진을 연결하고 순서를 바꾸고 뺄 수 있으며, 연결된 사진은 5분짜리 서명 URL로 보여 준다. 행정구역 자동 조회는 아직 없음
+- 장소 검색·상세 조회와 등록·수정(`GET`·`POST /places`, `GET`·`PATCH /places/{placeId}`). 올린 사진을 연결하고 순서를 바꾸고 뺄 수 있으며, 연결된 사진은 5분짜리 서명 URL로 보여 준다. 등록하거나 좌표를 바꾸면 SGIS로 행정구역을 확인함
 - 장소 사진 업로드 주소 발급과 처리 상태 조회(`POST /place-photo-uploads`, `GET /place-photo-uploads/{uploadId}`). 변환은 회원 API 저장소의 이미지 처리기가 함
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`)와 증빙 사진 열람(`GET /report-snapshots/{snapshotId}/photos/{photoId}`, 2분짜리 서명 URL로 이동), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-장소 행정구역 조회, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
+실패한 행정구역 조회의 재시도, 감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
 
 ## 로컬 실행
 
@@ -104,6 +104,8 @@ Mailpit에 온 초대 메일의 링크로 관리자 웹에서 비밀번호를 �
 - `ADMIN_MAIL_FROM`: 발신 주소. 기본 `no-reply@plasurf.com`.
 - `ADMIN_STORAGE_MEDIA_BUCKET`, `ADMIN_STORAGE_UPLOADS_BUCKET`, `ADMIN_STORAGE_HMAC_ACCESS_ID`, `ADMIN_STORAGE_HMAC_SECRET`: 장소 사진의 열람·업로드 서명 URL에 쓰는 버킷 이름과 관리자 API 전용 Cloud Storage HMAC 키. 기본값은 없다. 키가 둘 다 없으면 앱은 뜨지만 사진이 연결된 장소의 조회와 수정, 업로드 주소 발급이 실패한다. 키를 넣을 때는 넷이 모두 필요하고, 하나라도 빠지면 앱이 시작하지 않는다. 키 없이 버킷 이름만 넣는 것은 괜찮다. 키는 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
 - `ADMIN_STORAGE_EVIDENCE_BUCKET`, `ADMIN_STORAGE_EVIDENCE_HMAC_ACCESS_ID`, `ADMIN_STORAGE_EVIDENCE_HMAC_SECRET`: 신고 증빙 사진의 열람 서명 URL에 쓰는 버킷 이름과 증빙 전용 HMAC 키. 장소 사진용 키와 나눈다. 기본값은 없다. 키가 둘 다 없으면 앱은 뜨지만 증빙 사진 열람이 실패한다. 키를 넣을 때는 셋이 모두 필요하고, 하나라도 빠지면 앱이 시작하지 않는다. 키는 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
+- `ADMIN_SGIS_CONSUMER_KEY`, `ADMIN_SGIS_CONSUMER_SECRET`: 장소 좌표의 행정구역을 조회하는 SGIS 서비스 ID와 보안 키. 기본값은 없다. 둘 다 없으면 앱은 뜨고 행정구역을 비워 둔다. 하나만 있으면 앱이 시작하지 않는다. 비밀값이라 운영은 Secret Manager에서 넣는다. 로컬에는 필요 없다.
+- `ADMIN_SGIS_TIMEOUT`(기본 `3s`): 장소 등록·수정에 응답하기 전에 행정구역 조회를 기다리는 시간. 시간이 지나면 행정구역을 비운 채 응답한다.
 - `ADMIN_ALLOWED_ORIGIN`: 로그인과 상태 변경 요청에 허용하는 `Origin`이자 초대·재설정 메일 링크의 관리자 웹 주소(`{값}/invitation#token=…`, `{값}/password-reset/confirm#token=…`). 기본값 `https://admin.plasurf.com`(운영). 로컬에서 관리자 웹을 붙이면 그 주소(예: `http://127.0.0.1:3001`)로 바꾼다. 브라우저가 보내는 형식(`scheme://host[:port]`, 끝의 `/`·경로·기본 포트 없이 소문자)이 아니면 앱이 시작하지 않는다.
 - 비밀번호 재설정 메일은 백그라운드에서 보내고 `202` 응답은 발송을 기다리지 않는다. Cloud Run이 요청 처리 중에만 CPU를 주는 설정이면 응답 뒤에 남은 발송이 늦어지거나 끊길 수 있으므로, 관리자 API는 CPU를 항상 할당하는 설정(인스턴스 기반 청구)으로 배포해야 한다.
 - `GET /actuator/health/liveness`: 프로세스 상태 확인.

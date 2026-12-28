@@ -27,6 +27,26 @@ data class PlaceRegion(
     }
 }
 
+/**
+ * 좌표로 확인한 행정구역. 근거: plasurf-docs design/data-model.md `places`
+ *
+ * @property sigunguCode SGIS의 시·도 코드와 시·군·구 코드를 이은 값. 회원 API의 HOT 지역 집계에 쓴다
+ */
+data class ConfirmedRegion(
+    val names: PlaceRegion,
+    val sigunguCode: String?,
+) {
+    companion object {
+        /** 확인한 이름이 하나도 없으면 `null`. */
+        fun of(
+            sido: String?,
+            sigungu: String?,
+            sigunguCode: String?,
+            eupmyeondong: String?,
+        ): ConfirmedRegion? = PlaceRegion.of(sido, sigungu, eupmyeondong)?.let { ConfirmedRegion(it, sigunguCode) }
+    }
+}
+
 /** WGS84 좌표. */
 data class GeoPosition(
     val latitude: Double,
