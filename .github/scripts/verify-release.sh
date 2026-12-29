@@ -45,6 +45,9 @@ environment=$(gh api "repos/$repo/environments/production") ||
   fail "production 환경을 확인하지 못했습니다. 환경과 승인자를 먼저 설정하세요."
 jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length > 0))' <<<"$environment" >/dev/null ||
   fail "production 환경에 필수 승인자가 없습니다."
+# 켜져 있으면 태그를 만든 승인자가 자기 배포를 승인하지 못해 승인 대기에서 멈춘다. 정책은 끄도록 정한다.
+jq -e 'any(.protection_rules[]; .prevent_self_review == true) | not' <<<"$environment" >/dev/null ||
+  fail "production 환경의 자기 승인 방지가 켜져 있습니다. 끄세요."
 # 켜져 있으면 승인자가 아닌 관리자가 승인을 건너뛸 수 있다. 값이 없을 때도 꺼진 것을 확인하지 못했으므로 멈춘다.
 jq -e '.can_admins_bypass == false' <<<"$environment" >/dev/null ||
   fail "production 환경에서 관리자가 승인을 건너뛸 수 있습니다. 보호 규칙 우회를 끄세요."
