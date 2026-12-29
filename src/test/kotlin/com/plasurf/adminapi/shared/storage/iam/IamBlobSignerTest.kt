@@ -13,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
@@ -127,8 +128,11 @@ class IamBlobSignerTest {
         val failure =
             assertTimeoutPreemptively(Duration.ofSeconds(20)) { runCatching { sign(Duration.ofSeconds(2)) }.exceptionOrNull() }
 
-        // 전체 제한 시간과 HTTP 요청의 제한 시간이 거의 함께 끝나 어느 쪽 예외든 나올 수 있다.
-        assertThat(failure).isNotNull().isNotInstanceOf(CancellationException::class.java)
+        // 전체 제한 시간과 HTTP 요청의 제한 시간이 거의 함께 끝나 어느 쪽 예외든 나올 수 있다. 다른 이유의 실패는 받지 않는다.
+        assertThat(failure).isNotInstanceOf(CancellationException::class.java).satisfiesAnyOf(
+            { assertThat(it).isInstanceOf(HttpTimeoutException::class.java) },
+            { assertThat(it).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("제한 시간") },
+        )
         assertThat(calls).hasSize(2)
     }
 
