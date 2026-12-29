@@ -27,6 +27,7 @@ Plasurf 관리자 API(`admin.plasurf.com/api/v1`)다. 관리자 인증·역할, 
 | 아직 정하지 않은 항목 | `plasurf-docs/design/decisions.md` |
 | 코드 구조와 규칙 | `docs/architecture.md`, `docs/conventions.md` |
 | 브랜치·커밋·PR | `docs/workflow.md` |
+| 운영 배포와 롤백 | `docs/deployment.md` |
 | 리뷰 규칙 | `REVIEW.md` |
 | 구현 결정의 이유 | `docs/decisions/` |
 

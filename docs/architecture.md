@@ -175,7 +175,7 @@ flowchart LR
 
 ### 이미지 업로드
 
-`main`에 병합된 커밋의 CI가 성공하면 `.github/workflows/image.yml`이 그 커밋으로 이미지를 빌드해 Artifact Registry에 `admin-api:<전체 커밋 SHA>`로 올린다. 배포는 하지 않는다. 기준은 `plasurf-docs/infrastructure/operations.md`의 "배포와 롤백"이다.
+`main`에 병합된 커밋의 CI가 성공하면 `.github/workflows/image.yml`이 그 커밋으로 이미지를 빌드해 Artifact Registry에 `admin-api:<전체 커밋 SHA>`로 올린다. 배포는 [태그로 따로](deployment.md) 한다. 기준은 `plasurf-docs/infrastructure/operations.md`의 "배포와 롤백"이다.
 
 - digest는 그 커밋의 커밋 상태 `이미지 digest`에 기록한다. 태그는 바뀔 수 있으므로 배포에는 digest를 쓴다.
 - 같은 커밋의 이미지가 이미 있으면 다시 만들지 않고 그 digest를 기록한다.
