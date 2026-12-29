@@ -65,6 +65,7 @@ schema_version() {
   [ -n "$version" ] && echo "$version"
 }
 version=$(schema_version "$sha") || fail "$sha 커밋의 DB 스키마 버전을 구하지 못했습니다."
+infra=$(git rev-parse "$sha:plasurf-infra")
 
 # 직전에 성공한 운영 배포. 새 배포가 성공하면 GitHub가 이전 것을 inactive로 바꾸므로 둘 다 성공으로 본다.
 # 거절되거나 실패한 배포가 쌓여도 놓치지 않도록 모든 페이지를 읽는다.
@@ -109,14 +110,8 @@ title=$(git log -1 --format=%s "$sha")
   echo "| DB 버전 | 이 커밋 V$version, 직전 배포 ${previous_version:+V}${previous_version:-없음} |"
   echo "| 롤백 대상 (직전에 성공한 배포) | $previous |"
   echo
-  if [ -n "$previous_sha" ]; then
-    echo "롤백 대상은 GitHub의 배포 기록입니다. 그 배포 뒤에 손으로 롤백했거나 트래픽을 나눴으면 Cloud Run에서 지금 트래픽을 받는 리비전을 확인한 뒤 승인하세요."
-    echo
-  fi
-  if [ "$version" != "$previous_version" ]; then
-    echo "**plasurf-infra의 마이그레이션이 V${version}까지 성공했는지 확인한 뒤 승인하세요.** 관리자 API는 시작할 때 스키마를 확인하지 않아, 빠진 마이그레이션이 있어도 새 리비전이 트래픽을 받습니다."
-  else
-    # 마이그레이션만 성공하고 앱 배포가 실패하면 직전 성공 배포의 번호와 실제 DB가 다르다.
-    echo "DB 버전이 직전에 성공한 배포와 같습니다. 그 뒤에 실패하거나 중단된 배포가 있으면 운영 DB에 적용된 버전과 이 커밋이 맞는지 확인한 뒤 승인하세요."
-  fi
+  echo "승인하기 전에 매번 확인하세요."
+  echo
+  echo "1. plasurf-infra \`${infra:0:12}\` 이후의 이미지로 돌린 마이그레이션이 성공했는지 봅니다. 번호가 직전 배포와 같아도 번호 없는 스크립트(\`afterMigrate\`)가 바뀌었을 수 있습니다. 관리자 API는 시작할 때 스키마를 확인하지 않아, 빠진 마이그레이션이 있어도 새 리비전이 트래픽을 받습니다."
+  echo "2. Cloud Run에서 지금 트래픽을 받는 리비전과 되돌릴 리비전을 봅니다. 위의 롤백 대상은 GitHub의 배포 기록이라, 손으로 롤백했거나 배포가 트래픽을 옮긴 뒤 실패로 끝났으면 실제와 다릅니다."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

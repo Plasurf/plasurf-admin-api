@@ -37,6 +37,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # main에 없는 커밋이면 그 커밋의 스크립트에 서브모듈 키를 주기 전에 멈춘다. 태그 이름 등 나머지는 아래에서 확인한다.
+      - name: main에 있는 커밋인지 확인
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::태그의 커밋이 main에 없습니다."; exit 1; }
       # DB 스키마 버전을 읽는 데 필요하다.
       - name: plasurf-infra 서브모듈 받기
         run: .github/scripts/fetch-infra-submodule.sh

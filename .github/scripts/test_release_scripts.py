@@ -119,7 +119,8 @@ class VerifyReleaseTest(ScriptTest):
         self.origin = origin
         # V9 다음이 V10이라 글자 순서로 고르면 틀린다.
         self.old = self.commit("이전", self.migration("V9__a.sql"))
-        self.new = self.commit("새 기능 | `x` <b>", self.migration("V10__b.sql"))
+        self.pointer = self.migration("V10__b.sql")
+        self.new = self.commit("새 기능 | `x` <b>", self.pointer)
         git(origin, "branch", "side", self.new)
         git(origin, "tag", "v1.2.3", self.new)
         self.repo = self.work / "repo"
@@ -182,16 +183,31 @@ class VerifyReleaseTest(ScriptTest):
         self.assertIn("이 커밋 V10, 직전 배포 V9", summary)
         # 실패한 배포는 건너뛰고 마지막으로 성공한 배포를 쓴다.
         self.assertIn(f"| 롤백 대상 (직전에 성공한 배포) | v1.2.1 ({self.old[:12]}) |", summary)
-        self.assertIn("Cloud Run에서 지금 트래픽을 받는 리비전을 확인", summary)
-        self.assertIn("마이그레이션이 V10까지 성공했는지", summary)
+        self.assertIn("Cloud Run에서 지금 트래픽을 받는 리비전과 되돌릴 리비전", summary)
+        self.assertIn(f"plasurf-infra `{self.pointer[:12]}` 이후의 이미지로 돌린 마이그레이션이 성공했는지", summary)
         self.assertIn("새 기능 &#124; &#96;x&#96; &lt;b&gt;", summary)
+
+    def test_asks_to_check_migration_even_if_version_is_same(self):
+        # 번호 없는 스크립트만 바뀌면 버전이 같다.
+        pointer = self.migration("afterMigrate__grants.sql")
+        sha = self.commit("권한만 변경", pointer)
+        git(self.origin, "tag", "v1.2.4", sha)
+        git(self.repo, "fetch", "-q", "--tags", "origin")
+        git(self.repo / "plasurf-infra", "fetch", "-q", "origin")
+        for key in [key for key in self.answers if self.new in key]:
+            self.answers[key.replace(self.new, sha)] = self.answers[key]
+        self.answers["repos/o/r/deployments/2/statuses?per_page=1"] = [{"state": "success"}]
+        code, output = self.verify("v1.2.4")
+        self.assertEqual(code, 0, output)
+        self.assertIn("이 커밋 V10, 직전 배포 V10", output)
+        self.assertIn(f"plasurf-infra `{pointer[:12]}` 이후의 이미지로 돌린 마이그레이션이 성공했는지", output)
 
     def test_first_deployment(self):
         self.answers["repos/o/r/deployments?environment=production&per_page=100"] = []
         code, output = self.verify()
         self.assertEqual(code, 0, output)
         self.assertIn("| 롤백 대상 (직전에 성공한 배포) | 없음 |", output)
-        self.assertIn("마이그레이션이 V10까지 성공했는지", output)
+        self.assertIn("마이그레이션이 성공했는지", output)
 
     def test_rejects_tag(self):
         for tag in ("v1.2", "v01.2.3", "v1.2.3-rc1", "1.2.3"):
