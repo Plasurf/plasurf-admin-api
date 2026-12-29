@@ -30,7 +30,8 @@ if "--jq" in args:
 sys.stdout.write(body)
 """
 
-# describe는 부를 때마다 다음 상태를 준다.
+# 트래픽을 리비전 이름이나 LATEST(최신으로 준비된 리비전)에 배정하는 Cloud Run을 흉내 낸다.
+# LATEST에 배정돼 있으면 새 리비전이 준비되는 즉시 트래픽이 넘어가고, --no-traffic은 그 배정을 지금 리비전에 고정한다.
 FAKE_GCLOUD = r"""#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -41,12 +42,22 @@ with open(work + "/calls", "a") as calls:
     calls.write(line + "\n")
 if token != os.environ["TOKEN"] or os.environ["TOKEN"] in " ".join(args):
     sys.exit("token")
-if "describe" in args:
-    states = json.load(open(work + "/states"))
-    print(json.dumps(states.pop(0)))
-    json.dump(states, open(work + "/states", "w"))
-elif os.environ.get("FAKE_FAIL") and os.environ["FAKE_FAIL"] in line:
+if os.environ.get("FAKE_FAIL") and os.environ["FAKE_FAIL"] in line:
     sys.exit("ERROR projects/123456/x secret-project https://svc-abc.a.run.app/path")
+service = json.load(open(work + "/service"))
+traffic, ready = service["traffic"], service["ready"]
+if "describe" in args:
+    routes = [{"percent": percent, "revisionName": ready if name == "LATEST" else name} for name, percent in traffic.items()]
+    print(json.dumps({"status": {"traffic": routes, "latestCreatedRevisionName": service["created"], "latestReadyRevisionName": ready}}))
+elif "update" in args:
+    if "--no-traffic" in args and "LATEST" in traffic:
+        traffic[ready] = traffic.pop("LATEST")
+    service["created"] = "new"
+    if os.environ.get("FAKE_NOT_READY") is None:
+        service["ready"] = "new"
+elif "--to-latest" in args and os.environ.get("FAKE_STUCK") is None:
+    service["traffic"] = {"LATEST": 100}
+json.dump(service, open(work + "/service", "w"))
 """
 
 FAKE_DOCKER = r"""#!/usr/bin/env python3
@@ -170,7 +181,8 @@ class VerifyReleaseTest(ScriptTest):
         summary = self.summary.read_text()
         self.assertIn("이 커밋 V10, 직전 배포 V9", summary)
         # 실패한 배포는 건너뛰고 마지막으로 성공한 배포를 쓴다.
-        self.assertIn(f"| 직전 배포 | v1.2.1 ({self.old[:12]}) |", summary)
+        self.assertIn(f"| 롤백 대상 (직전에 성공한 배포) | v1.2.1 ({self.old[:12]}) |", summary)
+        self.assertIn("Cloud Run에서 지금 트래픽을 받는 리비전을 확인", summary)
         self.assertIn("마이그레이션이 V10까지 성공했는지", summary)
         self.assertIn("새 기능 &#124; &#96;x&#96; &lt;b&gt;", summary)
 
@@ -178,7 +190,7 @@ class VerifyReleaseTest(ScriptTest):
         self.answers["repos/o/r/deployments?environment=production&per_page=100"] = []
         code, output = self.verify()
         self.assertEqual(code, 0, output)
-        self.assertIn("| 직전 배포 | 없음 |", output)
+        self.assertIn("| 롤백 대상 (직전에 성공한 배포) | 없음 |", output)
         self.assertIn("마이그레이션이 V10까지 성공했는지", output)
 
     def test_rejects_tag(self):
@@ -236,13 +248,9 @@ class DeployTest(ScriptTest):
         self.fake("gcloud", FAKE_GCLOUD)
         self.fake("docker", FAKE_DOCKER)
 
-    @staticmethod
-    def state(serving, created=None, ready=None):
-        traffic = [{"percent": percent, "revisionName": name} for name, percent in serving.items()]
-        return {"status": {"traffic": traffic, "latestCreatedRevisionName": created, "latestReadyRevisionName": ready}}
-
-    def deploy(self, *states, **env):
-        (self.work / "states").write_text(json.dumps(states))
+    def deploy(self, traffic=None, **env):
+        service = {"traffic": traffic or {"LATEST": 100}, "created": "old", "ready": "old"}
+        (self.work / "service").write_text(json.dumps(service))
         (self.work / "calls").write_text("")
         base = {
             "FAKE_WORK": str(self.work), "FAKE_DIGEST": DIGEST, "TOKEN": TOKEN, "SERVICE": "svc", "REGION": "region",
@@ -250,25 +258,26 @@ class DeployTest(ScriptTest):
         }
         code, output = self.run_script("deploy.sh", **(base | env))
         self.calls = (self.work / "calls").read_text()
+        self.traffic = json.loads((self.work / "service").read_text())["traffic"]
         self.assertNotIn(PROJECT, output)
         self.assertNotIn(TOKEN, output)
         self.assertEqual(list(self.work.glob("deploy.*")), [])
         return code, output
 
     def test_deploys_digest_and_moves_traffic(self):
-        code, output = self.deploy(
-            self.state({"old": 100}), self.state({"old": 100}, "new", "new"), self.state({"new": 100}, "new", "new")
-        )
-        self.assertEqual(code, 0, output)
-        self.assertIn(f"inspect region-docker.pkg.dev/{PROJECT}/images/admin-api:{'c' * 40}\n", self.calls)
-        self.assertIn(f"run services update svc --region region --image region-docker.pkg.dev/{PROJECT}/images/admin-api@{DIGEST}\n", self.calls)
-        self.assertIn("run services update-traffic svc --region region --to-latest\n", self.calls)
-        self.assertIn("--to-revisions old=100", self.summary.read_text())
+        # 직전 배포가 끝난 상태와, 롤백해서 이전 리비전에 고정된 상태
+        for traffic, previous in (({"LATEST": 100}, "old"), ({"older": 100}, "older")):
+            with self.subTest(traffic):
+                code, output = self.deploy(traffic)
+                self.assertEqual(code, 0, output)
+                self.assertIn(f"inspect region-docker.pkg.dev/{PROJECT}/images/admin-api:{'c' * 40}\n", self.calls)
+                image = f"region-docker.pkg.dev/{PROJECT}/images/admin-api@{DIGEST}"
+                self.assertIn(f"run services update svc --region region --image {image} --no-traffic\n", self.calls)
+                self.assertEqual(self.traffic, {"LATEST": 100})
+                self.assertIn(f"--to-revisions {previous}=100", self.summary.read_text())
 
     def test_split_traffic_has_no_rollback_command(self):
-        code, output = self.deploy(
-            self.state({"a": 50, "b": 50}), self.state({"a": 50, "b": 50}, "new", "new"), self.state({"new": 100}, "new", "new")
-        )
+        code, output = self.deploy({"a": 50, "b": 50})
         self.assertEqual(code, 0, output)
         self.assertNotIn("--to-revisions", output)
 
@@ -278,19 +287,24 @@ class DeployTest(ScriptTest):
         self.assertNotIn("run services", self.calls)
 
     def test_keeps_traffic_when_revision_is_not_ready(self):
-        code, output = self.deploy(self.state({"old": 100}), self.state({"old": 100}, "new", "old"))
+        code, output = self.deploy(FAKE_NOT_READY="1")
         self.assertNotEqual(code, 0, output)
         self.assertNotIn("update-traffic", self.calls)
+        self.assertEqual(self.traffic, {"old": 100})
         self.assertIn("배포 전 리비전: old", self.summary.read_text())
 
+    def test_new_revision_gets_no_traffic_before_switch(self):
+        code, output = self.deploy(FAKE_FAIL="update-traffic")
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(self.traffic, {"old": 100})
+
     def test_fails_when_traffic_did_not_move(self):
-        after = self.state({"old": 100}, "new", "new")
-        code, output = self.deploy(self.state({"old": 100}), after, after)
+        code, output = self.deploy(FAKE_STUCK="1")
         self.assertNotEqual(code, 0, output)
         self.assertIn("트래픽 100%를 받지 않습니다", output)
 
     def test_redacts_failure(self):
-        code, output = self.deploy(self.state({"old": 100}), FAKE_FAIL="services update svc")
+        code, output = self.deploy(FAKE_FAIL="services update svc")
         self.assertNotEqual(code, 0, output)
         self.assertIn("projects/<project>/x <project> <url>", output)
         self.assertNotIn("123456", output)

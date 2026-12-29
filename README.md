@@ -140,5 +140,6 @@ docker run --rm -p 8080:8080 -e DB_R2DBC_URL=... -e DB_USERNAME=... -e DB_PASSWO
 
 - 변수 `GCP_IMAGE_PUSH`: `true`일 때만 올린다. 기본값은 없으며, 등록하지 않으면 업로드를 건너뛴다.
 - 비밀값 `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_IMAGE_PUSH_ACCOUNT`, `GCP_IMAGE_REPOSITORY`: 기본값이 없다. `GCP_IMAGE_PUSH`가 `true`면 모두 필요하고, 빠지면 업로드가 실패한다.
+- `production` 환경의 비밀값 `GCP_DEPLOY_ACCOUNT`: 운영 배포에 쓰는 GCP 서비스 계정이다. 기본값이 없고, 빠지면 배포가 실패한다. 등록 순서는 [필요한 GitHub 설정](docs/deployment.md#필요한-github-설정)에 있다.
 
 운영 비밀값은 저장소에 넣지 않는다.

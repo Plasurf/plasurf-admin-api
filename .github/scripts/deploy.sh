@@ -49,8 +49,9 @@ previous=$(serving "$before")
 echo "배포 전 리비전: ${previous:-하나로 정할 수 없음}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 check="배포 전 리비전: ${previous:-하나로 정할 수 없음}. 지금 트래픽을 받는 리비전을 Cloud Run에서 확인하세요."
-gc run services update "$SERVICE" --region "$REGION" --image "$REPOSITORY/admin-api@$DIGEST" >/dev/null ||
-  fail "새 리비전을 배포하지 못했습니다. 새 리비전이 준비되지 못한 것이면 이전 리비전이 계속 받습니다. $check"
+# 최신 리비전을 따르는 서비스는 새 리비전이 준비되는 즉시 트래픽을 옮긴다. 아래 확인을 먼저 하도록 지금 받는 리비전에 고정해 두고 띄운다.
+gc run services update "$SERVICE" --region "$REGION" --image "$REPOSITORY/admin-api@$DIGEST" --no-traffic >/dev/null ||
+  fail "새 리비전을 배포하지 못했습니다. 트래픽은 옮기지 않았습니다. $check"
 
 # gcloud가 성공으로 끝나도 새 리비전이 준비되지 않았으면 트래픽을 옮기지 않는다.
 after=$(describe) || fail "배포 뒤 서비스 상태를 조회하지 못했습니다. $check"
@@ -58,7 +59,8 @@ current=$(jq -r '.status.latestCreatedRevisionName // ""' <<<"$after")
 ready=$(jq -r '.status.latestReadyRevisionName // ""' <<<"$after")
 [ -n "$current" ] && [ "$current" = "$ready" ] || fail "새 리비전 ${current:-(이름 없음)}이 준비되지 않았습니다. $check"
 
-# 롤백하면 트래픽이 리비전에 고정돼 새 리비전이 받지 않는다. 최신 리비전으로 되돌린다.
+# 리비전 이름으로 옮기면 고정된 채 남아, 뒤에 Terraform으로 바꾼 설정이 트래픽을 받지 않는다. 최신 리비전을 따르게 하고,
+# 그것이 이번에 만든 리비전인지 아래에서 확인한다.
 gc run services update-traffic "$SERVICE" --region "$REGION" --to-latest >/dev/null ||
   fail "트래픽을 새 리비전 $current 로 옮기지 못했습니다. $check"
 final=$(describe) || fail "트래픽을 옮긴 뒤 서비스 상태를 조회하지 못했습니다. $check"

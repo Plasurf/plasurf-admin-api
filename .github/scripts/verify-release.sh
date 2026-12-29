@@ -107,8 +107,12 @@ title=$(git log -1 --format=%s "$sha")
   echo "| CI | main에서 성공 |"
   echo "| 이미지 digest | \`$digest\` |"
   echo "| DB 버전 | 이 커밋 V$version, 직전 배포 ${previous_version:+V}${previous_version:-없음} |"
-  echo "| 직전 배포 | $previous |"
+  echo "| 롤백 대상 (직전에 성공한 배포) | $previous |"
   echo
+  if [ -n "$previous_sha" ]; then
+    echo "롤백 대상은 GitHub의 배포 기록입니다. 그 배포 뒤에 손으로 롤백했거나 트래픽을 나눴으면 Cloud Run에서 지금 트래픽을 받는 리비전을 확인한 뒤 승인하세요."
+    echo
+  fi
   if [ "$version" != "$previous_version" ]; then
     echo "**plasurf-infra의 마이그레이션이 V${version}까지 성공했는지 확인한 뒤 승인하세요.** 관리자 API는 시작할 때 스키마를 확인하지 않아, 빠진 마이그레이션이 있어도 새 리비전이 트래픽을 받습니다."
   else
