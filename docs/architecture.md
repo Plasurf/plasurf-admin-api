@@ -83,10 +83,11 @@ flowchart LR
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig` |
 | `storage` | 없음 | `gcs/`: `CloudStorageUrlSigner`(Cloud Storage HMAC 키로 V4 서명 URL 계산). `CloudStorageAccountUrlSigner`(서비스 계정의 RSA 서명으로 계산). `iam/`: `IamBlobSigner`(IAM `signBlob` 호출). 버킷·유효시간·포트는 쓰는 도메인이 정한다 |
+| `google` | 없음 | `metadata/`: `MetadataAccessToken`(메타데이터 서버에서 실행 계정의 액세스 토큰을 받는다) |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).

@@ -328,6 +328,7 @@ class ArchitectureTest {
                 "$ROOT.shared..smtp..",
                 "$ROOT.shared..resend..",
                 "$ROOT.shared..iam..",
+                "$ROOT.shared..metadata..",
             )
 
         /** shared의 기술 이름 패키지 전체. `gcs`는 JDK만 쓰지만, 도메인이 직접 쓰지 못하게 여기에 둔다. */
