@@ -92,6 +92,15 @@ class MetricsExportTest {
         }
     }
 
+    @Test
+    @DisplayName("켜고 끄는 값이 비었거나 불리언이 아니면 시작하지 않는다")
+    fun rejectsNonBooleanSwitch() {
+        listOf("", "enabled").forEach { value ->
+            val settings = ENABLED.filterNot { it.startsWith("ADMIN_METRICS_ENABLED=") } + "ADMIN_METRICS_ENABLED=$value"
+            assertThatThrownBy { start(*settings.toTypedArray()).close() }.`as`("'$value'").isInstanceOf(Exception::class.java)
+        }
+    }
+
     private fun start(
         vararg settings: String,
         receiver: Boolean = false,

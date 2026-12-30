@@ -63,21 +63,18 @@ class GoogleMetricsSender(
         message.setHeader("Content-Type", "application/x-protobuf")
         message.setHeader("Authorization", "Bearer $token")
         val response = http.sendAsync(message.build(), HttpResponse.BodyHandlers.ofByteArray()).await()
-        return when {
-            response.statusCode() !in 200..299 -> "HTTP_${response.statusCode()}"
-
-            // 일부 값만 거절해도 200이고, 그때만 본문(partial_success)에 내용이 있다. 비었으면 0바이트나 2바이트다. 내용은 남기지 않는다.
-            // 근거: https://opentelemetry.io/docs/specs/otlp/ "Partial Success"
-            response.body().size > EMPTY_RESPONSE_BYTES -> "PARTIALLY_REJECTED"
-
-            else -> ACCEPTED
+        if (response.statusCode() !in 200..299) return "HTTP_${response.statusCode()}"
+        // 일부 값만 거절해도 200이다.
+        return when (rejectedDataPoints(response.body())) {
+            null -> "UNREADABLE_RESPONSE"
+            0L -> ACCEPTED
+            else -> "PARTIALLY_REJECTED"
         }
     }
 
     companion object {
         const val ENDPOINT = "https://telemetry.googleapis.com/v1/metrics"
         private const val ACCEPTED = "ACCEPTED"
-        private const val EMPTY_RESPONSE_BYTES = 2
 
         // Cloud Run은 종료 신호 10초 뒤 강제로 끈다. 마지막 전송이 재설정 메일의 마무리(최대 6초)와 이 시간을 나눠 쓰므로 짧게 둔다.
         private val TIMEOUT: Duration = Duration.ofSeconds(2)

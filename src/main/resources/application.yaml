@@ -60,7 +60,7 @@ management:
   otlp:
     metrics:
       export:
-        # true나 false만 쓴다. 빈 문자열이면 앱이 시작하지 않는다.
+        # Spring의 불리언이다(yes, on, 1도 켜짐). 빈 문자열이나 불리언이 아닌 값이면 앱이 시작하지 않는다.
         enabled: ${ADMIN_METRICS_ENABLED:false}
         # 전송기는 이 주소로만 토큰을 보낸다.
         url: https://telemetry.googleapis.com/v1/metrics
