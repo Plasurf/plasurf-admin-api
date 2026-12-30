@@ -122,6 +122,7 @@ class MetricsExportTest {
                     listOf("REQUEST_RATE", "DAILY_QUOTA", "MONTHLY_QUOTA")
                         .map { "plasurf.mail.provider_limit_exceeded{limit_type=$it, purpose=$purpose, realm=ADMIN}" }
             }
-        val POINTS = POOL + MAIL
+        val LOGIN = listOf("ACCOUNT", "SOURCE").map { "plasurf.login.blocks{realm=ADMIN, scope=$it}" }
+        val POINTS = POOL + MAIL + LOGIN
     }
 }

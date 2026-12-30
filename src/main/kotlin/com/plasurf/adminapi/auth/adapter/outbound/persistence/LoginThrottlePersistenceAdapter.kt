@@ -66,21 +66,28 @@ class LoginThrottlePersistenceAdapter(
     override suspend fun recordFailure(
         keys: LoginThrottleKeys,
         now: Instant,
-    ) {
+    ): Set<LoginThrottleScope> {
         val at = now.toUtcOffset()
-        LoginThrottleScope.entries.forEach { scope ->
-            TransactionManager.current().exec(
-                recordFailureSql.getValue(scope),
-                listOf(
-                    TextColumnType() to scope.name,
-                    BasicBinaryColumnType() to keys.of(scope),
-                    JavaOffsetDateTimeColumnType() to at,
-                    JavaOffsetDateTimeColumnType() to at,
-                    JavaOffsetDateTimeColumnType() to now.plus(LoginThrottleRules.RETENTION).toUtcOffset(),
-                ),
-                StatementType.INSERT,
-            )
-        }
+        return LoginThrottleScope.entries
+            .filter { scope ->
+                // RETURNING의 행을 읽으려고 SELECT로 실행한다. 차단 중이라 바꾸지 않은 대상은 행이 없다.
+                TransactionManager
+                    .current()
+                    .exec(
+                        recordFailureSql.getValue(scope),
+                        listOf(
+                            TextColumnType() to scope.name,
+                            BasicBinaryColumnType() to keys.of(scope),
+                            JavaOffsetDateTimeColumnType() to at,
+                            JavaOffsetDateTimeColumnType() to at,
+                            JavaOffsetDateTimeColumnType() to now.plus(LoginThrottleRules.RETENTION).toUtcOffset(),
+                        ),
+                        StatementType.SELECT,
+                    ) { it.get("newly_blocked", Boolean::class.javaObjectType) == true }
+                    ?.toList()
+                    .orEmpty()
+                    .contains(true)
+            }.toSet()
     }
 
     override suspend fun clearAccount(accountKey: ByteArray) {
@@ -103,6 +110,7 @@ class LoginThrottlePersistenceAdapter(
          * - 차단되면 횟수를 0으로 돌리고 단계를 하나 올린다. 대기는 첫 대기 × 2^단계, 최대 대기까지(지수는 20에서 멈춰 넘침을 막는다).
          * - 차단 시작과 `last_failed_at`, `expires_at`은 뒤로 가지 않는다. 동시 요청이 잡은 시각과 다른 순서로 반영될 수 있어서다.
          * - 차단 중인 시도는 집계하지 않는다(WHERE).
+         * - 횟수가 0으로 남는 것은 이번 실패로 차단이 시작된 때뿐이다(RETURNING).
          */
         fun recordFailureSql(rule: LoginThrottleRule): String {
             val now = "EXCLUDED.last_failed_at"
@@ -127,6 +135,7 @@ class LoginThrottlePersistenceAdapter(
                     last_failed_at = GREATEST(t.last_failed_at, $now),
                     expires_at = GREATEST(t.expires_at, EXCLUDED.expires_at, $blockedUntil)
                 WHERE t.blocked_until IS NULL OR t.blocked_until <= $now
+                RETURNING t.failure_count = 0 AS newly_blocked
                 """.trimIndent()
         }
     }

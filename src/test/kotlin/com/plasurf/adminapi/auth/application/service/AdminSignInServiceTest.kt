@@ -4,6 +4,7 @@ import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminCommand
 import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginMetricsPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottlePort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
@@ -16,6 +17,7 @@ import com.plasurf.adminapi.auth.domain.InvalidCredentialsException
 import com.plasurf.adminapi.auth.domain.LoginConcurrencyLimit
 import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
+import com.plasurf.adminapi.auth.domain.LoginThrottleScope
 import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.auth.AdminRole
 import com.plasurf.adminapi.shared.persistence.TransactionPort
@@ -42,6 +44,9 @@ class AdminSignInServiceTest {
     private val passwords = FakePasswords()
     private val transactions = CountingTransactions()
     private val throttle = FakeThrottle()
+
+    /** 지표로 센 대상과, 셀 때 트랜잭션이 열려 있었는지. */
+    private val blocked = mutableListOf<Pair<LoginThrottleScope, Boolean>>()
     private val service =
         AdminSignInService(
             credentials,
@@ -50,6 +55,11 @@ class AdminSignInServiceTest {
             passwords,
             FakeKeys(),
             throttle,
+            object : LoginMetricsPort {
+                override fun blocked(scope: LoginThrottleScope) {
+                    blocked += scope to transactions.open
+                }
+            },
             LoginConcurrencyLimiter(LoginConcurrencyLimit(maxConcurrent = 1, maxWait = Duration.ofSeconds(1))),
             transactions,
             Clock.fixed(now, ZoneOffset.UTC),
@@ -163,6 +173,22 @@ class AdminSignInServiceTest {
             assertThat((failure as LoginRateLimitedException).retryAfter).isEqualTo(Duration.ofSeconds(90))
             assertThat(passwords.calls).isEmpty()
             assertThat(throttle.events).containsExactly("lock", "check")
+            assertThat(blocked).isEmpty()
+        }
+
+    // plasurf-docs infrastructure/operations.md "앱에서 보내는 지표"
+    @Test
+    @DisplayName("실패로 새 차단이 시작된 대상만, 실패 기록이 커밋된 뒤에 한 번씩 센다")
+    fun countsNewBlocksAfterCommit() =
+        runTest {
+            runCatching { service.signIn(command(password = "wrong")) }
+            assertThat(blocked).isEmpty()
+
+            throttle.newlyBlocked = setOf(LoginThrottleScope.ACCOUNT, LoginThrottleScope.SOURCE)
+            val failure = runCatching { service.signIn(command(password = "wrong")) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(InvalidCredentialsException::class.java)
+            assertThat(blocked).containsExactly(LoginThrottleScope.ACCOUNT to false, LoginThrottleScope.SOURCE to false)
         }
 
     private class FakeCredentials : LoadAdminCredentialPort {
@@ -232,6 +258,7 @@ class AdminSignInServiceTest {
     private class FakeThrottle : LoginThrottlePort {
         val events = mutableListOf<String>()
         var blockEnd: Instant? = null
+        var newlyBlocked = emptySet<LoginThrottleScope>()
 
         override suspend fun lock(keys: LoginThrottleKeys) {
             events += "lock"
@@ -248,8 +275,9 @@ class AdminSignInServiceTest {
         override suspend fun recordFailure(
             keys: LoginThrottleKeys,
             now: Instant,
-        ) {
+        ): Set<LoginThrottleScope> {
             events += "recordFailure"
+            return newlyBlocked
         }
 
         override suspend fun clearAccount(accountKey: ByteArray) {
@@ -259,10 +287,16 @@ class AdminSignInServiceTest {
 
     private class CountingTransactions : TransactionPort {
         var count = 0
+        var open = false
 
         override suspend fun <T> inTransaction(block: suspend () -> T): T {
             count++
-            return block()
+            open = true
+            return try {
+                block()
+            } finally {
+                open = false
+            }
         }
     }
 
