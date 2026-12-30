@@ -1,5 +1,7 @@
 package com.plasurf.adminapi.config
 
+import com.plasurf.adminapi.shared.persistence.micrometer.MeasuredConnectionFactory
+import io.micrometer.core.instrument.MeterRegistry
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
@@ -10,9 +12,12 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 class DatabaseConfig {
     @Bean
-    fun exposedDatabase(connectionFactory: ConnectionFactory): R2dbcDatabase =
+    fun exposedDatabase(
+        connectionFactory: ConnectionFactory,
+        registry: MeterRegistry,
+    ): R2dbcDatabase =
         R2dbcDatabase.connect(
-            connectionFactory = connectionFactory,
+            connectionFactory = MeasuredConnectionFactory(connectionFactory, name = "connectionFactory", registry),
             databaseConfig =
                 R2dbcDatabaseConfig {
                     defaultMaxAttempts = 1

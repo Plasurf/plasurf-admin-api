@@ -10,6 +10,7 @@ class ButtonMailTest {
     fun escapesHtmlOnly() {
         val mail =
             buttonMail(
+                MailPurpose.INVITATION,
                 to = "admin@example.com",
                 subject = "A & B",
                 before = listOf("<b>굵게</b> & '따옴표'"),
@@ -28,7 +29,17 @@ class ButtonMailTest {
     @Test
     @DisplayName("링크 앞뒤 문단을 두 본문에서 같은 순서로 나눠 쓰고, 뒤 문단의 특수문자도 HTML에서만 바꾼다")
     fun keepsParagraphOrder() {
-        val mail = buttonMail("admin@example.com", "제목", listOf("하나", "둘"), "열기", "https://a.example", listOf("<셋>"), "https://a.example")
+        val mail =
+            buttonMail(
+                MailPurpose.INVITATION,
+                "admin@example.com",
+                "제목",
+                listOf("하나", "둘"),
+                "열기",
+                "https://a.example",
+                listOf("<셋>"),
+                "https://a.example",
+            )
 
         assertThat(mail.text).isEqualTo("하나\n\n둘\n\nhttps://a.example\n\n<셋>")
         assertThat(mail.html).containsSubsequence("<p>하나</p>", "<p>둘</p>", "href=\"https://a.example\"", "<p>&lt;셋&gt;</p>")

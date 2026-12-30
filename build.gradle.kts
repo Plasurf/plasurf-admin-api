@@ -47,6 +47,9 @@ dependencies {
 
     // Observability
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // 앱 지표를 OTLP로 Google Telemetry API에 보낸다(shared/metrics/google). 버전은 Spring Boot BOM이 정한다.
+    implementation("org.springframework.boot:spring-boot-opentelemetry")
+    implementation("io.micrometer:micrometer-registry-otlp")
 
     // Test: Spring
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -62,6 +65,8 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 
     // Test: Database
+    // 연결 풀 지표 테스트가 풀을 직접 만든다. 운영 코드는 Spring Boot가 만든 풀만 쓴다.
+    testImplementation("io.r2dbc:r2dbc-pool")
     // 테스트 DB에 plasurf-infra 마이그레이션을 Flyway(JDBC)로 적용한다. 운영 마이그레이션은 migrate Job이 하므로 앱에는 넣지 않는다.
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")

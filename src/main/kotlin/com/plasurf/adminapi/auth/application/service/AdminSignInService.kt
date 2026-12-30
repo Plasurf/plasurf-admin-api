@@ -6,6 +6,7 @@ import com.plasurf.adminapi.auth.application.port.inbound.SignInAdminUseCase
 import com.plasurf.adminapi.auth.application.port.outbound.AdminSessionPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminAccountPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoadAdminCredentialPort
+import com.plasurf.adminapi.auth.application.port.outbound.LoginMetricsPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottleKeyPort
 import com.plasurf.adminapi.auth.application.port.outbound.LoginThrottlePort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordHashPort
@@ -15,6 +16,7 @@ import com.plasurf.adminapi.auth.domain.AdminSessionToken
 import com.plasurf.adminapi.auth.domain.InvalidCredentialsException
 import com.plasurf.adminapi.auth.domain.LoginRateLimitedException
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
+import com.plasurf.adminapi.auth.domain.LoginThrottleScope
 import com.plasurf.adminapi.shared.auth.AuthenticatedAdmin
 import com.plasurf.adminapi.shared.input.InputNormalization
 import com.plasurf.adminapi.shared.persistence.TransactionPort
@@ -43,20 +45,30 @@ class AdminSignInService(
     private val passwords: PasswordHashPort,
     private val throttleKeys: LoginThrottleKeyPort,
     private val throttle: LoginThrottlePort,
+    private val metrics: LoginMetricsPort,
     private val concurrency: LoginConcurrencyLimiter,
     private val transactions: TransactionPort,
     private val clock: Clock,
 ) : SignInAdminUseCase {
     override suspend fun signIn(command: SignInAdminCommand): SignInAdminResult {
         val keys = throttleKeys.keysOf(command.email, command.source)
-        return concurrency.withPermit { transactions.inTransaction { attempt(command, keys) } } ?: throw InvalidCredentialsException()
+        return when (val attempt = concurrency.withPermit { transactions.inTransaction { attempt(command, keys) } }) {
+            is Attempt.Succeeded -> {
+                attempt.result
+            }
+
+            is Attempt.Failed -> {
+                attempt.newlyBlocked.forEach(metrics::blocked)
+                throw InvalidCredentialsException()
+            }
+        }
     }
 
-    /** @return 실패면 `null`. 실패 기록은 이 트랜잭션과 함께 커밋된다. */
+    /** 실패 기록은 이 트랜잭션과 함께 커밋되므로, 실패를 예외가 아니라 결과로 돌려준다. */
     private suspend fun attempt(
         command: SignInAdminCommand,
         keys: LoginThrottleKeys,
-    ): SignInAdminResult? {
+    ): Attempt {
         throttle.lock(keys)
         // 시각은 잠금을 얻은 뒤에 읽는다. 앞 시도를 기다린 시간만큼 늦을 수 있어서다.
         // PostgreSQL timestamptz는 마이크로초까지 저장한다. 응답의 expiresAt과 저장값이 어긋나지 않게 자른다.
@@ -71,24 +83,36 @@ class AdminSignInService(
                 ?.takeIf { credentials.lockUnchanged(it) }
                 ?.let { accounts.loadWithCurrentRoles(it.adminId) }
         if (account == null) {
-            throttle.recordFailure(keys, now)
-            return null
+            return Attempt.Failed(newlyBlocked = throttle.recordFailure(keys, now))
         }
 
         throttle.clearAccount(keys.account)
         val session = AdminSession.startedAt(UUID.randomUUID(), account.id, now)
         val token = AdminSessionToken.generate()
         sessions.create(session, token.hash)
-        return SignInAdminResult(
-            sessionToken = token.value,
-            admin =
-                AuthenticatedAdmin(
-                    sessionId = session.id,
-                    adminId = account.id,
-                    email = account.email,
-                    roles = account.roles,
-                    expiresAt = session.effectiveExpiresAt,
-                ),
+        return Attempt.Succeeded(
+            SignInAdminResult(
+                sessionToken = token.value,
+                admin =
+                    AuthenticatedAdmin(
+                        sessionId = session.id,
+                        adminId = account.id,
+                        email = account.email,
+                        roles = account.roles,
+                        expiresAt = session.effectiveExpiresAt,
+                    ),
+            ),
         )
+    }
+
+    private sealed interface Attempt {
+        class Succeeded(
+            val result: SignInAdminResult,
+        ) : Attempt
+
+        /** @property newlyBlocked 이 실패로 새 차단이 시작된 대상. 커밋된 뒤에 지표로 센다 */
+        class Failed(
+            val newlyBlocked: Set<LoginThrottleScope>,
+        ) : Attempt
     }
 }

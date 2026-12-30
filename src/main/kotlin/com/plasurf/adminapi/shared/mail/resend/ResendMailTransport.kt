@@ -2,6 +2,9 @@ package com.plasurf.adminapi.shared.mail.resend
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.MailMetricsPort
+import com.plasurf.adminapi.shared.mail.MailProviderLimit
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.MailTransport
 import org.slf4j.LoggerFactory
 import tools.jackson.core.JacksonException
@@ -22,8 +25,8 @@ import javax.net.ssl.SSLHandshakeException
  *
  * - 자동으로 다시 보내지 않는다. 접수 미확인인 메일을 다시 보내면 링크가 두 번 나갈 수 있다.
  * - 리다이렉트를 따라가지 않는다. API 키와 일회용 링크가 다른 주소로 나가지 않게 한다.
- * - 오류 응답의 본문에는 이메일 주소가 들어 있을 수 있어 읽지 않고, 상태 코드만 로그에 남긴다
- *   (plasurf-docs infrastructure/operations.md "로그").
+ * - 오류 응답의 본문에는 이메일 주소가 들어 있을 수 있어 상태 코드만 로그에 남긴다(plasurf-docs infrastructure/operations.md "로그").
+ *   `429`만 본문의 오류 코드를 읽어 한도 초과 지표를 세고, 본문은 남기지 않는다.
  * - 열람·클릭 추적은 요청이 아니라 Resend 도메인 설정에서 끈다.
  *
  * API: https://resend.com/docs/api-reference/emails/send-email
@@ -36,6 +39,7 @@ class ResendMailTransport(
     private val apiKey: String,
     private val from: String,
     private val timeout: Duration,
+    private val metrics: MailMetricsPort,
     private val endpoint: URI = ENDPOINT,
 ) : MailTransport {
     private val http =
@@ -62,6 +66,11 @@ class ResendMailTransport(
                 log.warn("Resend 응답을 받지 못했다: status={}, cause={}", status, e.javaClass.name)
                 return status
             }
+        if (response.statusCode() == TOO_MANY_REQUESTS) {
+            log.warn("Resend가 접수를 확인해 주지 않았다: status={}, http={}", MailDeliveryStatus.FAILED, TOO_MANY_REQUESTS)
+            countProviderLimit(message.purpose, response.body())
+            return MailDeliveryStatus.FAILED
+        }
         val status =
             response.body().use { body ->
                 when (response.statusCode()) {
@@ -74,6 +83,25 @@ class ResendMailTransport(
             log.warn("Resend가 접수를 확인해 주지 않았다: status={}, http={}", status, response.statusCode())
         }
         return status
+    }
+
+    /**
+     * 본문의 오류 코드로 한도 종류를 세고 본문을 닫는다. 근거: plasurf-docs infrastructure/operations.md "앱에서 보내는 지표"
+     *
+     * 실패는 이미 확정됐으므로 기다리지 않는다. 여기서 기다리면 본문이 늦을 때 [timeout]을 넘겨 접수 미확인으로 바뀔 수 있다.
+     * 본문이 멈추면 [LIMIT_BODY_TIMEOUT] 뒤에 읽기를 끊고 세지 않는다.
+     */
+    private fun countProviderLimit(
+        purpose: MailPurpose,
+        body: InputStream,
+    ) {
+        val reader =
+            Thread.ofVirtual().name("mail-limit").start {
+                body.use { providerLimitOf(it) }?.let { metrics.providerLimitExceeded(purpose, it) }
+            }
+        Thread.ofVirtual().name("mail-limit-timeout").start {
+            if (!reader.join(LIMIT_BODY_TIMEOUT)) reader.interrupt()
+        }
     }
 
     private fun requestOf(message: MailMessage): HttpRequest {
@@ -98,6 +126,29 @@ class ResendMailTransport(
         val ENDPOINT: URI = URI.create("https://api.resend.com/emails")
         val log = LoggerFactory.getLogger(ResendMailTransport::class.java)
         val json: JsonMapper = JsonMapper.builder().build()
+
+        const val TOO_MANY_REQUESTS = 429
+        const val LIMIT_BODY_BYTES = 16 * 1024
+        val LIMIT_BODY_TIMEOUT: Duration = Duration.ofSeconds(2)
+
+        // 오류 코드: https://resend.com/docs/api-reference/errors
+        val PROVIDER_LIMITS =
+            mapOf(
+                "rate_limit_exceeded" to MailProviderLimit.REQUEST_RATE,
+                "daily_quota_exceeded" to MailProviderLimit.DAILY_QUOTA,
+                "monthly_quota_exceeded" to MailProviderLimit.MONTHLY_QUOTA,
+            )
+
+        /** @return 본문의 `name`이 아는 한도 코드가 아니거나 본문을 읽지 못하면 `null` */
+        fun providerLimitOf(body: InputStream): MailProviderLimit? =
+            try {
+                val name = json.readTree(body.readNBytes(LIMIT_BODY_BYTES))?.get("name")
+                name?.takeIf { it.isString }?.let { PROVIDER_LIMITS[it.stringValue()] }
+            } catch (e: IOException) {
+                null
+            } catch (e: JacksonException) {
+                null
+            }
 
         /** 연결이나 TLS 협상에서 끝나 요청을 넘기지 않은 것이 확실한 경우. */
         fun neverSent(e: IOException) = e is ConnectException || e is HttpConnectTimeoutException || e is SSLHandshakeException

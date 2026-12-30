@@ -7,11 +7,13 @@ import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetRequestK
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetRequestLogPort
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetTarget
 import com.plasurf.adminapi.auth.domain.PasswordResetLinkState
+import com.plasurf.adminapi.auth.domain.PasswordResetRateLimitedException
 import com.plasurf.adminapi.auth.domain.PasswordResetRequestKeys
 import com.plasurf.adminapi.auth.domain.PasswordResetRequestScope
 import com.plasurf.adminapi.auth.domain.SourceAddress
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
+import com.plasurf.adminapi.support.RecordingMailMetrics
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -30,6 +32,7 @@ class AdminPasswordResetRequestServiceTest {
             override suspend fun <T> inTransaction(block: suspend () -> T): T = block()
         }
     private val links = FakeLinks()
+    private val metrics = RecordingMailMetrics()
     private val mailer =
         AdminPasswordResetMailer(
             links,
@@ -52,22 +55,44 @@ class AdminPasswordResetRequestServiceTest {
             },
             FakeLog(),
             mailer,
+            metrics,
             transactions,
             clock,
         )
 
     @Test
-    @DisplayName("이메일 한도를 넘은 요청은 오류 없이 끝나지만 발송을 맡기지 않는다")
+    @DisplayName("이메일 한도를 넘은 요청은 오류 없이 끝나지만 발송을 맡기지 않고, 한도로 보내지 않은 것으로 센다")
     fun skipsMailOverEmailLimit() =
         runTest {
-            (1..4).forEach { service.request(commandFrom("203.0.113.$it")) }
+            (1..3).forEach { service.request(commandFrom("203.0.113.$it")) }
+            assertThat(metrics.counted).isEmpty()
+            service.request(commandFrom("203.0.113.4"))
 
             // 종료는 대기열에 든 작업을 모두 처리한 뒤 끝나므로, 잘못 맡긴 작업이 있으면 여기서 드러난다.
             mailer.close()
             assertThat(links.lookedUp).hasSize(3)
+            assertThat(metrics.counted).containsExactly("rateLimited PASSWORD_RESET")
         }
 
-    private fun commandFrom(ip: String) = RequestAdminPasswordResetCommand("admin@example.com", SourceAddress.resolve(emptyList(), ip))
+    @Test
+    @DisplayName("출처 한도를 넘어 거절한 요청도 한도로 보내지 않은 것으로 한 번 센다")
+    fun countsSourceLimit() =
+        runTest {
+            val limit = PasswordResetRequestScope.SOURCE.limit
+            repeat(limit) { service.request(commandFrom("203.0.113.1", "admin$it@example.com")) }
+            assertThat(metrics.counted).isEmpty()
+
+            val failure = runCatching { service.request(commandFrom("203.0.113.1", "other@example.com")) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(PasswordResetRateLimitedException::class.java)
+            assertThat(metrics.counted).containsExactly("rateLimited PASSWORD_RESET")
+            mailer.close()
+        }
+
+    private fun commandFrom(
+        ip: String,
+        email: String = "admin@example.com",
+    ) = RequestAdminPasswordResetCommand(email, SourceAddress.resolve(emptyList(), ip))
 
     private class FakeLog : PasswordResetRequestLogPort {
         private val recorded = mutableListOf<Triple<PasswordResetRequestScope, String, Instant>>()

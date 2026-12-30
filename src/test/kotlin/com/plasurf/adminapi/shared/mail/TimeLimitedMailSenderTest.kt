@@ -1,5 +1,6 @@
 package com.plasurf.adminapi.shared.mail
 
+import com.plasurf.adminapi.support.RecordingMailMetrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,29 +16,35 @@ import kotlin.time.measureTimedValue
 
 // 발송 대기 제한. 근거: plasurf-docs design/authentication.md "이메일 확인과 발송" 2·3, "초대 메일 접수 확인"
 class TimeLimitedMailSenderTest {
-    private val message = MailMessage("user@example.com", "제목", "본문")
+    private val message = MailMessage(MailPurpose.INVITATION, "user@example.com", "제목", "본문")
+    private val metrics = RecordingMailMetrics()
 
     @Test
-    @DisplayName("발송기의 결과를 그대로 돌려준다")
+    @DisplayName("발송기의 결과를 그대로 돌려주고 한 번씩 센다")
     fun passesThroughStatus() {
         MailDeliveryStatus.entries.forEach { expected ->
-            val status = runBlocking { TimeLimitedMailSender({ expected }, Duration.ofSeconds(1)).send(message) }
+            val status = runBlocking { TimeLimitedMailSender({ expected }, Duration.ofSeconds(1), metrics).send(message) }
             assertThat(status).isEqualTo(expected)
         }
+        assertThat(metrics.counted).containsExactlyElementsOf(MailDeliveryStatus.entries.map { "sent INVITATION $it" })
     }
 
     @Test
     @DisplayName("발송기가 예외를 던지면 실패다")
     fun exceptionIsFailed() {
-        val status = runBlocking { TimeLimitedMailSender({ error("연결 실패") }, Duration.ofSeconds(1)).send(message) }
+        val status = runBlocking { TimeLimitedMailSender({ error("연결 실패") }, Duration.ofSeconds(1), metrics).send(message) }
 
         assertThat(status).isEqualTo(MailDeliveryStatus.FAILED)
+        assertThat(metrics.counted).containsExactly("sent INVITATION FAILED")
     }
 
     @Test
     @DisplayName("발송기를 고르지 않았으면 메일 없이 성공하지 않고 실패다")
     fun missingTransportIsFailed() {
-        assertThat(runBlocking { TimeLimitedMailSender(null, Duration.ofSeconds(1)).send(message) }).isEqualTo(MailDeliveryStatus.FAILED)
+        val status = runBlocking { TimeLimitedMailSender(null, Duration.ofSeconds(1), metrics).send(message) }
+
+        assertThat(status).isEqualTo(MailDeliveryStatus.FAILED)
+        assertThat(metrics.counted).containsExactly("sent INVITATION FAILED")
     }
 
     // 소켓 읽기처럼 인터럽트로 풀리지 않는 대기도 끝까지 기다리지 않아야 제한 시간이 지켜진다.
@@ -74,12 +81,14 @@ class TimeLimitedMailSenderTest {
                             TimeLimitedMailSender(
                                 transport,
                                 Duration.ofMillis(300),
+                                metrics,
                             ).send(message)
                         }
                     }
                 assertThat(status).isEqualTo(MailDeliveryStatus.UNKNOWN)
                 assertThat(took.inWholeMilliseconds).isLessThan(2_000)
             }
+            assertThat(metrics.counted).hasSize(2).containsOnly("sent INVITATION UNKNOWN")
         } finally {
             release.countDown()
         }
@@ -87,7 +96,7 @@ class TimeLimitedMailSenderTest {
 
     // 초대 메일은 시도 저장부터 5초라, 부르는 쪽이 남은 시간만큼 더 짧게 기다린다.
     @Test
-    @DisplayName("부르는 쪽이 더 짧게 기다리면 그때 돌아오고 발송 스레드에 인터럽트를 건다")
+    @DisplayName("부르는 쪽이 더 짧게 기다리면 그때 돌아오고 발송 스레드에 인터럽트를 걸며, 접수 미확인으로 한 번 센다")
     fun callerCanWaitLess() {
         val interrupted = CountDownLatch(1)
         val transport =
@@ -102,12 +111,13 @@ class TimeLimitedMailSenderTest {
 
         val (status, took) =
             measureTimedValue {
-                runBlocking { withTimeoutOrNull(300) { TimeLimitedMailSender(transport, Duration.ofSeconds(30)).send(message) } }
+                runBlocking { withTimeoutOrNull(300) { TimeLimitedMailSender(transport, Duration.ofSeconds(30), metrics).send(message) } }
             }
 
         assertThat(status).isNull()
         assertThat(took.inWholeMilliseconds).isLessThan(10_000)
         assertThat(interrupted.await(10, TimeUnit.SECONDS)).isTrue()
+        assertThat(metrics.counted).containsExactly("sent INVITATION UNKNOWN")
     }
 
     // 기다리는 동안 스레드를 막으면 공용 I/O 스레드 풀(기본 64개)이 차서, 동시 발송이 많을 때 뒤의 요청이 제한 시간보다 늦게 끝난다.
@@ -115,7 +125,7 @@ class TimeLimitedMailSenderTest {
     @DisplayName("기다리는 동안 스레드를 차지하지 않아 발송 300건이 동시에 걸려도 모두 제한 시간 무렵에 끝난다")
     fun waitingDoesNotHoldThreads() {
         val release = CountDownLatch(1)
-        val sender = TimeLimitedMailSender({ release.await().let { MailDeliveryStatus.ACCEPTED } }, Duration.ofMillis(500))
+        val sender = TimeLimitedMailSender({ release.await().let { MailDeliveryStatus.ACCEPTED } }, Duration.ofMillis(500), metrics)
 
         try {
             val (statuses, took) =

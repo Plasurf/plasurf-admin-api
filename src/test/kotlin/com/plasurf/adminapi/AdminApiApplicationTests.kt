@@ -39,6 +39,19 @@ class AdminApiApplicationTests {
             .valueMatches("X-Request-Id", "[0-9a-f-]{36}")
     }
 
+    // 지표는 밖으로 보내기만 한다. plasurf-docs infrastructure/operations.md "앱에서 보내는 지표"
+    @Test
+    @DisplayName("지표 조회 경로는 열지 않는다")
+    fun metricsEndpointIsNotExposed() {
+        assertThat(context.containsBean("metricsEndpoint")).isFalse()
+        client()
+            .get()
+            .uri("/actuator/metrics")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+    }
+
     // 메일 서버 장애는 발송 결과(FAILED·UNKNOWN)로 다루고 앱 상태에 넣지 않는다. 메일 상태 검사가 켜져 있으면 SMTP 서버에 닿지 못할 때
     // 전체 상태가 DOWN이 된다. SMTP 서버 주소가 비어 있어도(테스트 설정) Spring Boot는 메일 클라이언트를 만들어 검사가 켜질 수 있다.
     @Test

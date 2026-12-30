@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.auth.application.port.outbound
 
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
+import com.plasurf.adminapi.auth.domain.LoginThrottleScope
 import java.time.Instant
 
 /**
@@ -20,11 +21,15 @@ interface LoginThrottlePort {
         now: Instant,
     ): Instant?
 
-    /** 두 대상에 실패를 하나씩 더한다. 차단 중인 대상은 바꾸지 않는다. */
+    /**
+     * 두 대상에 실패를 하나씩 더한다. 차단 중인 대상은 바꾸지 않는다.
+     *
+     * @return 이 실패로 새 차단이 시작된 대상
+     */
     suspend fun recordFailure(
         keys: LoginThrottleKeys,
         now: Instant,
-    )
+    ): Set<LoginThrottleScope>
 
     /** 로그인이나 비밀번호 재설정 성공. `ACCOUNT` 집계·차단·반복 차단 단계만 지우고 `SOURCE`는 유지한다. */
     suspend fun clearAccount(accountKey: ByteArray)

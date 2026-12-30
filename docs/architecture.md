@@ -77,16 +77,18 @@ flowchart LR
 |---|---|---|
 | `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
 | `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
-| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식) |
+| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식). `micrometer/`: `MeasuredConnectionFactory`(연결을 얻기까지 걸린 시간과 시간 초과 횟수) |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
-| `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig` |
+| `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한), `MailMetricsPort`. 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig`. `micrometer/`: `MailMetricsAdapter`(메일 지표) |
 | `storage` | 없음 | `gcs/`: `CloudStorageUrlSigner`(Cloud Storage HMAC 키로 V4 서명 URL 계산). `CloudStorageAccountUrlSigner`(서비스 계정의 RSA 서명으로 계산). `iam/`: `IamBlobSigner`(IAM `signBlob` 호출). 버킷·유효시간·포트는 쓰는 도메인이 정한다 |
+| `metrics` | 없음 | `google/`: `GoogleMetricsSender`(OTLP 지표를 Google Telemetry API로 전송) |
+| `google` | 없음 | `metadata/`: `MetadataAccessToken`(메타데이터 서버에서 실행 계정의 액세스 토큰을 받는다) |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail, Micrometer)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`, `micrometer`, `metrics/google`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
@@ -101,19 +103,20 @@ flowchart LR
 |---|---|
 | `AdminApiApplication.kt` | Spring Boot 진입점 |
 | `config/DatabaseConfig.kt` | Spring의 R2DBC `ConnectionFactory`(연결 풀)로 Exposed `R2dbcDatabase` 빈 생성. 트랜잭션 자동 재시도 끔. 풀로 감싼 연결에서는 Exposed가 드라이버를 알아내지 못해 `postgresql`을 직접 지정 |
+| `config/MetricsConfig.kt` | 지표 전송을 켰을 때만 Spring Boot의 OTLP 전송기를 `GoogleMetricsSender`로 바꾼다. 보낼 지표 이름, 간격, 리소스 속성은 `application.yaml`의 `management`에 있고, 거기 적지 않은 지표는 만들지 않는다 |
 | `config/ClockConfig.kt` | 현재 시각의 유일한 출처인 `Clock.systemUTC()` 빈 |
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 보안 필터 순서(요청 출처 확인 → 세션 확인 → 인가)와 세션 없이 여는 경로(상태 확인, 로그인, 일회용 링크 경로). 나머지는 관리자 세션 필요. Spring CSRF·기본 로그인·로그아웃·HTTP Basic·WebSession 보안 컨텍스트 끔. 인증 실패와 접근 거절을 공통 오류 본문으로 응답 |
 | `config/AdminSecurityProperties.kt` | `plasurf.security.allowed-origin`. 브라우저 `Origin` 직렬화 형식이 아니면 시작할 때 실패 |
 | `shared/web/OriginVerificationFilter.kt` | `GET`·`HEAD`·`OPTIONS`·`TRACE`가 아닌 요청의 `Origin`을 허용 출처와 문자열로 비교. 일회용 링크 경로는 제외. 없거나 다르거나 여러 개면 `403` |
 | `auth/` | 관리자 로그인(`SignInAdminUseCase`), 세션 확인(`AuthenticateAdminUseCase`), 로그아웃(`SignOutAdminUseCase`). 쿠키 필터(`AdminSessionAuthenticationFilter`)가 세션 확인 유스케이스를 불러 보안 컨텍스트에 `AuthenticatedAdmin`을 넣고, 컨트롤러는 `@AuthenticationPrincipal`로 받는다. 세션 토큰은 32바이트 base64url이고 DB에는 SHA-256만 저장. 비밀번호는 `adapter/outbound/crypto`의 Argon2id(plasurf-api와 같은 구현·매개변수)로 `Dispatchers.Default`에서 확인 |
-| `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
+| `auth/` 로그인 실패 제한 | 로그인은 동시 로그인 자리(`LoginConcurrencyLimiter`)를 얻은 뒤 한 트랜잭션에서 이메일·출처 advisory lock → 차단 확인 → Argon2id 검증 → 실패 기록이나 `ACCOUNT` 집계 삭제를 한다. 집계(`login_throttles`의 `ADMIN` 행)는 `LoginThrottlePersistenceAdapter`의 `INSERT ... ON CONFLICT DO UPDATE` 한 문장으로 누적하고, 이 문장이 새 차단의 시작을 알려 주면 커밋한 뒤 `LoginMetricsPort`로 센다. 키는 `HmacLoginThrottleKeyAdapter`의 HMAC이다. 출처는 `SourceAddress`가 `X-Forwarded-For` 끝에서 두 번째 값으로 정한다 |
 | `account/` 조회 | 관리자 목록·상세·역할 이력(`ListAdminAccountsUseCase`, `GetAdminAccountUseCase`, `ListAdminRoleAssignmentsUseCase`). 모두 `MANAGE_ADMINS` 권한을 대상 확인보다 먼저 본다. 목록은 한 페이지를 읽은 뒤 역할·초대 링크·관리자 참조를 ID 묶음으로 한 번씩 읽는다. `admin_accounts` 등은 `account` 자기 Exposed 정의로 읽는다(auth와 공유하지 않음) |
 | `account/` 역할 부여·해제 | `GrantAdminRoleUseCase`, `RevokeAdminRoleUseCase`. 대상 범위 규칙은 `account/domain/AdminRoleChangeRules`(순수)에 둔다. 서비스는 행위자와 대상 계정 행을 ID 순서로 잠그고 둘의 역할을 다시 읽어 판정한 뒤, 역할 행·초대 링크 폐기·감사 이벤트를 한 트랜잭션에서 쓴다 |
 | `account/` 초대·재발급 | `InviteAdminUseCase`, `ReissueAdminInvitationUseCase`(`AdminInvitationService`). 첫 트랜잭션에서 행위자(와 대상) 행을 잠그고 계정·역할·미활성 링크·`PENDING`·감사 이벤트를 쓰고, `InvitationSender`가 트랜잭션 밖에서 `InvitationMailPort`(→ `SendMailPort`)로 보내고 시도 저장부터 5초까지만 기다린 뒤(시한이 이미 지났으면 보내지 않고 `FAILED`), 두 번째 트랜잭션에서 대상·발급자 행을 잠그고 `AdminInvitationRules.settle`(최근 시도·계정 상태·발급자 권한·확인 시한)대로 링크 활성화와 발송 결과를 쓴다. 최초 비밀번호 해시는 auth의 `HashPasswordUseCase` |
 | `account/` 최초 OWNER 발급 | `IssueFirstOwnerUseCase`(`FirstOwnerIssuanceService`). `issue-first-owner` 명령이 `adapter/inbound/cli/FirstOwnerCli`로 부른다. 발급끼리 권고 잠금으로 줄 세우고 계정 행을 잠근 뒤 `FirstOwnerRules`(재실행 규칙)로 할 일을 정한다. 발송과 반영은 초대와 같은 `InvitationSender`이고, 부여자·발급자가 없어 발급자 권한 확인을 생략한다 |
 | `auth/` 링크 사전 확인·초대 수락 | `ValidateAdminLinkUseCase`(`AdminLinkValidationService`), `AcceptAdminInvitationUseCase`(`AdminInvitationAcceptanceService`). 링크 찾기와 사용 가능 확인은 `AdminLinkFinder`가 초대와 재설정을 함께 맡는다. 토큰은 `shared/token/OneTimeToken`으로 형식을 보고 SHA-256으로 찾는다. 수락은 링크 확인 → 비밀번호 정책(`AdminPasswordPolicy`, 차단 목록 `password-blocklist.txt`) → 해시(트랜잭션 밖) → 대상·발급자 계정 행을 잠그고 `InvitationLinkRules.usable`로 다시 확인 → 비밀번호·`ACTIVE`·링크 소비·다른 미사용 초대 링크 폐기·`ADMIN_ACTIVATED`를 한 트랜잭션에서 쓴다 |
-| `auth/` 비밀번호 재설정 요청 | `RequestAdminPasswordResetUseCase`(`AdminPasswordResetRequestService`). 한 트랜잭션에서 출처 advisory lock → 60분 집계 확인 → 기록, 이메일도 같은 순서로 한다. 출처 한도를 넘으면 `429`, 이메일 한도를 넘으면 출처 기록만 커밋하고 발송을 생략한다. 집계 키는 `HmacPasswordResetRequestKeyAdapter`(전용 키, `config/PasswordResetConfig.kt`). 계정 조회·링크 발급·발송은 응답 시간으로 계정 존재가 드러나지 않게 `AdminPasswordResetMailer`가 백그라운드에서 하고 응답은 기다리지 않는다. 작업자 2개가 각자 크기 50인 대기열을 처리하고, 같은 이메일은 같은 작업자가 순서대로 맡으며(인스턴스 하나 안에서만. 인스턴스끼리는 순서를 맞추지 않는다), 대기열이 차면 계정 조회 전에 버린다. 앱이 끝날 때 하던 발송을 6초까지 기다린다 |
+| `auth/` 비밀번호 재설정 요청 | `RequestAdminPasswordResetUseCase`(`AdminPasswordResetRequestService`). 한 트랜잭션에서 출처 advisory lock → 60분 집계 확인 → 기록, 이메일도 같은 순서로 한다. 출처 한도를 넘으면 `429`, 이메일 한도를 넘으면 출처 기록만 커밋하고 발송을 생략한다. 두 경우 모두 `plasurf.mail.rate_limited`를 센다. 집계 키는 `HmacPasswordResetRequestKeyAdapter`(전용 키, `config/PasswordResetConfig.kt`). 계정 조회·링크 발급·발송은 응답 시간으로 계정 존재가 드러나지 않게 `AdminPasswordResetMailer`가 백그라운드에서 하고 응답은 기다리지 않는다. 작업자 2개가 각자 크기 50인 대기열을 처리하고, 같은 이메일은 같은 작업자가 순서대로 맡으며(인스턴스 하나 안에서만. 인스턴스끼리는 순서를 맞추지 않는다), 대기열이 차면 계정 조회 전에 버린다. 앱이 끝날 때 하던 발송을 6초까지 기다린다 |
 | `auth/` 비밀번호 재설정 | `ResetAdminPasswordUseCase`(`AdminPasswordResetService`). 초대 수락과 같은 순서로, 계정 행을 잠근 트랜잭션에서 비밀번호 저장·링크 소비·모든 세션 폐기·`ADMIN_PASSWORD_RESET`을 쓴다. 로그인은 비밀번호 검증 뒤 같은 계정 행을 잠가 비밀번호가 그대로인지 다시 보므로(`LoadAdminCredentialPort.lockUnchanged`) 재설정과 겹쳐도 옛 비밀번호의 세션이 남지 않는다 |
 | `place/` 조회 | `SearchPlacesUseCase`, `GetPlaceUseCase`(`PlaceQueryService`). 모두 `OPERATE` 권한을 대상 확인보다 먼저 본다. 검색은 이름과 도로명주소를 NFC로 바꿔 `strpos`로 비교하고(`ContainsText`), 정렬과 커서는 `COLLATE "C"` 이름과 ID다. 사진 URL은 `SignPlacePhotoUrlsPort`로 서명한다. 구현은 Cloud Storage HMAC 키로 서버에서 계산하는 `CloudStoragePlacePhotoUrlAdapter`이고, 키를 설정하지 않았으면 사진이 연결된 장소에서만 실패한다(`UnavailablePlacePhotoUrlAdapter`, `config/PlacePhotoStorageConfig`) |
 | `place/` 등록·수정 | `CreatePlaceUseCase`, `UpdatePlaceUseCase`(`PlaceWriteService`). 본문 형식과 필드별 검사는 `adapter/inbound/web/PlaceInput`, 여러 필드나 현재 시각을 함께 보는 규칙은 `domain/PlaceChangeRules`, 저장된 값과 함께 보는 규칙(영업 상태 확인 정보, 개업일, 대표·비활성 분류)은 `domain/PlaceEditing`. 앞의 둘은 장소를 찾기 전에 검사한다. 수정은 장소 행을 잠근 뒤 버전을 비교하고, 바뀐 값이 있을 때만 버전을 올린다. 새로 부여하는 분류 행은 공유 잠금으로 잡아 비활성화와 엇갈리지 않게 한다. 응답의 사진 URL은 같은 트랜잭션에서 서명해, 서명하지 못하면 저장도 되돌린다. `photos`를 보내면 배열 전체로 사진을 바꾼다. 새 사진은 업로드 행을 잠가 확인한 뒤 객체 키를 `place_photos`로 옮기고(`SavePlacePhotosPort`), 빠진 사진의 파일은 같은 트랜잭션에서 `media_deletion_jobs`에 등록한다. 좌표가 새로 정해지면 커밋한 뒤 `PlaceRegionConfirmation`이 `FindRegionPort`(`SgisRegionAdapter`, 최대 3초)로 행정구역을 확인하고, 좌표가 그대로일 때만 편집 버전을 유지한 채 저장한다. 확인하지 못하면 비워 두고, 재시도는 plasurf-infra의 SGIS 배치가 맡는다. 인증 정보가 없으면 조회하지 않는다(`config/SgisConfig`) |
@@ -166,6 +169,7 @@ flowchart LR
 | Resend | 초대·비밀번호 재설정 메일 | 문구는 `auth`, `account`의 `adapter/outbound/mail`, 발송은 `shared/mail/resend` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--resend) |
 | SGIS | 장소 좌표의 행정구역 조회 | `place/adapter/outbound/geocoding` | [외부 서비스 연동](../plasurf-docs/design/external-integrations.md#장소-행정구역-조회) |
 | Cloud Storage | 공용 장소 사진 업로드 URL, 증빙 사진 서명 URL | `place`, `moderation`의 `adapter/outbound/storage` | [객체 저장소](../plasurf-docs/infrastructure/deployment.md#객체-저장소--cloud-storage) |
+| Google Telemetry API | 운영 지표(60초마다, 종료할 때 한 번 더) | `shared/metrics/google` | [앱에서 보내는 지표](../plasurf-docs/infrastructure/operations.md#앱에서-보내는-지표) |
 
 외부 호출은 DB 트랜잭션 밖에서 제한 시간을 두고 수행한다.
 

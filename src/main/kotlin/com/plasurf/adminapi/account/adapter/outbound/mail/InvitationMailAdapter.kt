@@ -2,6 +2,7 @@ package com.plasurf.adminapi.account.adapter.outbound.mail
 
 import com.plasurf.adminapi.account.application.port.outbound.InvitationMailPort
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.SendMailPort
 import com.plasurf.adminapi.shared.mail.buttonMail
 import org.springframework.beans.factory.annotation.Value
@@ -22,7 +23,10 @@ class InvitationMailAdapter(
     override suspend fun send(
         email: String,
         token: String,
-    ): MailDeliveryStatus = mail.send(buttonMail(email, SUBJECT, listOf(BODY), BUTTON, "$adminWebOrigin/invitation#token=$token"))
+    ): MailDeliveryStatus {
+        val link = "$adminWebOrigin/invitation#token=$token"
+        return mail.send(buttonMail(MailPurpose.INVITATION, email, SUBJECT, listOf(BODY), BUTTON, link))
+    }
 
     private companion object {
         const val SUBJECT = "[Plasurf 관리자] 관리자 계정 초대"

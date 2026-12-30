@@ -2,8 +2,11 @@ package com.plasurf.adminapi.config
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.SendMailPort
 import com.plasurf.adminapi.shared.mail.resend.ResendMailTransport
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -24,8 +27,9 @@ class MailConfigTest {
             AnnotationConfigApplicationContext().apply { beanFactory.conversionService = ApplicationConversionService.getSharedInstance() }
         }.withUserConfiguration(MailConfig::class.java)
             .withBean(Clock::class.java, { Clock.systemUTC() })
+            .withBean(MeterRegistry::class.java, { SimpleMeterRegistry() })
 
-    private val message = MailMessage("user@example.com", "제목", "본문")
+    private val message = MailMessage(MailPurpose.INVITATION, "user@example.com", "제목", "본문")
 
     @Test
     @DisplayName("발송기를 정하지 않으면 앱은 뜨고 발송은 늘 실패로 기록된다")

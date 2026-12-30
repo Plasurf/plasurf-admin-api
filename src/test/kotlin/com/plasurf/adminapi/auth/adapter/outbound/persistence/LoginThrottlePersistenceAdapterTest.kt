@@ -3,6 +3,7 @@ package com.plasurf.adminapi.auth.adapter.outbound.persistence
 import com.plasurf.adminapi.auth.domain.LoginThrottleKeys
 import com.plasurf.adminapi.auth.domain.LoginThrottleRule
 import com.plasurf.adminapi.auth.domain.LoginThrottleRules
+import com.plasurf.adminapi.auth.domain.LoginThrottleScope
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import com.plasurf.adminapi.support.awaitBlockedByThisTransaction
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,23 @@ class LoginThrottlePersistenceAdapterTest {
         fail(t0.plusSeconds(30))
 
         assertThat(accountRow()).isEqualTo(blocked)
+    }
+
+    // plasurf-docs infrastructure/operations.md "앱에서 보내는 지표": 새 차단이 시작된 때만 센다.
+    @Test
+    @DisplayName("새 차단이 시작된 실패만 그 대상을 돌려주고, 차단 중인 시도와 다른 대상은 돌려주지 않는다")
+    fun reportsNewlyBlockedScopes() {
+        assertThat(fail(t0)).isEmpty()
+        assertThat(fail(t0.plusSeconds(1))).isEmpty()
+        assertThat(fail(t0.plusSeconds(2))).containsExactlyInAnyOrder(LoginThrottleScope.ACCOUNT, LoginThrottleScope.SOURCE)
+        assertThat(fail(t0.plusSeconds(3))).isEmpty()
+
+        // 다른 이메일로 같은 출처에서 실패한다. 출처는 차단이 끝난 뒤 다시 세 번째에 막힌다.
+        val otherAccount = LoginThrottleKeys(randomKey(), keys.source)
+        val later = t0.plusSeconds(100)
+        assertThat(fail(later)).isEmpty()
+        assertThat(tx { adapter.recordFailure(otherAccount, later.plusSeconds(1)) }).isEmpty()
+        assertThat(tx { adapter.recordFailure(otherAccount, later.plusSeconds(2)) }).containsExactly(LoginThrottleScope.SOURCE)
     }
 
     @Test
