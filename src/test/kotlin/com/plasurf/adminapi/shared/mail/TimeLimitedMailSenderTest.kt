@@ -5,10 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.slf4j.MDC
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,6 +47,24 @@ class TimeLimitedMailSenderTest {
 
         assertThat(status).isEqualTo(MailDeliveryStatus.FAILED)
         assertThat(metrics.counted).containsExactly("sent INVITATION FAILED")
+    }
+
+    // plasurf-docs infrastructure/operations.md "로그". 발송기가 남기는 로그도 어느 요청의 것인지 알 수 있어야 한다.
+    @Test
+    @DisplayName("발송 스레드의 로그에도 요청의 로그 값이 붙는다")
+    fun transportThreadKeepsLogFields() {
+        var seen: String? = null
+        val transport =
+            MailTransport {
+                seen = MDC.get("requestId")
+                MailDeliveryStatus.ACCEPTED
+            }
+
+        runBlocking(
+            MDCContext(mapOf("requestId" to "r-1")),
+        ) { TimeLimitedMailSender(transport, Duration.ofSeconds(1), metrics).send(message) }
+
+        assertThat(seen).isEqualTo("r-1")
     }
 
     // 소켓 읽기처럼 인터럽트로 풀리지 않는 대기도 끝까지 기다리지 않아야 제한 시간이 지켜진다.

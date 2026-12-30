@@ -1,6 +1,7 @@
 package com.plasurf.adminapi.auth.adapter.inbound.web
 
 import com.plasurf.adminapi.auth.application.port.inbound.AuthenticateAdminUseCase
+import com.plasurf.adminapi.shared.web.requestLogContext
 import kotlinx.coroutines.reactor.mono
 import org.springframework.security.core.context.ReactiveSecurityContextHolder
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher
@@ -35,7 +36,7 @@ class AdminSessionAuthenticationFilter(
                     chain.filter(exchange)
                 } else {
                     // mono {}는 null이면 빈 Mono가 된다. 빈 Mono에 switchIfEmpty로 체인을 이으면 체인이 두 번 돌 수 있어 Optional로 감싼다.
-                    mono { Optional.ofNullable(authenticate.authenticate(token)) }
+                    mono(exchange.requestLogContext()) { Optional.ofNullable(authenticate.authenticate(token)) }
                         .flatMap { admin ->
                             if (admin.isPresent) {
                                 chain

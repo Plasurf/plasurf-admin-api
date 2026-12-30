@@ -17,6 +17,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.slf4j.MDCContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -47,8 +49,8 @@ class AdminPasswordResetMailer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // 작업자마다 대기열을 하나씩 둔다. 작업자 수가 곧 동시에 쓰는 DB 연결과 메일 연결의 상한이다(연결 풀 기본 5).
-    private val queues = List(WORKERS) { Channel<String>(QUEUE_CAPACITY) }
-    private val workers = queues.map { queue -> scope.launch { for (email in queue) process(email) } }
+    private val queues = List(WORKERS) { Channel<QueuedReset>(QUEUE_CAPACITY) }
+    private val workers = queues.map { queue -> scope.launch { for (reset in queue) process(reset) } }
 
     /** 대기열이 차서 버렸고 아직 로그에 남기지 않은 요청 수. */
     private val dropped = AtomicLong()
@@ -58,11 +60,17 @@ class AdminPasswordResetMailer(
      * 버렸을 때만 응답 전에 로그를 쓰면 응답 시간이 달라지므로, 여기서는 세기만 하고 로그는 작업자가 남긴다.
      */
     fun enqueue(email: String) {
-        val accepted = queues[Math.floorMod(email.hashCode(), WORKERS)].trySend(email).isSuccess
+        val accepted = queues[Math.floorMod(email.hashCode(), WORKERS)].trySend(QueuedReset(email, MDCContext())).isSuccess
         if (!accepted) dropped.incrementAndGet()
     }
 
-    private suspend fun process(email: String) {
+    private suspend fun process(reset: QueuedReset) {
+        withContext(reset.logContext) { deliverSafely(reset.email) }
+        // 버린 요청은 여러 요청의 합계라 요청 ID를 붙이지 않는다.
+        logDropped()
+    }
+
+    private suspend fun deliverSafely(email: String) {
         try {
             deliver(email)
         } catch (e: Throwable) {
@@ -71,7 +79,6 @@ class AdminPasswordResetMailer(
             // 예외 메시지에 이메일이 들어 있을 수 있어 종류만 남긴다.
             log.error("비밀번호 재설정 링크를 보내지 못했다: cause={}", e.javaClass.name)
         }
-        logDropped()
     }
 
     private fun logDropped() {
@@ -101,6 +108,12 @@ class AdminPasswordResetMailer(
         logDropped()
         scope.cancel()
     }
+
+    /** [logContext]는 요청의 로그 값(요청 ID)이다. 응답한 뒤에 남기는 로그도 어느 요청의 것인지 알 수 있게 함께 넘긴다. */
+    private class QueuedReset(
+        val email: String,
+        val logContext: MDCContext,
+    )
 
     private companion object {
         const val WORKERS = 2

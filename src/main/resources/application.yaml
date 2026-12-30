@@ -1,6 +1,9 @@
 spring:
   application:
     name: admin-api
+  main:
+    # 배너는 로그 형식을 거치지 않고 표준 출력에 바로 찍혀 구조화 로그에 섞인다.
+    banner-mode: "off"
   # plasurf.mail.sender=smtp일 때 쓰는 SMTP 서버. 로컬은 Mailpit(README "로컬 실행"). 운영 비밀번호는 Secret Manager에서 넣는다.
   mail:
     host: ${ADMIN_SMTP_HOST:}
@@ -158,6 +161,14 @@ plasurf:
     hmac-key: ${ADMIN_PASSWORD_RESET_HMAC_KEY}
 
 logging:
+  structured:
+    format:
+      # 한 줄 JSON이 기본이다. 설정이 빠진 환경도 JSON이 되게 여기에 둔다. 로컬은 .env에서 비워 텍스트 로그로 본다.
+      # 근거: plasurf-docs infrastructure/operations.md "로그"
+      console: com.plasurf.adminapi.shared.log.logback.CloudLoggingFormatter
+  pattern:
+    # 텍스트 로그일 때 줄마다 요청 ID를 붙인다.
+    correlation: "[%X{requestId:-}] "
   level:
     # Angus Mail은 mail.debug와 별개로 java.util.logging에도 SMTP 대화(받는 주소, 본문의 링크)를 남긴다.
     # 루트나 상위 패키지의 로그 수준을 올려도 꺼진 채로 둔다. 근거: plasurf-docs infrastructure/operations.md "로그"

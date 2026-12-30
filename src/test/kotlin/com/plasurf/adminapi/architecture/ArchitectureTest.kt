@@ -317,6 +317,7 @@ class ArchitectureTest {
                 "jakarta.servlet..",
                 "jakarta.mail..",
                 "org.eclipse.angus..",
+                "ch.qos.logback..",
             )
 
         val FRAMEWORK_PACKAGES = arrayOf("org.springframework..", *NON_SPRING_FRAMEWORK_PACKAGES)
@@ -331,6 +332,7 @@ class ArchitectureTest {
                 "$ROOT.shared..iam..",
                 "$ROOT.shared..metadata..",
                 "$ROOT.shared..micrometer..",
+                "$ROOT.shared..logback..",
                 "$ROOT.shared.metrics.google..",
             )
 
