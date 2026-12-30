@@ -107,6 +107,7 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
         PlacesTable.insert {
             it[id] = placeId
             write(it, content)
+            it[adminLocationChangedAt] = at.toUtcOffset()
             it[editVersion] = 1
             it[createdAt] = at.toUtcOffset()
             it[updatedAt] = at.toUtcOffset()
@@ -130,6 +131,7 @@ class PlaceWritePersistenceAdapter : SavePlacesPort {
                     it[sigunguCode] = null
                     it[eupmyeondong] = null
                     it[legalDongCode] = null
+                    it[adminLocationChangedAt] = at.toUtcOffset()
                 }
                 it[editVersion] = editVersion + 1L
                 it[updatedAt] = at.toUtcOffset()

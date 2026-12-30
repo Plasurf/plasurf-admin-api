@@ -31,6 +31,8 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.concurrent.CopyOnWriteArrayList
 
 // 장소 등록·수정의 행정구역 확인을 실제 PostgreSQL로 확인한다. SGIS는 정해 둔 답으로 바꿔 끼운다.
@@ -91,6 +93,17 @@ class PlaceRegionApiTest {
             }
         }
 
+    /** 관리자가 위치를 정한 시각과 수정 시각. */
+    private fun locationAndUpdateTimes(id: String): Pair<Instant?, Instant> =
+        runBlocking {
+            suspendTransaction(db = PostgresTestDatabase.owner) {
+                exec(
+                    "SELECT admin_location_changed_at, updated_at FROM places WHERE id = '$id'",
+                    explicitStatementType = StatementType.SELECT,
+                ) { it.get(0, OffsetDateTime::class.java)?.toInstant() to it.get(1, OffsetDateTime::class.java)!!.toInstant() }!!.single()!!
+            }
+        }
+
     @Test
     @DisplayName("등록하면 좌표의 행정구역을 확인해 저장하고 응답에 담는다. 편집 버전과 수정 시각은 그대로고, 법정동코드는 채우지 않는다")
     fun confirmsOnCreate() {
@@ -144,6 +157,46 @@ class PlaceRegionApiTest {
         regions.answer = { null }
         assertThat(patch(id, "3", """"position":{"latitude":37.6,"longitude":127.0}""").regionName()).isNull()
         assertThat(regionColumns(id)).isEmpty()
+    }
+
+    // plasurf-docs design/data-model.md `places`, design/external-integrations.md "관리자 등록·좌표 변경"
+    @Test
+    @DisplayName("위치를 정한 시각은 등록과 실제 좌표 변경에서만 저장 시각으로 기록하고, 다른 수정과 행정구역 저장에서는 그대로다")
+    fun recordsWhenLocationIsDecided() {
+        val id = create().id()
+        val (registeredAt, createdAt) = locationAndUpdateTimes(id)
+        assertThat(registeredAt).isEqualTo(createdAt)
+
+        patch(id, "1", """"name":"새 이름"""")
+        patch(id, "2", """"position":{"latitude":36.343492,"longitude":127.392925}""")
+        patch(id, "2", """"name":"또 새 이름","position":{"latitude":36.343492,"longitude":127.392925}""")
+        val (kept, renamedAt) = locationAndUpdateTimes(id)
+        assertThat(kept).isEqualTo(registeredAt)
+        assertThat(renamedAt).isAfter(registeredAt)
+
+        // 행정구역을 확인하지 못해도 위치를 정한 시각은 남아, 배치가 이 장소를 먼저 조회한다.
+        regions.answer = { null }
+        patch(id, "3", """"position":{"latitude":37.5,"longitude":127.0}""")
+        val (movedAt, updatedAt) = locationAndUpdateTimes(id)
+        assertThat(movedAt).isAfter(registeredAt).isEqualTo(updatedAt)
+    }
+
+    @Test
+    @DisplayName("조회하는 동안 좌표가 또 바뀌면 나중에 정한 시각이 남고, 늦게 끝난 조회가 되돌리지 않는다")
+    fun keepsLatestLocationTime() {
+        val id = create().id()
+        var latest: Instant? = null
+
+        regions.answer = {
+            regions.answer = { JUNGGU }
+            patch(id, "2", """"position":{"latitude":37.5,"longitude":127.0}""")
+            latest = locationAndUpdateTimes(id).first
+            SEOGU
+        }
+        patch(id, "1", """"position":{"latitude":36.35,"longitude":127.39}""")
+
+        val (changedAt, updatedAt) = locationAndUpdateTimes(id)
+        assertThat(changedAt).isNotNull().isEqualTo(latest).isEqualTo(updatedAt)
     }
 
     @Test
