@@ -41,7 +41,10 @@ object PostgresTestDatabase {
     /** 앱 역할로, 연결 풀 없이 연결마다 새로 여는 R2DBC 주소. Spring 빈과 다른 설정의 데이터베이스로 확인할 때 쓴다. */
     fun unpooledR2dbcUrl(): String = r2dbcUrl(APP_ROLE, APP_PASSWORD)
 
-    fun registerR2dbc(registry: DynamicPropertyRegistry) = appProperties(DATABASE).forEach { (name, value) -> registry.add(name) { value } }
+    /** 앱을 `plasurf_admin`으로 접속시키는 Spring 설정. 앱을 직접 띄우는 테스트가 쓴다. */
+    val appProperties: Map<String, String> by lazy { appProperties(DATABASE) }
+
+    fun registerR2dbc(registry: DynamicPropertyRegistry) = appProperties.forEach { (name, value) -> registry.add(name) { value } }
 
     /**
      * 같은 컨테이너에 새로 만든 데이터베이스. 활성 OWNER처럼 DB 전체에 하나뿐인 상태를 바꾸는 테스트가 다른 테스트와 섞이지 않게 쓴다.

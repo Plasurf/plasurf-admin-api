@@ -312,6 +312,7 @@ class ArchitectureTest {
                 "tools.jackson..",
                 "com.fasterxml.jackson..",
                 "io.r2dbc..",
+                "io.micrometer..",
                 "reactor..",
                 "jakarta.servlet..",
                 "jakarta.mail..",
@@ -329,6 +330,8 @@ class ArchitectureTest {
                 "$ROOT.shared..resend..",
                 "$ROOT.shared..iam..",
                 "$ROOT.shared..metadata..",
+                "$ROOT.shared..micrometer..",
+                "$ROOT.shared.metrics.google..",
             )
 
         /** shared의 기술 이름 패키지 전체. `gcs`는 JDK만 쓰지만, 도메인이 직접 쓰지 못하게 여기에 둔다. */

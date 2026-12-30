@@ -77,17 +77,18 @@ flowchart LR
 |---|---|---|
 | `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
 | `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
-| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식) |
+| `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식). `micrometer/`: `MeasuredConnectionFactory`(연결을 얻기까지 걸린 시간과 시간 초과 횟수) |
 | `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한). 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig` |
 | `storage` | 없음 | `gcs/`: `CloudStorageUrlSigner`(Cloud Storage HMAC 키로 V4 서명 URL 계산). `CloudStorageAccountUrlSigner`(서비스 계정의 RSA 서명으로 계산). `iam/`: `IamBlobSigner`(IAM `signBlob` 호출). 버킷·유효시간·포트는 쓰는 도메인이 정한다 |
+| `metrics` | 없음 | `google/`: `GoogleMetricsSender`(OTLP 지표를 Google Telemetry API로 전송) |
 | `google` | 없음 | `metadata/`: `MetadataAccessToken`(메타데이터 서버에서 실행 계정의 액세스 토큰을 받는다) |
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail, Micrometer)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`, `micrometer`, `metrics/google`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
@@ -102,6 +103,7 @@ flowchart LR
 |---|---|
 | `AdminApiApplication.kt` | Spring Boot 진입점 |
 | `config/DatabaseConfig.kt` | Spring의 R2DBC `ConnectionFactory`(연결 풀)로 Exposed `R2dbcDatabase` 빈 생성. 트랜잭션 자동 재시도 끔. 풀로 감싼 연결에서는 Exposed가 드라이버를 알아내지 못해 `postgresql`을 직접 지정 |
+| `config/MetricsConfig.kt` | 지표 전송을 켰을 때만 Spring Boot의 OTLP 전송기를 `GoogleMetricsSender`로 바꾼다. 보낼 지표 이름, 간격, 리소스 속성은 `application.yaml`의 `management`에 있고, 거기 적지 않은 지표는 만들지 않는다 |
 | `config/ClockConfig.kt` | 현재 시각의 유일한 출처인 `Clock.systemUTC()` 빈 |
 | `config/WebConfig.kt` | 모든 `@RestController`를 `/api/v1` 아래로 매핑. 상태 확인(`/actuator/health`)에는 붙이지 않아 로드밸런서 경로(`/api/` 아래) 밖에 남김 |
 | `config/SecurityConfig.kt` | 보안 필터 순서(요청 출처 확인 → 세션 확인 → 인가)와 세션 없이 여는 경로(상태 확인, 로그인, 일회용 링크 경로). 나머지는 관리자 세션 필요. Spring CSRF·기본 로그인·로그아웃·HTTP Basic·WebSession 보안 컨텍스트 끔. 인증 실패와 접근 거절을 공통 오류 본문으로 응답 |
@@ -167,6 +169,7 @@ flowchart LR
 | Resend | 초대·비밀번호 재설정 메일 | 문구는 `auth`, `account`의 `adapter/outbound/mail`, 발송은 `shared/mail/resend` | [이메일 발송](../plasurf-docs/infrastructure/deployment.md#이메일-발송--resend) |
 | SGIS | 장소 좌표의 행정구역 조회 | `place/adapter/outbound/geocoding` | [외부 서비스 연동](../plasurf-docs/design/external-integrations.md#장소-행정구역-조회) |
 | Cloud Storage | 공용 장소 사진 업로드 URL, 증빙 사진 서명 URL | `place`, `moderation`의 `adapter/outbound/storage` | [객체 저장소](../plasurf-docs/infrastructure/deployment.md#객체-저장소--cloud-storage) |
+| Google Telemetry API | 운영 지표(60초마다, 종료할 때 한 번 더) | `shared/metrics/google` | [앱에서 보내는 지표](../plasurf-docs/infrastructure/operations.md#앱에서-보내는-지표) |
 
 외부 호출은 DB 트랜잭션 밖에서 제한 시간을 두고 수행한다.
 
