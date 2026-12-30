@@ -130,7 +130,7 @@ class VerifyReleaseTest(ScriptTest):
             f"repos/o/r/commits/{self.new}/statuses?per_page=100": [self.status(DIGEST)],
             "repos/o/r/environments/production": {
                 "can_admins_bypass": False,
-                "protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}],
+                "protection_rules": [{"type": "required_reviewers", "prevent_self_review": False, "reviewers": [{"type": "User"}]}],
                 "deployment_branch_policy": {"custom_branch_policies": True},
             },
             "repos/o/r/environments/production/deployment-branch-policies": {"branch_policies": [{"type": "tag", "name": "v*"}]},
@@ -233,9 +233,14 @@ class VerifyReleaseTest(ScriptTest):
     def test_rejects_unprotected_environment(self):
         key = "repos/o/r/environments/production"
         safe = self.answers[key]
+        reviewers = safe["protection_rules"][0]
+        self_review = "production 환경의 자기 승인 방지가 꺼져 있는지 확인하지 못했습니다"
         for change, message in (
             ({"protection_rules": []}, "production 환경에 필수 승인자가 없습니다"),
             ({"protection_rules": [{"type": "required_reviewers", "reviewers": []}]}, "production 환경에 필수 승인자가 없습니다"),
+            ({"protection_rules": [reviewers | {"prevent_self_review": True}]}, self_review),
+            ({"protection_rules": [reviewers | {"prevent_self_review": None}]}, self_review),
+            ({"protection_rules": [{"type": "required_reviewers", "reviewers": reviewers["reviewers"]}]}, self_review),
             ({"can_admins_bypass": True}, "production 환경에서 관리자가 승인을 건너뛸 수 있습니다"),
             ({"can_admins_bypass": None}, "production 환경에서 관리자가 승인을 건너뛸 수 있습니다"),
             ({"deployment_branch_policy": None}, "production 환경을 쓸 수 있는 ref가 v* 태그로 제한되지 않았습니다"),
