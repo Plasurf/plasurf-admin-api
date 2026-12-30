@@ -27,6 +27,7 @@ internal object PlacesTable : Table("places") {
     val legalDongCode = text("legal_dong_code").nullable()
     val latitude = double("latitude")
     val longitude = double("longitude")
+    val adminLocationChangedAt = timestampWithTimeZone("admin_location_changed_at").nullable()
     val editVersion = long("edit_version")
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
