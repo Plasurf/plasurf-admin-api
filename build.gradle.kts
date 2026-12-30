@@ -20,6 +20,8 @@ dependencies {
     // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
+    // 요청 ID 같은 로그 값(MDC)이 코루틴을 따라가게 한다. 버전은 Spring Boot BOM이 정한다.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-slf4j")
 
     // Web
     implementation("org.springframework.boot:spring-boot-starter-webflux")

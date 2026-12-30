@@ -7,6 +7,7 @@ import com.plasurf.adminapi.auth.domain.PasswordResetLinkState
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import com.plasurf.adminapi.shared.token.OneTimeToken
+import com.plasurf.adminapi.support.LogEvents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -16,6 +17,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.MDC
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import java.time.Clock
@@ -80,6 +82,24 @@ class AdminPasswordResetMailerTest {
         assertThat(output.all).contains(target.adminId.toString(), "UNKNOWN", "IllegalStateException")
         assertThat(output.all.lowercase()).doesNotContain("admin@example.com")
         mail.sent.forEach { (_, token) -> assertThat(output.all).doesNotContain(token) }
+    }
+
+    // plasurf-docs infrastructure/operations.md "로그"
+    @Test
+    @DisplayName("응답한 뒤에 남기는 로그에도 그 메일을 요청한 요청의 ID가 붙고, 다음 메일로 넘어가지 않는다")
+    fun logsWithTheRequestThatAsked() {
+        links.target = target
+        repeat(3) { mail.results += { MailDeliveryStatus.UNKNOWN } }
+
+        LogEvents(AdminPasswordResetMailer::class.java.name).use { logs ->
+            listOf("r-1", "r-2").forEach { requestId ->
+                MDC.putCloseable("requestId", requestId).use { mailer.enqueue("admin@example.com") }
+            }
+            mailer.enqueue("admin@example.com")
+            mailer.close()
+
+            assertThat(logs.all.map { it.mdcPropertyMap["requestId"] }).containsExactly("r-1", "r-2", null)
+        }
     }
 
     @Test

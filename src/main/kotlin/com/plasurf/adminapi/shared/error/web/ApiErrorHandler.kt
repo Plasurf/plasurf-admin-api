@@ -2,7 +2,7 @@ package com.plasurf.adminapi.shared.error.web
 
 import com.plasurf.adminapi.shared.error.DomainException
 import com.plasurf.adminapi.shared.error.ErrorKind
-import com.plasurf.adminapi.shared.web.RequestIdFilter
+import com.plasurf.adminapi.shared.web.withRequestLog
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
@@ -76,12 +76,15 @@ class ApiErrorHandler(
         return writer.write(exchange, error.status, error.code, error.message, extraHeaders = headers)
     }
 
-    /** 요청 ID와 예외만 남긴다. 요청 본문과 헤더는 남기지 않는다 (REVIEW.md R-08). */
+    /**
+     * 요청 ID(로그 필드)와 예외만 남긴다. 요청 본문과 헤더는 남기지 않는다 (REVIEW.md R-08).
+     * 여기는 컨트롤러의 코루틴 밖이라 요청의 로그 값을 직접 붙인다.
+     */
     private fun logServerError(
         exchange: ServerWebExchange,
         ex: Throwable,
     ) {
-        log.error("요청 {} 처리 중 서버 오류", exchange.getAttribute<String>(RequestIdFilter.REQUEST_ID_ATTRIBUTE), ex)
+        exchange.withRequestLog { log.error("요청 처리 중 서버 오류", ex) }
     }
 
     private companion object {

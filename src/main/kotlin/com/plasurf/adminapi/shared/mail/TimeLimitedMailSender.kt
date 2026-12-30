@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import java.time.Duration
 import kotlin.time.toKotlinDuration
 
@@ -50,7 +51,13 @@ class TimeLimitedMailSender(
                 return MailDeliveryStatus.FAILED
             }
         val outcome = CompletableDeferred<MailDeliveryStatus>()
-        val sender = Thread.ofVirtual().name("mail-send").start { outcome.completeWith(runCatching { transport.send(message) }) }
+        // 새 스레드는 로그 값(요청 ID)을 물려받지 않아 옮겨 준다.
+        val logFields = MDC.getCopyOfContextMap()
+        val sender =
+            Thread.ofVirtual().name("mail-send").start {
+                logFields?.let(MDC::setContextMap)
+                outcome.completeWith(runCatching { transport.send(message) })
+            }
         return try {
             withTimeoutOrNull(timeout.toKotlinDuration()) { outcome.await() }
                 ?: MailDeliveryStatus.UNKNOWN.also {

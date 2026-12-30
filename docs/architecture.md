@@ -78,7 +78,8 @@ flowchart LR
 | `error` | `DomainException`, `ErrorKind`, `FieldError`, `ValidationFailedException`(`VALIDATION_FAILED`) | `web/`: `ApiErrorHandler`, `ErrorResponseWriter`, `CommonError`, `ErrorResponse`·`FieldErrorView`, 보안 401·403 응답 |
 | `input` | `InputNormalization`, `canonicalUuidOf`(표준형 UUID) | `web/`: `RequestBodyErrors`(요청 본문의 형식 오류와 값 오류 모음) |
 | `persistence` | `TransactionPort` | `exposed/`: `ExposedTransactionAdapter`, `CodePointOrder`(코드 포인트 순 정렬 식). `micrometer/`: `MeasuredConnectionFactory`(연결을 얻기까지 걸린 시간과 시간 초과 횟수) |
-| `web` | 없음 | 모듈 전체: `RequestIdFilter`, `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
+| `log` | `RequestLogFields`(로그에 붙이는 값의 이름) | `logback/`: `CloudLoggingFormatter`(Cloud Logging이 읽는 한 줄 JSON) |
+| `web` | 없음 | 모듈 전체: `RequestIdFilter`, `RequestLogContext`(요청 ID와 추적 ID를 코루틴의 로그에 붙임), `OriginVerificationFilter`, `ApiPaths`, `PRIVATE_NO_STORE`(응답 `Cache-Control`) |
 | `time` | `Clock.nowInMicros`(DB 정밀도의 현재 시각), `Instant.toUtcOffset`(`timestamptz`에 쓸 값) | 없음 |
 | `token` | `RandomToken`(형식·해시. 세션 토큰도 쓴다), `OneTimeToken`, `IssuedOneTimeToken` | 없음 |
 | `mail` | `SendMailPort`, `MailMessage`, `MailDeliveryStatus`, `MailTransport`, `TimeLimitedMailSender`(발송 대기 제한), `MailMetricsPort`. 메일 없이 접수로 답하는 발송기는 운영 코드에 두지 않는다 | `smtp/`: `SmtpMailTransport`(로컬), `resend/`: `ResendMailTransport`(운영). 둘 다 접수·실패·미확인을 판정한다. 어느 발송기를 쓸지는 `config/MailConfig`. `micrometer/`: `MailMetricsAdapter`(메일 지표) |
@@ -88,7 +89,7 @@ flowchart LR
 | `page` | `PageLimit`, `PageSlice`, `TimeIdPosition`, `TimeKindIdPosition`(종류가 다른 대상을 모은 목록), `CursorKey`(정렬 위치 ↔ 커서 `k`)와 `TimeIdCursorKey`·`TimeKindIdCursorKey`, `CursorScope`, `InvalidCursorException` | `web/`: `CursorCodec`(커서 봉투 만들기·읽기, 모든 목록이 하나를 쓴다), `PageResponse` |
 | `auth` (소유: auth) | `AuthenticatedAdmin`, `AdminRole`, `AdminPermission`(권한 검사) | 없음 |
 
-- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail, Micrometer)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`, `micrometer`, `metrics/google`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
+- 프레임워크(Spring, Exposed, Jackson, R2DBC, Reactor, Jakarta Mail, Micrometer, Logback)는 기술 이름 패키지 가운데 `web`, `exposed`, `smtp`, `resend`, `iam`, `metadata`, `micrometer`, `logback`, `metrics/google`에서만 쓴다. `gcs`는 JDK만 쓴다. 새 기술을 들이면 기술 이름 패키지를 만들고 `ArchitectureTest`의 `SHARED_TECH_PACKAGES`에, 프레임워크도 쓰면 `SHARED_FRAMEWORK_PACKAGES`에 더한다.
 - 업무 도메인의 `domain`·`application`은 기술 이름 패키지를 쓰지 않는다.
 - `...Port`는 업무 도메인 서비스가 바깥에 닿으려고 의존하는 인터페이스이고 순수 부분에 둔다. `...Adapter`는 그 포트를 구현하고 기술 이름 패키지에 둔다. 업무 도메인의 포트·어댑터와 같은 뜻이다. 포트와 무관한 프레임워크 코드(`ApiErrorHandler`, `RequestIdFilter`)는 역할 이름만 쓴다.
 - `shared`는 업무 도메인에 의존하지 않고, 모듈끼리 순환하지 않는다(`error/web` → `web`은 허용).
@@ -127,12 +128,12 @@ flowchart LR
 | `moderation/` 증빙 사진 열람 | `GetEvidencePhotoUrlUseCase`(`ModerationQueryService`). 증빙 조회와 같은 조건으로 증빙을 읽고, 그 증빙에 없는 사진은 `404`다. `SignEvidencePhotoUrlPort`가 2분짜리 서명 URL을 발급하고 컨트롤러가 `302`로 보낸다. 구현은 `CloudStorageEvidencePhotoUrlAdapter`이고 저장된 객체 버전만 열리게 서명한다. 증빙 전용 서비스 계정으로 IAM `signBlob`을 호출해 서명하며(최대 5초), 서명 계정이 없으면 사진 열람만 실패한다(`config/EvidenceStorageConfig`) |
 | `config/LoginThrottleConfig.kt` | 로그인 실패 제한 수치·동시 로그인 수(`plasurf.login-throttle.*`)와 HMAC 키로 빈을 만든다 |
 | `config/JacksonConfig.kt` | 문자열 필드에 JSON 숫자·불리언이 오면 자동 변환하지 않고 `400 VALIDATION_FAILED`로 거절 |
-| `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣음 |
+| `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣고, 추적 ID와 함께 이 요청의 로그에 붙인다 |
 | `shared/persistence/TransactionPort.kt`, `shared/persistence/exposed/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
 | `shared/input/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
 | `shared/error/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
 | `shared/error/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
-| `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`) 설정 |
+| `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`), 로그 형식 설정 |
 
 만료된 `login_throttles` 행을 지우는 정리 작업이 아직 없어, 실패 누적 SQL이 만료된 행을 정리된 것과 같게 다룬다.
 
