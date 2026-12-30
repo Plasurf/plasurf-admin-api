@@ -2,8 +2,10 @@ package com.plasurf.adminapi.shared.mail.smtp
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
 import com.plasurf.adminapi.shared.mail.smtp.FakeSmtpServer.Behavior
+import com.plasurf.adminapi.support.RecordingMailMetrics
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -38,7 +40,8 @@ class SmtpMailTransportTest {
     @Autowired
     private lateinit var mailSender: JavaMailSenderImpl
 
-    private val message = MailMessage("user@example.com", "[Plasurf 관리자] 초대", "https://admin.example/invite#token-abc")
+    private val message =
+        MailMessage(MailPurpose.INVITATION, "user@example.com", "[Plasurf 관리자] 초대", "https://admin.example/invite#token-abc")
 
     private fun transport(smtp: JavaMailSenderImpl = mailSender) = SmtpMailTransport(smtp, "no-reply@plasurf.com", Clock.systemUTC())
 
@@ -132,7 +135,7 @@ class SmtpMailTransportTest {
             smtp.port = server.port
             smtp.javaMailProperties = mailSender.javaMailProperties
 
-            val status = runBlocking { TimeLimitedMailSender(transport(smtp), Duration.ofSeconds(2)).send(message) }
+            val status = runBlocking { TimeLimitedMailSender(transport(smtp), Duration.ofSeconds(2), RecordingMailMetrics()).send(message) }
 
             assertThat(status).isEqualTo(MailDeliveryStatus.ACCEPTED)
         }
@@ -166,7 +169,9 @@ class SmtpMailTransportTest {
                 .getLogger("org.eclipse.probe")
                 .finest("probe-line")
 
-            transport().send(MailMessage("secret-address@example.com", "제목", "https://admin.example/invite#secret-token"))
+            transport().send(
+                MailMessage(MailPurpose.INVITATION, "secret-address@example.com", "제목", "https://admin.example/invite#secret-token"),
+            )
         } finally {
             logging.setLogLevel("org.eclipse", null)
         }
@@ -181,7 +186,7 @@ class SmtpMailTransportTest {
 
     /** 발송 대기 제한(10초)보다 SMTP 읽기 제한(0.5초)을 짧게 둬 발송기의 판정을 본다. */
     private fun deliver(smtp: JavaMailSenderImpl) =
-        runBlocking { TimeLimitedMailSender(transport(smtp), Duration.ofSeconds(10)).send(message) }
+        runBlocking { TimeLimitedMailSender(transport(smtp), Duration.ofSeconds(10), RecordingMailMetrics()).send(message) }
 
     private fun smtpTo(port: Int) =
         JavaMailSenderImpl().apply {

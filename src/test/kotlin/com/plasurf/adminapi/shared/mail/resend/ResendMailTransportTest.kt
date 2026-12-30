@@ -2,11 +2,14 @@ package com.plasurf.adminapi.shared.mail.resend
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
+import com.plasurf.adminapi.support.RecordingMailMetrics
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -33,6 +36,7 @@ class ResendMailTransportTest {
     private val loopback = InetAddress.getLoopbackAddress()
     private val requests = CopyOnWriteArrayList<Received>()
     private val release = CountDownLatch(1)
+    private val metrics = RecordingMailMetrics()
     private var answer: (HttpExchange) -> Unit = { it.reply(200, """{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}""") }
     private val server =
         HttpServer.create(InetSocketAddress(loopback, 0), 0).apply {
@@ -49,7 +53,7 @@ class ResendMailTransportTest {
             start()
         }
 
-    private val message = MailMessage("user@example.com", "초대", "본문 $LINK", "<a href=\"$LINK\">열기</a>")
+    private val message = MailMessage(MailPurpose.INVITATION, "user@example.com", "초대", "본문 $LINK", "<a href=\"$LINK\">열기</a>")
 
     @AfterEach
     fun stop() {
@@ -114,6 +118,54 @@ class ResendMailTransportTest {
         }
     }
 
+    // plasurf-docs infrastructure/operations.md "앱에서 보내는 지표"의 Resend 오류 코드 표
+    @Test
+    @DisplayName("429의 오류 코드가 한도 초과면 종류별로 한 번 세고, 다른 코드·읽지 못한 본문·429가 아닌 응답은 세지 않는다")
+    fun countsProviderLimits() {
+        val ignored = listOf("""{"name":"some_error"}""", """{"name":1}""", """["rate_limit_exceeded"]""", "not json", "")
+        ignored.forEach { body ->
+            answer = { it.reply(429, body) }
+            assertThat(transport().send(message)).`as`(body).isEqualTo(MailDeliveryStatus.FAILED)
+        }
+        answer = { it.reply(403, """{"name":"daily_quota_exceeded"}""") }
+        transport().send(message)
+
+        mapOf("rate_limit_exceeded" to "REQUEST_RATE", "daily_quota_exceeded" to "DAILY_QUOTA", "monthly_quota_exceeded" to "MONTHLY_QUOTA")
+            .forEach { (code, limit) ->
+                metrics.counted.clear()
+                answer = { it.reply(429, """{"statusCode":429,"name":"$code","message":"거절"}""") }
+
+                assertThat(transport().send(message)).`as`(code).isEqualTo(MailDeliveryStatus.FAILED)
+                await().atMost(Duration.ofSeconds(10)).untilAsserted {
+                    assertThat(metrics.counted).containsExactly("providerLimit INVITATION $limit")
+                }
+            }
+    }
+
+    // 판정은 본문을 기다리지 않는다. 멈춘 본문을 끊지 않으면 연결과 스레드가 쌓인다.
+    @Test
+    @DisplayName("429의 본문이 멈추면 읽기를 끊어 연결을 닫고 한도 초과로 세지 않는다")
+    fun stalledLimitBodyIsCutOff() {
+        ServerSocket(0, 1, loopback).use { socket ->
+            val clientClosed = CountDownLatch(1)
+            thread(isDaemon = true) {
+                socket.accept().use {
+                    it.getInputStream().read(ByteArray(64 * 1024))
+                    it.getOutputStream().write(
+                        "HTTP/1.1 429 X\r\nContent-Length: 100\r\n\r\n{\"name\":\"rate_limit_exceeded\"".toByteArray(),
+                    )
+                    it.getOutputStream().flush()
+                    runCatching { it.getInputStream().readAllBytes() }
+                    clientClosed.countDown()
+                }
+            }
+
+            assertThat(transport(socket.localPort).send(message)).isEqualTo(MailDeliveryStatus.FAILED)
+            assertThat(clientClosed.await(10, TimeUnit.SECONDS)).isTrue()
+            assertThat(metrics.counted).isEmpty()
+        }
+    }
+
     @Test
     @DisplayName("성공 응답이어도 이메일 id를 읽지 못하면 접수 미확인이다")
     fun successWithoutIdIsUnknown() {
@@ -171,7 +223,7 @@ class ResendMailTransportTest {
                     clientClosed.countDown()
                 }
             }
-            val sender = TimeLimitedMailSender(transport(socket.localPort), Duration.ofMillis(500))
+            val sender = TimeLimitedMailSender(transport(socket.localPort), Duration.ofMillis(500), metrics)
 
             val (status, took) = measureTimedValue { runBlocking { sender.send(message) } }
 
@@ -221,10 +273,12 @@ class ResendMailTransportTest {
     @Test
     @DisplayName("로그에는 상태 코드만 남기고, 받는 주소·링크·키·오류 응답의 내용은 남기지 않는다")
     fun logsNoPersonalData(output: CapturedOutput) {
-        answer = { it.reply(403, """{"name":"validation_error","message":"only to ${message.to}"}""") }
-        transport().send(message)
+        listOf(403, 429).forEach { code ->
+            answer = { it.reply(code, """{"name":"validation_error","message":"only to ${message.to}"}""") }
+            transport().send(message)
+        }
 
-        assertThat(output.all).contains("status=FAILED, http=403")
+        assertThat(output.all).contains("status=FAILED, http=403", "status=FAILED, http=429")
         assertThat(output.all).doesNotContain(message.to, LINK, API_KEY, "validation_error", "only to")
     }
 
@@ -235,6 +289,7 @@ class ResendMailTransportTest {
         API_KEY,
         "no-reply@plasurf.com",
         timeout,
+        metrics,
         URI.create("http://${loopback.hostAddress}:$port/emails"),
     )
 

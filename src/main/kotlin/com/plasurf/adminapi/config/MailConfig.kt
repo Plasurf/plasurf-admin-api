@@ -1,10 +1,13 @@
 package com.plasurf.adminapi.config
 
+import com.plasurf.adminapi.shared.mail.MailMetricsPort
 import com.plasurf.adminapi.shared.mail.MailTransport
 import com.plasurf.adminapi.shared.mail.SendMailPort
 import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
+import com.plasurf.adminapi.shared.mail.micrometer.MailMetricsAdapter
 import com.plasurf.adminapi.shared.mail.resend.ResendMailTransport
 import com.plasurf.adminapi.shared.mail.smtp.SmtpMailTransport
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -24,16 +27,20 @@ import java.time.Duration
 @Configuration(proxyBeanMethods = false)
 class MailConfig {
     @Bean
+    fun mailMetricsPort(registry: MeterRegistry): MailMetricsPort = MailMetricsAdapter(registry)
+
+    @Bean
     fun sendMailPort(
         @Value("\${plasurf.mail.sender:}") sender: String,
         // 근거: plasurf-docs design/authentication.md "초대 메일 접수 확인"
         @Value("\${plasurf.mail.send-timeout:5s}") timeout: Duration,
         transports: ObjectProvider<MailTransport>,
+        metrics: MailMetricsPort,
     ): SendMailPort {
         // 값을 잘못 적으면 발송기가 없는 채로 조용히 늘 실패한다. 시작할 때 막는다.
         require(sender in SENDERS) { "plasurf.mail.sender는 비우거나 ${SENDERS - ""} 중 하나여야 한다: '$sender'" }
         require(!timeout.isNegative && !timeout.isZero) { "plasurf.mail.send-timeout은 0보다 커야 한다" }
-        return TimeLimitedMailSender(transports.ifAvailable, timeout)
+        return TimeLimitedMailSender(transports.ifAvailable, timeout, metrics)
     }
 
     @Bean
@@ -54,12 +61,13 @@ class MailConfig {
         @Value("\${plasurf.mail.resend.api-key:}") apiKey: String,
         @Value("\${plasurf.mail.from}") from: String,
         @Value("\${plasurf.mail.send-timeout:5s}") timeout: Duration,
+        metrics: MailMetricsPort,
     ): MailTransport {
         // 줄바꿈이 섞인 키처럼 헤더에 넣을 수 없는 값은 보낼 때마다 실패한다. 시작할 때 막고, 메시지에 값을 넣지 않는다.
         require(API_KEY.matches(apiKey)) {
             "plasurf.mail.sender=resend이면 공백이나 줄바꿈이 없는 API 키(ADMIN_RESEND_API_KEY)가 필요하다"
         }
-        return ResendMailTransport(apiKey, from, timeout)
+        return ResendMailTransport(apiKey, from, timeout, metrics)
     }
 
     private companion object {

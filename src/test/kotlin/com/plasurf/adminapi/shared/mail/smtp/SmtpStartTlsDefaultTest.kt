@@ -2,7 +2,9 @@ package com.plasurf.adminapi.shared.mail.smtp
 
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
 import com.plasurf.adminapi.shared.mail.MailMessage
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.TimeLimitedMailSender
+import com.plasurf.adminapi.support.RecordingMailMetrics
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -40,8 +42,9 @@ class SmtpStartTlsDefaultTest {
 
         val status =
             runBlocking {
-                TimeLimitedMailSender(SmtpMailTransport(mailSender, "no-reply@plasurf.com", Clock.systemUTC()), Duration.ofSeconds(10))
-                    .send(MailMessage("user@example.com", "제목", "본문"))
+                val transport = SmtpMailTransport(mailSender, "no-reply@plasurf.com", Clock.systemUTC())
+                TimeLimitedMailSender(transport, Duration.ofSeconds(10), RecordingMailMetrics())
+                    .send(MailMessage(MailPurpose.INVITATION, "user@example.com", "제목", "본문"))
             }
 
         assertThat(mailSender.javaMailProperties)

@@ -2,6 +2,7 @@ package com.plasurf.adminapi.auth.adapter.outbound.mail
 
 import com.plasurf.adminapi.auth.application.port.outbound.PasswordResetMailPort
 import com.plasurf.adminapi.shared.mail.MailDeliveryStatus
+import com.plasurf.adminapi.shared.mail.MailPurpose
 import com.plasurf.adminapi.shared.mail.SendMailPort
 import com.plasurf.adminapi.shared.mail.buttonMail
 import org.springframework.beans.factory.annotation.Value
@@ -24,7 +25,7 @@ class PasswordResetMailAdapter(
         token: String,
     ): MailDeliveryStatus {
         val link = "$adminWebOrigin/password-reset/confirm#token=$token"
-        return mail.send(buttonMail(email, SUBJECT, BEFORE_LINK, BUTTON, link, AFTER_LINK, textLink = link))
+        return mail.send(buttonMail(MailPurpose.PASSWORD_RESET, email, SUBJECT, BEFORE_LINK, BUTTON, link, AFTER_LINK, textLink = link))
     }
 
     private companion object {

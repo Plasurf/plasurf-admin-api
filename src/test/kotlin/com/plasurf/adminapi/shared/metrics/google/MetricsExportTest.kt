@@ -112,8 +112,16 @@ class MetricsExportTest {
 
     private companion object {
         val ENABLED = arrayOf("ADMIN_METRICS_ENABLED=true", "ADMIN_METRICS_PROJECT_ID=test-project", "ADMIN_METRICS_LOCATION=test-region")
-        val POINTS =
+        val POOL =
             listOf("r2dbc.pool.acquired", "r2dbc.pool.pending", "r2dbc.pool.acquire", "r2dbc.pool.acquire.max", "r2dbc.pool.timeout")
                 .map { "$it{name=connectionFactory}" }
+        val MAIL =
+            listOf("INVITATION", "PASSWORD_RESET").flatMap { purpose ->
+                listOf("ACCEPTED", "FAILED", "UNCONFIRMED").map { "plasurf.mail.sends{purpose=$purpose, realm=ADMIN, result=$it}" } +
+                    "plasurf.mail.rate_limited{purpose=$purpose, realm=ADMIN}" +
+                    listOf("REQUEST_RATE", "DAILY_QUOTA", "MONTHLY_QUOTA")
+                        .map { "plasurf.mail.provider_limit_exceeded{limit_type=$it, purpose=$purpose, realm=ADMIN}" }
+            }
+        val POINTS = POOL + MAIL
     }
 }

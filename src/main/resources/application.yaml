@@ -53,6 +53,9 @@ management:
       "[r2dbc.pool.pending]": true
       "[r2dbc.pool.acquire]": true
       "[r2dbc.pool.timeout]": true
+      "[plasurf.mail.sends]": true
+      "[plasurf.mail.rate_limited]": true
+      "[plasurf.mail.provider_limit_exceeded]": true
   otlp:
     metrics:
       export:

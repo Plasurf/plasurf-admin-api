@@ -9,6 +9,7 @@ package com.plasurf.adminapi.shared.mail
  * @param textLink 글 본문에서 링크 자리에 넣을 줄
  */
 fun buttonMail(
+    purpose: MailPurpose,
     to: String,
     subject: String,
     before: List<String>,
@@ -17,6 +18,7 @@ fun buttonMail(
     after: List<String> = emptyList(),
     textLink: String = "$button: $link",
 ) = MailMessage(
+    purpose = purpose,
     to = to,
     subject = subject,
     text = (before + textLink + after).joinToString("\n\n"),

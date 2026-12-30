@@ -23,12 +23,27 @@ import kotlin.time.toKotlinDuration
  *   가상 스레드라 버린 발송이 쌓여도 공용 스레드 풀을 차지하지 않는다.
  *
  * @param transport 고른 발송기. `null`이면 `plasurf.mail.sender`를 정하지 않은 설정이라 늘 실패로 답한다(메일 없이 성공하지 않게).
+ * @param metrics 발송마다 결과를 한 번 센다
  */
 class TimeLimitedMailSender(
     private val transport: MailTransport?,
     private val timeout: Duration,
+    private val metrics: MailMetricsPort,
 ) : SendMailPort {
     override suspend fun send(message: MailMessage): MailDeliveryStatus {
+        val status =
+            try {
+                deliver(message)
+            } catch (e: CancellationException) {
+                // 부르는 쪽이 먼저 그만 기다린 경우다(초대 메일의 접수 시한). 받았는지 모르므로 접수 미확인으로 센다.
+                metrics.sent(message.purpose, MailDeliveryStatus.UNKNOWN)
+                throw e
+            }
+        metrics.sent(message.purpose, status)
+        return status
+    }
+
+    private suspend fun deliver(message: MailMessage): MailDeliveryStatus {
         val transport =
             transport ?: run {
                 log.error("메일 발송기가 없어 보내지 못했다. plasurf.mail.sender를 확인한다.")
