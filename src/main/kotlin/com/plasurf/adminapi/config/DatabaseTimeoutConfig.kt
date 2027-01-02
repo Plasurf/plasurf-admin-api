@@ -29,6 +29,7 @@ class DatabaseTimeoutConfig {
 
 /**
  * `plasurf.database.*`. PostgreSQL은 0을 제한 없음으로 읽고, 단위를 빠뜨린 `3`은 3밀리초가 된다. 둘 다 시작할 때 막는다.
+ * 상한을 넘는 값은 DB가 연결을 거절해 모든 요청이 실패하므로 함께 막는다.
  *
  * @property lockTimeout 잠금 하나를 기다리는 시간. 행 잠금과 advisory lock에 모두 걸린다
  * @property statementTimeout 문장 하나를 실행하는 시간. 잠금을 기다린 시간도 들어간다. Exposed가 초 단위로만 받아 1초 단위로 정한다
@@ -47,6 +48,7 @@ data class DatabaseTimeoutProperties(
             "idle-in-transaction-timeout" to idleInTransactionTimeout,
         ).forEach { (name, value) ->
             require(value >= MIN) { "plasurf.database.$name 은 ${MIN.toMillis()}ms 이상이어야 한다(예: 3s)" }
+            require(value <= MAX) { "plasurf.database.$name 은 PostgreSQL의 상한(${MAX.toMillis()}ms, 약 24일)을 넘을 수 없다" }
         }
         require(statementTimeout == Duration.ofSeconds(statementTimeout.toSeconds())) {
             "plasurf.database.statement-timeout 은 1초 단위여야 한다(예: 10s)"
@@ -63,5 +65,8 @@ data class DatabaseTimeoutProperties(
 
     private companion object {
         val MIN: Duration = Duration.ofMillis(100)
+
+        /** 세 설정의 `pg_settings.max_val`. */
+        val MAX: Duration = Duration.ofMillis(Int.MAX_VALUE.toLong())
     }
 }

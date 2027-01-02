@@ -8,6 +8,7 @@ import com.plasurf.adminapi.support.PostgresTestDatabase
 import com.plasurf.adminapi.support.TaxonomyFixtures
 import com.plasurf.adminapi.support.TaxonomyFixtures.Companion.uniqueCode
 import com.plasurf.adminapi.taxonomy.adapter.inbound.web.TaxonomyApiClient
+import io.r2dbc.spi.R2dbcException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -26,6 +27,8 @@ import org.springframework.http.HttpMethod
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.json.JsonMapper
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 // 실제 PostgreSQL에서 시간 제한이 걸리는지 확인한다. 연결이 하나뿐이라, 제한에 걸린 연결이 돌아오지 않으면 다음 조회가 실패한다.
 // plasurf-docs design/api/README.md "오류와 재시도"
@@ -64,15 +67,32 @@ class DatabaseTimeoutTest {
         runBlocking {
             taxonomy.createCategory(code, name = "옛 이름")
             suspendTransaction(db = PostgresTestDatabase.owner) {
-                exec("SELECT 1 FROM place_categories WHERE code = '$code' FOR UPDATE", explicitStatementType = StatementType.SELECT) {
-                    it.get(0)
-                }!!.single()
+                lockCategory(code)
                 api.error(503, "SERVICE_UNAVAILABLE", HttpMethod.PATCH, path, token, rename)
             }
             assertThat(taxonomy.storedCategory(code)!!.name).isEqualTo("옛 이름")
         }
 
         api.success(200, HttpMethod.PATCH, path, token, rename)
+    }
+
+    // 문장 시한도 같은 503이 되므로, 잠금 시한이 먼저 끊었는지는 SQLSTATE로 가린다.
+    @Test
+    @DisplayName("잠금을 기다리는 문장은 문장 시한이 아니라 잠금 시한이 끊는다")
+    fun lockTimeoutFiresFirst() {
+        val code = uniqueCode()
+
+        val failure =
+            runBlocking {
+                taxonomy.createCategory(code)
+                suspendTransaction(db = PostgresTestDatabase.owner) {
+                    lockCategory(code)
+                    runCatching { renameCategory(code) }.exceptionOrNull()
+                }
+            }
+
+        assertThat(failure).isInstanceOf(ServiceUnavailableException::class.java)
+        assertThat(sqlStatesOf(failure)).contains("55P03").doesNotContain("57014")
     }
 
     @Test
@@ -92,6 +112,7 @@ class DatabaseTimeoutTest {
             }
 
         assertThat(failure).isInstanceOf(ServiceUnavailableException::class.java)
+        assertThat(sqlStatesOf(failure)).contains("57014")
         assertThat(runBlocking { taxonomy.storedCategory(code) }!!.name).isEqualTo("옛 이름")
         assertUsable()
     }
@@ -106,21 +127,24 @@ class DatabaseTimeoutTest {
                 val holder =
                     async {
                         transactions.inTransaction {
+                            // 연결은 첫 문장에서 얻는다. 멈춘 트랜잭션으로 끊기지 않게 문장을 계속 보낸다.
+                            ask("SELECT 'busy'")
                             held.complete(Unit)
-                            // 멈춘 트랜잭션으로 끊기지 않게 문장을 계속 보낸다.
-                            while (!waited.isCompleted) {
+                            // 연결 대기 시한이 없어도 테스트가 멈추지 않고 실패하게, 5초가 지나면 연결을 놓는다.
+                            val started = TimeSource.Monotonic.markNow()
+                            while (!waited.isCompleted && started.elapsedNow() < 5.seconds) {
                                 ask("SELECT 'busy'")
                                 delay(50)
                             }
                         }
                     }
                 held.await()
-                runCatching { transactions.inTransaction { ask("SELECT 'next'") } }
-                    .exceptionOrNull()
-                    .also {
-                        waited.complete(Unit)
-                        holder.await()
-                    }
+                try {
+                    runCatching { transactions.inTransaction { ask("SELECT 'next'") } }.exceptionOrNull()
+                } finally {
+                    waited.complete(Unit)
+                    holder.await()
+                }
             }
 
         assertThat(failure).isInstanceOf(ServiceUnavailableException::class.java)
@@ -148,6 +172,16 @@ class DatabaseTimeoutTest {
     private fun assertUsable() {
         assertThat(runBlocking { transactions.inTransaction { ask("SELECT 'ok'") } }).isEqualTo("ok")
     }
+
+    private suspend fun lockCategory(code: String) = ask("SELECT code FROM place_categories WHERE code = '$code' FOR UPDATE")
+
+    private suspend fun renameCategory(code: String) =
+        transactions.inTransaction {
+            TransactionManager.current().exec("UPDATE place_categories SET name = '새 이름' WHERE code = '$code'")
+        }
+
+    private fun sqlStatesOf(failure: Throwable?): List<String> =
+        generateSequence(failure) { it.cause }.filterIsInstance<R2dbcException>().mapNotNull { it.sqlState }.toList()
 
     private suspend fun ask(sql: String): String? =
         TransactionManager.current().exec(sql, explicitStatementType = StatementType.SELECT) { it.get(0, String::class.java) }!!.single()

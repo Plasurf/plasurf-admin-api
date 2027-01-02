@@ -48,6 +48,18 @@ class DatabaseTimeoutConfigTest {
         assertThat(properties(lock = Duration.ofMillis(100)).lockTimeout).isEqualTo(Duration.ofMillis(100))
     }
 
+    @Test
+    @DisplayName("PostgreSQL의 상한까지 받고, 넘는 값은 어느 설정인지 알리며 거절한다")
+    fun rejectsTooLong() {
+        val max = Duration.ofMillis(Int.MAX_VALUE.toLong())
+        val long = Duration.ofDays(30)
+
+        assertThat(properties(lock = max, idle = max).toSessionOptions()).containsEntry("lock_timeout", "2147483647")
+        assertThatThrownBy { properties(lock = max.plusMillis(1)) }.hasMessageContaining("plasurf.database.lock-timeout")
+        assertThatThrownBy { properties(statement = long) }.hasMessageContaining("plasurf.database.statement-timeout")
+        assertThatThrownBy { properties(idle = long) }.hasMessageContaining("plasurf.database.idle-in-transaction-timeout")
+    }
+
     private fun properties(
         lock: Duration = Duration.ofSeconds(3),
         statement: Duration = Duration.ofSeconds(10),
