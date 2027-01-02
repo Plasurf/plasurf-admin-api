@@ -89,6 +89,7 @@
 |---|---|---|
 | 일반 텍스트(필수) | `InputNormalization.text` | 앞뒤 공백(탭·줄바꿈 포함) 제거 → NFC. 내부 공백과 줄바꿈 보존 |
 | 일반 텍스트(선택) | `InputNormalization.optionalText` | `text`와 같고, 결과가 비면 `null`(미입력) |
+| 장소명 비교 | `InputNormalization.withoutSpaces` | 유니코드 `White_Space` 문자를 모두 제거. 비교에만 쓰고 저장하지 않음 |
 | 비밀번호 | `InputNormalization.password` | 앞뒤 공백 보존, NFC만 |
 | 이메일 | `InputNormalization.email` | 앞뒤 공백 제거, `Locale.ROOT` 소문자. NFC 없음 |
 | 길이 | `InputNormalization.codePointLength` | 코드 포인트 수. `String.length`(UTF-16 단위)를 쓰지 않는다 |

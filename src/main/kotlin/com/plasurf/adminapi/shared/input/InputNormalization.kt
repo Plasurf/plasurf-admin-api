@@ -32,6 +32,12 @@ object InputNormalization {
      */
     fun address(raw: String): String = Normalizer.normalize(raw, Normalizer.Form.NFC).replace(WHITE_SPACES, " ").trim(' ')
 
+    /**
+     * 장소명을 비교할 때 쓰는 값. 위치와 관계없이 유니코드 `White_Space` 문자를 모두 지운다
+     * (plasurf-docs design/api/places-and-records.md "장소명 비교"). 저장하거나 응답하는 이름에는 쓰지 않는다.
+     */
+    fun withoutSpaces(text: String): String = text.replace(WHITE_SPACES, "")
+
     /** 비밀번호는 앞뒤 공백을 보존하고 NFC 정규화만 한다 (plasurf-docs policies/product-policy.md "비밀번호와 로그인 실패"). */
     fun password(raw: String): String = Normalizer.normalize(raw, Normalizer.Form.NFC)
 

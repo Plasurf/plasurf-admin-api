@@ -42,7 +42,7 @@ class PlacePersistenceAdapter : LoadPlacesPort {
     ): List<PlaceOverview> {
         val conditions =
             listOfNotNull(
-                filter.text?.let { ContainsText(PlacesTable.name, it) or ContainsText(PlacesTable.roadAddress, it) },
+                filter.text?.let { ContainsPlaceName(PlacesTable.name, it) or ContainsText(PlacesTable.roadAddress, it) },
                 filter.businessStatus?.let { PlacesTable.businessStatus eq it.name },
                 filter.primaryCategoryCode?.let { CategoryRefsTable.code eq it },
                 after?.let(::isAfter),

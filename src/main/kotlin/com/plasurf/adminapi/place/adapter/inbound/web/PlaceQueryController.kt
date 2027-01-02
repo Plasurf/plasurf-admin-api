@@ -25,7 +25,8 @@ import java.util.UUID
  * 관리할 장소 검색과 상세 조회. 근거: plasurf-docs design/api/admin.md "관리할 장소 검색", "관리용 장소 상세 조회",
  * openapi/admin/places.yaml
  *
- * 커서 범위는 경로, 정규화한 `q`·`businessStatus`·`primaryCategoryCode`, 현재 관리자다. 권한 검사는 유스케이스가 한다.
+ * 커서 범위는 경로, 앞뒤 공백을 지우고 NFC로 바꾼 `q`·`businessStatus`·`primaryCategoryCode`, 현재 관리자다. `q`가 있으면 장소명 비교
+ * 규칙의 버전도 넣어, 이전 규칙으로 발급한 커서를 거절한다. 권한 검사는 유스케이스가 한다.
  */
 @RestController
 class PlaceQueryController(
@@ -50,8 +51,12 @@ class PlaceQueryController(
             )
         val pageLimit = PageLimit.parse(limit)
         val conditions =
-            listOf("q" to filter.text, "businessStatus" to businessStatus, "primaryCategoryCode" to filter.primaryCategoryCode)
-                .mapNotNull { (name, value) -> value?.let { name to it } }
+            listOf(
+                "q" to filter.text,
+                "nameRule" to filter.text?.let { NAME_RULE },
+                "businessStatus" to businessStatus,
+                "primaryCategoryCode" to filter.primaryCategoryCode,
+            ).mapNotNull { (name, value) -> value?.let { name to it } }
                 .toMap()
         val scope = CursorScope(PLACES_ROUTE, conditions, admin.adminId.toString())
         val page = searchPlaces.search(SearchPlacesQuery(admin, filter, cursors.decode(cursor, scope, PlaceCursorKey), pageLimit))
@@ -76,5 +81,8 @@ class PlaceQueryController(
 
     private companion object {
         const val PLACES_ROUTE = "places"
+
+        /** 장소명 비교 규칙의 버전. 규칙이 바뀌면 올린다. 2: 공백을 모두 지우고 비교(plasurf-docs #160) */
+        const val NAME_RULE = "2"
     }
 }
