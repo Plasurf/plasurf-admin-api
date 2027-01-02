@@ -97,6 +97,7 @@ Mailpit에 온 초대 메일의 링크로 관리자 웹에서 비밀번호를 �
 
 - `PORT`: 서버 포트. 기본값 `8080`이며 Cloud Run에서 제공하는 값을 사용한다.
 - `DB_POOL_MAX_SIZE`: 인스턴스당 최대 연결 수. 기본값 5는 초기 제안값이며 전체 서비스와 Job의 연결 예산을 확인해 조정한다.
+- `DB_LOCK_TIMEOUT`(기본 `3s`), `DB_STATEMENT_TIMEOUT`(기본 `10s`), `DB_IDLE_IN_TRANSACTION_TIMEOUT`(기본 `30s`): 잠금 대기, 문장 실행, 트랜잭션을 연 채 멈춘 시간의 제한. 앞의 둘을 넘긴 요청은 `503`이 되고, 마지막을 넘기면 DB가 연결을 끊는다. `3s`, `500ms`처럼 단위를 함께 적는다. `DB_STATEMENT_TIMEOUT`은 1초 단위로만 정할 수 있다. 100ms보다 짧거나(`0` 포함) 문장 제한이 1초 단위가 아니면 앱이 시작하지 않는다.
 - `ADMIN_FIRST_OWNER_EMAIL`: 최초 `OWNER`로 승인된 이메일. `issue-first-owner` 명령만 쓰며, 이때는 필수다. 운영은 Secret Manager에서 넣는다. 웹 서버에는 넣지 않는다.
 - `ADMIN_LOGIN_THROTTLE_HMAC_KEY`: **필수.** 로그인 실패 집계(`login_throttles`)에 이메일과 IP 대신 저장하는 HMAC의 키. 다른 용도와 나눈 전용 키로 32바이트 이상이어야 하고, 없거나 짧으면 앱이 시작하지 않는다. 운영은 Secret Manager에서 넣는다. 바꾸면 기존 집계가 이어지지 않는다.
 - `ADMIN_PASSWORD_RESET_HMAC_KEY`: **필수.** 비밀번호 재설정 요청 집계(`password_reset_requests`)에 이메일과 IP 대신 저장하는 HMAC의 키. `ADMIN_LOGIN_THROTTLE_HMAC_KEY`와 다른 값으로 두고, 조건은 같다(32바이트 이상, 없거나 짧으면 시작하지 않음, 운영은 Secret Manager).

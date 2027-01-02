@@ -131,7 +131,7 @@ flowchart LR
 | `shared/web/RequestIdFilter.kt` | 가장 먼저 실행되는 필터. 요청마다 UUID를 발급해 `X-Request-Id` 응답 헤더와 exchange 속성(`plasurf.requestId`)에 넣고, 추적 ID와 함께 이 요청의 로그에 붙인다 |
 | `shared/persistence/TransactionPort.kt`, `shared/persistence/exposed/ExposedTransactionAdapter.kt` | 유스케이스의 트랜잭션 경계(포트)와 Exposed `suspendTransaction` 구현 |
 | `shared/input/InputNormalization.kt` | 공통 입력 기준(앞뒤 공백 제거, NFC, 코드 포인트 길이, 이메일 정규화) |
-| `shared/error/DomainException.kt` | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다 |
+| `shared/error/DomainException.kt` 외 | 업무 오류 예외와 `ErrorKind`, `FieldError`. HTTP를 모른다. 공통 오류는 `ValidationFailedException`, `ServiceUnavailableException` |
 | `shared/error/web/ApiErrorHandler.kt` 외 | 공통 오류 처리. `ApiErrorHandler`(예외 → 오류 본문), `SessionUnavailableEntryPoint`·`ForbiddenAccessDeniedHandler`(보안 필터 401·403), `ErrorResponseWriter`(본문·헤더 작성), `CommonError`(공통 코드), `ErrorResponse`·`FieldErrorView`(본문) |
 | `resources/application.yaml` | DB 연결·풀, 포트, 상태 확인, 허용 출처(`plasurf.security.allowed-origin`), 로그 형식 설정 |
 
@@ -161,6 +161,11 @@ flowchart LR
 - 스키마는 `plasurf-infra` 저장소의 Flyway 마이그레이션이 관리한다. 이 저장소는 서브모듈 `plasurf-infra/migrations/sql`을 읽어 테이블 정의와 DB 테스트의 기준으로 삼고, 테이블을 만들거나 바꾸지 않는다. [ADR 0006](decisions/0006-infra-submodule.md)
 - Exposed 테이블 정의는 각 도메인의 `adapter/outbound/persistence`에 두고 마이그레이션 결과와 일치시킨다. 테이블을 쓰는 어댑터 테스트가 `PostgresTestDatabase`(마이그레이션을 적용한 실제 DB)로 돌기 때문에 정의가 어긋나면 그 테스트가 실패한다.
 - 트랜잭션은 `TransactionPort`(포트)와 `ExposedTransactionAdapter`(구현)로 관리한다. Spring 트랜잭션은 쓰지 않는다.
+- 모든 연결에 시간 제한을 건다(`config/DatabaseTimeoutConfig.kt`). 운영의 연결은 인스턴스당 4개라, 제한이 없으면 풀리지 않는 잠금 하나가 관계없는 요청까지 막는다.
+  - 잠금 대기 3초: 연결을 얻는 시한(5초)보다 짧게 두어, 연결을 기다리던 요청이 실패하기 전에 연결이 풀릴 수 있게 한다.
+  - 문장 실행 10초: 관리자 요청에는 넉넉하고, `plasurf-infra` worker의 30초보다 짧다. Exposed가 문장마다 이 제한을 다시 정하므로 `config/DatabaseConfig.kt`에도 같은 값을 넣는다.
+  - 트랜잭션을 연 채 멈춤 30초: 앱이 멈춰 잠금을 쥐고 있으면 DB가 연결을 끊는다.
+  - 연결, 잠금, 문장의 시한을 넘기면 `ExposedTransactionAdapter`가 `ServiceUnavailableException`으로 바꿔 `503 SERVICE_UNAVAILABLE`로 답한다.
 - admin-api 전용 DB 계정의 쓰기 범위는 [PostgreSQL 접근과 권한](../plasurf-docs/infrastructure/postgresql.md#접근과-권한)을 따른다.
 
 ## 외부 연동
