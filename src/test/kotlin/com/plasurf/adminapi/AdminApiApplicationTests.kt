@@ -5,12 +5,14 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.ApplicationContext
 import org.springframework.http.HttpHeaders
 import org.springframework.mail.javamail.JavaMailSenderImpl
+import org.springframework.security.core.userdetails.ReactiveUserDetailsService
 import org.springframework.test.web.reactive.server.WebTestClient
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -22,6 +24,15 @@ class AdminApiApplicationTests {
     private lateinit var context: ApplicationContext
 
     private fun client() = WebTestClient.bindToServer().baseUrl("http://localhost:$port").build()
+
+    // Spring Boot는 기본 사용자를 만들 때 비밀번호를 생성해 시작 로그에 남긴다. 이 앱은 세션 쿠키로만 인증하므로 만들지 않는다.
+    @Test
+    @DisplayName("Spring의 기본 사용자를 만들지 않아, 자동 생성한 비밀번호가 로그에 남지 않는다")
+    fun hasNoDefaultUser(
+        @Autowired users: ObjectProvider<ReactiveUserDetailsService>,
+    ) {
+        assertThat(users.toList()).isEmpty()
+    }
 
     @Test
     @DisplayName("liveness 상태 확인은 인증 없이 열리고, 클라이언트 값 대신 서버가 발급한 X-Request-Id를 반환한다")
