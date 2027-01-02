@@ -1,7 +1,9 @@
 package com.plasurf.adminapi.shared.persistence.micrometer
 
+import com.plasurf.adminapi.shared.metrics.google.OtlpMessage
 import com.plasurf.adminapi.support.PostgresTestDatabase
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.micrometer.registry.otlp.OtlpMeterRegistry
 import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.pool.ConnectionPoolConfiguration
 import io.r2dbc.spi.ConnectionFactories
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import reactor.core.publisher.Mono
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 
 // 근거: plasurf-docs infrastructure/operations.md "앱에서 보내는 지표"(DB 연결 풀 사용 수·대기 시간)
 class MeasuredConnectionFactoryTest {
@@ -51,6 +54,29 @@ class MeasuredConnectionFactoryTest {
             Mono.from(held.close()).block()
         } finally {
             pool.dispose()
+        }
+    }
+
+    // 경계가 없는 분포는 Google이 거절한다. https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/TypedValue "Explicit"
+    @Test
+    @DisplayName("걸린 시간은 잰 값이 있든 없든 구간 경계와 함께 보낸다")
+    fun exportsAcquisitionWithBounds() {
+        listOf(0, 1).forEach { acquisitions ->
+            val requests = CopyOnWriteArrayList<ByteArray>()
+            val registry =
+                OtlpMeterRegistry
+                    .builder { key -> if (key == "otlp.step") "1d" else null }
+                    .metricsSender { requests += it.metricsData }
+                    .build()
+            val measured =
+                MeasuredConnectionFactory(ConnectionFactories.get(PostgresTestDatabase.unpooledR2dbcUrl()), "test", registry)
+            repeat(acquisitions) { Mono.from(Mono.from(measured.create()).block()!!.close()).block() }
+            registry.close()
+
+            val histogram = OtlpMessage.parse(requests.single()).histograms.single()
+            assertThat(histogram.bounds).containsExactly(1.0, 5.0, 10.0, 50.0, 100.0, 500.0, 1000.0, 5000.0)
+            assertThat(histogram.counts).hasSize(histogram.bounds.size + 1)
+            assertThat(histogram.counts.sum()).isEqualTo(acquisitions.toLong())
         }
     }
 }
