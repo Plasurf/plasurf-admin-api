@@ -10,6 +10,7 @@ import com.plasurf.adminapi.support.TaxonomyFixtures.Companion.uniqueCode
 import com.plasurf.adminapi.taxonomy.adapter.inbound.web.TaxonomyApiClient
 import io.r2dbc.spi.R2dbcException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.single
@@ -121,34 +122,26 @@ class DatabaseTimeoutTest {
     @DisplayName("연결을 얻지 못하고 시간이 지나도 서비스 이용 불가로 알린다")
     fun acquireTimeoutIsServiceUnavailable() {
         val failure =
-            runBlocking {
-                val held = CompletableDeferred<Unit>()
-                val waited = CompletableDeferred<Unit>()
-                val holder =
-                    async {
-                        transactions.inTransaction {
-                            // 연결은 첫 문장에서 얻는다. 멈춘 트랜잭션으로 끊기지 않게 문장을 계속 보낸다.
-                            ask("SELECT 'busy'")
-                            held.complete(Unit)
-                            // 연결 대기 시한이 없어도 테스트가 멈추지 않고 실패하게, 5초가 지나면 연결을 놓는다.
-                            val started = TimeSource.Monotonic.markNow()
-                            while (!waited.isCompleted && started.elapsedNow() < 5.seconds) {
-                                ask("SELECT 'busy'")
-                                delay(50)
-                            }
-                        }
-                    }
-                held.await()
-                try {
-                    runCatching { transactions.inTransaction { ask("SELECT 'next'") } }.exceptionOrNull()
-                } finally {
-                    waited.complete(Unit)
-                    holder.await()
-                }
+            whileConnectionHeld {
+                runCatching { transactions.inTransaction { ask("SELECT 'next'") } }.exceptionOrNull()
             }
 
         assertThat(failure).isInstanceOf(ServiceUnavailableException::class.java)
         assertUsable()
+    }
+
+    // 세션을 확인하지 못한 것과 세션이 없는 것은 다르다. 401이면 DB가 잠깐 느릴 때 관리자가 로그아웃된 것처럼 보인다.
+    @Test
+    @DisplayName("세션을 확인하다 시한을 넘긴 요청은 401이 아니라 503 SERVICE_UNAVAILABLE이고, 연결이 풀리면 같은 세션으로 성공한다")
+    fun sessionCheckTimeoutIsServiceUnavailable() {
+        val admins = AdminFixtures()
+        val token = admins.sessionOf(runBlocking { admins.createAdmin(activeRoles = setOf(AdminRole.SUPERADMIN)) }.id)
+        val api = TaxonomyApiClient(port, jsonMapper)
+        val path = "/api/v1/place-categories"
+
+        whileConnectionHeld { api.error(503, "SERVICE_UNAVAILABLE", HttpMethod.GET, path, token) }
+
+        api.success(200, HttpMethod.GET, path, token)
     }
 
     @Test
@@ -168,6 +161,35 @@ class DatabaseTimeoutTest {
         assertThat(failure).isNotNull()
         assertUsable()
     }
+
+    /** 하나뿐인 연결을 다른 트랜잭션이 쥔 동안 [block]을 실행한다. */
+    private fun <T> whileConnectionHeld(block: suspend () -> T): T =
+        runBlocking {
+            val held = CompletableDeferred<Unit>()
+            val finished = CompletableDeferred<Unit>()
+            // [block]이 스레드를 막아도 문장을 계속 보내도록 다른 스레드에서 돌린다.
+            val holder =
+                async(Dispatchers.IO) {
+                    transactions.inTransaction {
+                        // 연결은 첫 문장에서 얻는다. 멈춘 트랜잭션으로 끊기지 않게 문장을 계속 보낸다.
+                        ask("SELECT 'busy'")
+                        held.complete(Unit)
+                        // 연결 대기 시한이 없어도 테스트가 멈추지 않고 실패하게, 5초가 지나면 연결을 놓는다.
+                        val started = TimeSource.Monotonic.markNow()
+                        while (!finished.isCompleted && started.elapsedNow() < 5.seconds) {
+                            ask("SELECT 'busy'")
+                            delay(50)
+                        }
+                    }
+                }
+            held.await()
+            try {
+                block()
+            } finally {
+                finished.complete(Unit)
+                holder.await()
+            }
+        }
 
     private fun assertUsable() {
         assertThat(runBlocking { transactions.inTransaction { ask("SELECT 'ok'") } }).isEqualTo("ok")
