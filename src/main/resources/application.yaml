@@ -55,6 +55,8 @@ management:
       "[r2dbc.pool.acquired]": true
       "[r2dbc.pool.pending]": true
       "[r2dbc.pool.acquire]": true
+      # 전송을 끄면 구간마다 따로 만드는 보조 지표다. 보내는 지표에는 구간이 이미 들어 있다.
+      "[r2dbc.pool.acquire.histogram]": false
       "[r2dbc.pool.timeout]": true
       "[plasurf.mail.sends]": true
       "[plasurf.mail.rate_limited]": true
