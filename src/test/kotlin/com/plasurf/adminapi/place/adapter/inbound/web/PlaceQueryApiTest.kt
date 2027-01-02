@@ -186,8 +186,14 @@ class PlaceQueryApiTest {
     @DisplayName("이름은 영문이 아닌 글자의 대소문자도 구분하지 않는다")
     fun ignoresCaseOfEveryLetterInNames() {
         create(NewPlace("$mark CAFÉ Ж"))
+        // 그리스 문자 시그마는 소문자가 둘(σ, 단어 끝의 ς)이라 소문자로 바꾸기만 하면 서로 다르다.
+        create(NewPlace("$mark ΟΔΟΣ"))
+        create(NewPlace("$mark οδος"))
 
         assertThat(names(search("q" to "${mark}café ж"))).containsExactly("$mark CAFÉ Ж")
+        listOf("ΟΔΟΣ", "οδοσ", "οδος").forEach { q ->
+            assertThat(names(search("q" to mark + q))).`as`(q).containsExactly("$mark ΟΔΟΣ", "$mark οδος")
+        }
     }
 
     @Test
