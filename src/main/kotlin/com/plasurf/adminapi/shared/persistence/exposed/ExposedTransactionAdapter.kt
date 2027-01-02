@@ -1,7 +1,10 @@
 package com.plasurf.adminapi.shared.persistence.exposed
 
+import com.plasurf.adminapi.shared.error.ServiceUnavailableException
 import com.plasurf.adminapi.shared.persistence.TransactionPort
 import io.r2dbc.spi.IsolationLevel
+import io.r2dbc.spi.R2dbcException
+import io.r2dbc.spi.R2dbcTimeoutException
 import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 import org.springframework.stereotype.Component
@@ -20,5 +23,20 @@ class ExposedTransactionAdapter(
     private val database: R2dbcDatabase,
 ) : TransactionPort {
     override suspend fun <T> inTransaction(block: suspend () -> T): T =
-        suspendTransaction(db = database, transactionIsolation = IsolationLevel.READ_COMMITTED) { block() }
+        try {
+            suspendTransaction(db = database, transactionIsolation = IsolationLevel.READ_COMMITTED) { block() }
+        } catch (e: R2dbcException) {
+            throw if (e.isTimeout()) ServiceUnavailableException(e) else e
+        }
+
+    /** Exposed가 드라이버의 예외를 감싸므로 원인까지 본다. 연결 풀의 시간 초과에는 SQLSTATE가 없다. */
+    private fun R2dbcException.isTimeout(): Boolean =
+        generateSequence<Throwable>(this) { it.cause }.any {
+            it is R2dbcTimeoutException || (it is R2dbcException && it.sqlState in TIMEOUT_STATES)
+        }
+
+    private companion object {
+        /** `lock_not_available`(잠금 대기 초과), `query_canceled`(문장 실행 초과). */
+        val TIMEOUT_STATES = setOf("55P03", "57014")
+    }
 }

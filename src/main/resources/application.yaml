@@ -136,6 +136,12 @@ plasurf:
     email: ${ADMIN_FIRST_OWNER_EMAIL:}
   security:
     allowed-origin: ${ADMIN_ALLOWED_ORIGIN:https://admin.plasurf.com}
+  # 모든 DB 연결의 시간 제한. 계약에 값이 없어 이 앱이 정한다(docs/architecture.md "데이터베이스"). 단위를 함께 적는다.
+  database:
+    # 연결을 기다리는 시한(spring.r2dbc.pool.max-acquire-time)보다 짧게 둔다.
+    lock-timeout: ${DB_LOCK_TIMEOUT:3s}
+    statement-timeout: ${DB_STATEMENT_TIMEOUT:10s}
+    idle-in-transaction-timeout: ${DB_IDLE_IN_TRANSACTION_TIMEOUT:30s}
   # 관리자 로그인 실패 제한 (plasurf-docs design/authentication.md "로그인 실패 제한").
   # account·source 수치는 계약의 ADMIN 기준이다. 동시 처리 한도(concurrency)는 계약이 수치를 정하지 않아 이 앱이 정한다.
   # 배포 설정에서 바꿀 수 있다(예: PLASURF_LOGINTHROTTLE_ACCOUNT_THRESHOLD).
