@@ -105,7 +105,7 @@ class LoginThrottlePersistenceAdapter(
         /**
          * plasurf-api `LoginThrottleRepository.RECORD_FAILURE`와 같은 규칙이다. 갱신식은 모두 갱신 전 행(t)을 보고,
          * 이번 시도 시각은 `EXCLUDED.last_failed_at`, 그 시각 + 보관 기간은 `EXCLUDED.expires_at`으로 읽는다.
-         * - 만료된 행(`expires_at <= 지금`)은 정리된 것과 같게 보고 처음부터 센다(만료 행 정리 작업이 아직 없다).
+         * - 만료된 행(`expires_at <= 지금`)은 정리된 것과 같게 보고 처음부터 센다(worker가 지우기 전까지 남아 있다).
          * - 구간 `[시작, 시작 + window)`가 지나면 이번 실패로 구간과 횟수를 새로 시작한다.
          * - 차단되면 횟수를 0으로 돌리고 단계를 하나 올린다. 대기는 첫 대기 × 2^단계, 최대 대기까지(지수는 20에서 멈춰 넘침을 막는다).
          * - 차단 시작과 `last_failed_at`, `expires_at`은 뒤로 가지 않는다. 동시 요청이 잡은 시각과 다른 순서로 반영될 수 있어서다.

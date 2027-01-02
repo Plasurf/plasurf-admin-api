@@ -22,7 +22,7 @@ Kotlin, Spring WebFlux, R2DBC, PostgreSQL, Exposed DSL을 사용하는 관리자
 - 장소 사진 업로드 주소 발급과 처리 상태 조회(`POST /place-photo-uploads`, `GET /place-photo-uploads/{uploadId}`). 변환은 회원 API 저장소의 이미지 처리기가 함
 - 카테고리·레이블 관리(`/place-categories`, `/place-labels`), 신고 조회(`/report-targets`, `/reports`, `/moderation-actions`), 신고 증빙 조회(`GET /report-snapshots/{snapshotId}`)와 증빙 사진 열람(`GET /report-snapshots/{snapshotId}/photos/{photoId}`, 2분짜리 서명 URL로 이동), 노출 제한·해제 기록(`POST /moderation-actions`), 홈 운영 요약(`GET /dashboard/summary`)
 
-감사 이벤트 외부 전송은 아직 구현하지 않았다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
+감사 이벤트는 DB에 기록만 하고, 외부 전송은 `plasurf-infra`의 worker(`jobs/worker/audit.py`)가 맡는다. 로컬에서 로그인할 관리자 계정은 [최초 OWNER 발급](#최초-owner-발급)으로 만든다.
 
 ## 로컬 실행
 
