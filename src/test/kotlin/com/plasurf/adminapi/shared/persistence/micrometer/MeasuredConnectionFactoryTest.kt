@@ -57,7 +57,7 @@ class MeasuredConnectionFactoryTest {
         }
     }
 
-    // 경계가 없는 분포는 Google이 거절한다. https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/TypedValue "Explicit"
+    // Cloud Monitoring의 분포에는 구간 경계가 하나 이상 있어야 한다. https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/TypedValue "Explicit"
     @Test
     @DisplayName("걸린 시간은 잰 값이 있든 없든 구간 경계와 함께 보낸다")
     fun exportsAcquisitionWithBounds() {

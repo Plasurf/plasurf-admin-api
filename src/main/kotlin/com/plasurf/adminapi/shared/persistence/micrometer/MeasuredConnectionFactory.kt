@@ -43,7 +43,7 @@ class MeasuredConnectionFactory(
         }
 
     private companion object {
-        // 구간 경계가 없으면 Google이 값을 거절한다(경계가 하나 이상 있어야 한다). 마지막 경계는 연결을 기다리는 시한(max-acquire-time)이다.
+        // Cloud Monitoring의 분포에는 구간 경계가 하나 이상 있어야 한다. 마지막 경계는 연결을 기다리는 시한(max-acquire-time)이다.
         // 근거: https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/TypedValue "Explicit"
         val BOUNDS = longArrayOf(1, 5, 10, 50, 100, 500, 1000, 5000).map(Duration::ofMillis).toTypedArray()
     }
