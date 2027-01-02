@@ -33,9 +33,11 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Base64
 import java.util.UUID
 
 // 장소 검색과 상세를 실제 PostgreSQL(plasurf-infra 마이그레이션 적용)로 확인한다.
@@ -150,6 +152,68 @@ class PlaceQueryApiTest {
         create(NewPlace("$mark 카페 2"))
         val cursor = search("q" to "$mark 카페", "limit" to "1")["nextCursor"].asString()
         assertThat(search("q" to " $mark 카페 ", "limit" to "1", "cursor" to cursor)["items"].size()).isEqualTo(1)
+    }
+
+    @Test
+    @DisplayName("이름은 검색어와 저장된 이름의 공백을 모두 지우고 비교하고, 응답과 정렬에는 저장된 이름을 쓴다")
+    fun ignoresSpacesInNames() {
+        val joined = "${mark}전주식당"
+        val spaced = "$mark 전주 식당"
+        listOf(joined, spaced).forEach { create(NewPlace(it)) }
+
+        listOf(joined, spaced, "$mark\u3000전 주\t식\u00a0당").forEach { q ->
+            assertThat(names(search("q" to q))).`as`(q).containsExactly(spaced, joined)
+        }
+        val first = search("q" to joined, "limit" to "1")
+        assertThat(names(first)).containsExactly(spaced)
+        assertThat(names(search("q" to joined, "limit" to "1", "cursor" to first["nextCursor"].asString()))).containsExactly(joined)
+    }
+
+    @Test
+    @DisplayName("이름에서 지우는 공백은 유니코드 White_Space 전체이고, 공백이 아닌 보이지 않는 문자는 지우지 않는다")
+    fun removesEveryWhiteSpace() {
+        val whiteSpaces = (0..0xFFFF).map { it.toChar() }.filter { Regex("\\p{IsWhite_Space}").matches(it.toString()) }
+        assertThat(whiteSpaces).hasSize(25)
+        val name = "$mark${whiteSpaces.joinToString("가", prefix = "가", postfix = "가")}"
+        create(NewPlace(name))
+        create(NewPlace("${mark}나\u200b나"))
+
+        assertThat(names(search("q" to mark + "가".repeat(26)))).containsExactly(name)
+        assertThat(names(search("q" to "${mark}나나"))).isEmpty()
+    }
+
+    @Test
+    @DisplayName("이름은 영문이 아닌 글자의 대소문자도 구분하지 않는다")
+    fun ignoresCaseOfEveryLetterInNames() {
+        create(NewPlace("$mark CAFÉ Ж"))
+        // 그리스 문자 시그마는 소문자가 둘(σ, 단어 끝의 ς)이라 소문자로 바꾸기만 하면 서로 다르다.
+        create(NewPlace("$mark ΟΔΟΣ"))
+        create(NewPlace("$mark οδος"))
+
+        assertThat(names(search("q" to "${mark}café ж"))).containsExactly("$mark CAFÉ Ж")
+        listOf("ΟΔΟΣ", "οδοσ", "οδος").forEach { q ->
+            assertThat(names(search("q" to mark + q))).`as`(q).containsExactly("$mark ΟΔΟΣ", "$mark οδος")
+        }
+    }
+
+    @Test
+    @DisplayName("도로명주소는 검색어의 내부 공백까지 같아야 찾는다")
+    fun keepsSpacesInAddresses() {
+        create(NewPlace("주소만", roadAddress = "서울 $mark 테헤란로 1"))
+
+        assertThat(names(search("q" to "$mark 테헤란로"))).containsExactly("주소만")
+        assertThat(names(search("q" to "${mark}테헤란로"))).isEmpty()
+        assertThat(names(search("q" to "$mark  테헤란로"))).isEmpty()
+    }
+
+    // 줄바꿈 없는 공백은 앞뒤 공백 제거에서 남으므로 검색어가 있는 요청이고, 이름 비교에서는 빈 검색어가 된다.
+    @Test
+    @DisplayName("공백을 지운 검색어가 비면 이름은 비교하지 않고 도로명주소만 찾는다")
+    fun skipsNameWhenOnlySpacesRemain() {
+        create(NewPlace("$mark\u00a0이름"))
+        create(NewPlace("$mark 주소", roadAddress = "서울\u00a0$mark"))
+
+        assertThat(names(search("q" to "\u00a0", "limit" to "50"))).contains("$mark 주소").doesNotContain("$mark\u00a0이름")
     }
 
     @Test
@@ -407,6 +471,23 @@ class PlaceQueryApiTest {
             uri("q" to mark, "cursor" to "broken"),
         ).forEach { api.error(400, "INVALID_CURSOR", HttpMethod.GET, it, superadminToken) }
         api.error(400, "INVALID_CURSOR", HttpMethod.GET, uri("q" to mark, cursor), tokenOf(AdminRole.SUPERADMIN))
+    }
+
+    @Test
+    @DisplayName("이름의 공백을 구분하던 때 발급한 커서는 검색어가 있으면 400 INVALID_CURSOR이고, 없으면 이어 쓴다")
+    fun rejectsCursorOfOldNameRule() {
+        repeat(2) { create(NewPlace("$mark$it")) }
+
+        fun oldCursor(vararg conditions: Pair<String, String>): String {
+            val issued = search(*conditions, "limit" to "1")["nextCursor"].asString()
+            val envelope = jsonMapper.readTree(Base64.getUrlDecoder().decode(issued)) as ObjectNode
+            val issuedFor = (envelope["c"] as ObjectNode).removeAll()
+            conditions.forEach { (name, value) -> issuedFor.put(name, value) }
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(jsonMapper.writeValueAsBytes(envelope))
+        }
+
+        api.error(400, "INVALID_CURSOR", HttpMethod.GET, uri("q" to mark, "cursor" to oldCursor("q" to mark)), superadminToken)
+        search("cursor" to oldCursor())
     }
 
     @TestConfiguration
