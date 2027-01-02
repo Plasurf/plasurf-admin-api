@@ -65,10 +65,10 @@ class GoogleMetricsSender(
         val response = http.sendAsync(message.build(), HttpResponse.BodyHandlers.ofByteArray()).await()
         if (response.statusCode() !in 200..299) return "HTTP_${response.statusCode()}"
         // 일부 값만 거절해도 200이다.
-        return when (rejectedDataPoints(response.body())) {
+        return when (val rejected = rejectedDataPoints(response.body())) {
             null -> "UNREADABLE_RESPONSE"
             0L -> ACCEPTED
-            else -> "PARTIALLY_REJECTED"
+            else -> "PARTIALLY_REJECTED($rejected)"
         }
     }
 

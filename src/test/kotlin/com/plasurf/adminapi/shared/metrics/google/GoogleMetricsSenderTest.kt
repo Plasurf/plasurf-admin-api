@@ -115,7 +115,7 @@ class GoogleMetricsSenderTest {
                 .lines()
                 .filter { WARNING in it }
                 .map { it.substringAfter("reason=") },
-        ).containsExactly("HTTP_500", "PARTIALLY_REJECTED", "PARTIALLY_REJECTED", "UNREADABLE_RESPONSE", "TOKEN_REJECTED")
+        ).containsExactly("HTTP_500", "PARTIALLY_REJECTED(1)", "PARTIALLY_REJECTED(300)", "UNREADABLE_RESPONSE", "TOKEN_REJECTED")
         assertThat(output.all).doesNotContain(LEAK, TOKEN, "\tat ")
     }
 
