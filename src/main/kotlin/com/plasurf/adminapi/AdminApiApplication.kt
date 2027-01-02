@@ -2,9 +2,11 @@ package com.plasurf.adminapi
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
+import org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration
 import kotlin.system.exitProcess
 
-@SpringBootApplication
+// 기본 사용자를 만들지 않는다. 쓰지 않는 비밀번호를 생성해 시작 로그에 남긴다. 인증은 세션 쿠키로만 한다(config/SecurityConfig).
+@SpringBootApplication(exclude = [ReactiveUserDetailsServiceAutoConfiguration::class])
 class AdminApiApplication
 
 fun main(args: Array<String>) {
